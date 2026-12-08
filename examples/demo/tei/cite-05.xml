@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title>Synthetic demo TEI 05</title></titleStmt></fileDesc></teiHeader>
+  <text>
+    <body>
+      <div>
+        <head>2 Related Work</head>
+        <p>
+          <s n="1">Recent works on long-context modeling are discussed in <ref type="biblio" target="#b1">[5]</ref>.</s>
+        </p>
+      </div>
+    </body>
+    <back>
+      <div type="references">
+        <listBibl>
+          <bibl xml:id="b1">
+            <title>A Simple Long-Context Compression Method</title>
+            <date when="2022">2022</date>
+          </bibl>
+        </listBibl>
+      </div>
+    </back>
+  </text>
+</TEI>

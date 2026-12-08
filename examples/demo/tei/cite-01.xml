@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title>Synthetic demo TEI 01</title></titleStmt></fileDesc></teiHeader>
+  <text>
+    <body>
+      <div>
+        <head>3 Method</head>
+        <p>
+          <s n="1">We adopt the long-context compression method of <ref type="biblio" target="#b1">[12]</ref> in our retrieval pipeline.</s>
+          <s n="2">The design is simple and effective in our experiments.</s>
+        </p>
+      </div>
+    </body>
+    <back>
+      <div type="references">
+        <listBibl>
+          <bibl xml:id="b1">
+            <title>A Simple Long-Context Compression Method</title>
+            <date when="2022">2022</date>
+          </bibl>
+        </listBibl>
+      </div>
+    </back>
+  </text>
+</TEI>

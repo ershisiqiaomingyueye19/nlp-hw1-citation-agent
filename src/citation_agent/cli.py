@@ -1,0 +1,72 @@
+"""命令行入口。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .agent.orchestrator import CitationAgent
+from .report.validators import validate_report
+from .schemas import EvidenceItem
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    agent = CitationAgent(args.config, offline=args.offline, output_dir=args.out or None)
+    meta = agent.run()
+    print(json.dumps(
+        {
+            "output_dir": str(agent.output_dir),
+            "evidence": meta["evidence_count"],
+            "independent_support_units": meta["independent_support_units"],
+            "validation_ok": meta["validation_ok"],
+            "coverage": meta["coverage"],
+        },
+        ensure_ascii=False,
+        indent=2,
+    ))
+    return 0
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    evidence_path = Path(args.evidence)
+    report_path = Path(args.report)
+    if not evidence_path.exists() or not report_path.exists():
+        print("证据表或报告不存在", file=sys.stderr)
+        return 2
+    rows = json.loads(evidence_path.read_text(encoding="utf-8"))
+    evidence = [EvidenceItem(**row) for row in rows]
+    issues = validate_report(
+        report_path.read_text(encoding="utf-8"),
+        evidence,
+        {item.evidence_id: item.quote_verified for item in evidence},
+    )
+    if issues:
+        print(json.dumps({"ok": False, "issues": issues}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps({"ok": True, "issues": []}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="citation-agent", description="学者引用调研智能体")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run_parser = sub.add_parser("run", help="端到端运行")
+    run_parser.add_argument("--config", default="configs/chenlu.yaml")
+    run_parser.add_argument("--offline", action="store_true", help="使用 examples/demo 的合成数据")
+    run_parser.add_argument("--out", default="", help="输出目录")
+    run_parser.set_defaults(func=_cmd_run)
+
+    validate_parser = sub.add_parser("validate", help="校验报告与证据表一致性")
+    validate_parser.add_argument("--evidence", required=True)
+    validate_parser.add_argument("--report", required=True)
+    validate_parser.set_defaults(func=_cmd_validate)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

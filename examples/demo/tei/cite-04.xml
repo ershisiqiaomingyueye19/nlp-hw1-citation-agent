@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title>Synthetic demo TEI 04</title></titleStmt></fileDesc></teiHeader>
+  <text>
+    <body>
+      <div>
+        <head>2 Related Work</head>
+        <p>
+          <s n="1">As a baseline, <ref type="biblio" target="#b1">[9]</ref> is compared with our model, but it degrades in high-noise settings.</s>
+        </p>
+      </div>
+    </body>
+    <back>
+      <div type="references">
+        <listBibl>
+          <bibl xml:id="b1">
+            <title>A Simple Long-Context Compression Method</title>
+            <date when="2022">2022</date>
+          </bibl>
+        </listBibl>
+      </div>
+    </back>
+  </text>
+</TEI>

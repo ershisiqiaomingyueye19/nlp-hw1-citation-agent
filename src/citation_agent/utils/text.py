@@ -1,0 +1,62 @@
+"""文本归一化、切句、标题匹配与短引校验。"""
+
+from __future__ import annotations
+
+import re
+from difflib import SequenceMatcher
+
+_WS = re.compile(r"\s+")
+_SENT_SPLIT = re.compile(r"(?<=[。！？!?\.])\s*")
+
+
+def normalize_ws(text: str) -> str:
+    """空白归一化：连续空白压成一个空格。"""
+    return _WS.sub(" ", (text or "").strip())
+
+
+def normalize_title(title: str) -> str:
+    """标题归一化：只保留字母数字（含中文），用于去重与近似匹配。"""
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (title or "").lower())
+
+
+def title_similarity(left: str, right: str) -> float:
+    """标题相似度，0~1。空标题返回 0。"""
+    a, b = normalize_title(left), normalize_title(right)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def year_compatible(left: int | None, right: int | None, tolerance: int = 1) -> bool:
+    if not left or not right:
+        return True
+    return abs(int(left) - int(right)) <= tolerance
+
+
+def split_sentences(text: str) -> list[str]:
+    """轻量切句，保留中英文句末标点。仅用于兜底解析。"""
+    normalized = normalize_ws(text)
+    if not normalized:
+        return []
+    parts = [p.strip() for p in _SENT_SPLIT.split(normalized)]
+    return [p for p in parts if p]
+
+
+def verify_quote(quote: str, source_text: str) -> bool:
+    """短引校验：空白归一化、大小写无关后必须是原文的子串，改一个字即失败。"""
+    q, s = normalize_ws(quote).casefold(), normalize_ws(source_text).casefold()
+    if not q or not s:
+        return False
+    return q in s
+
+
+def truncate(text: str, limit: int = 400) -> str:
+    text = normalize_ws(text)
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def strip_namespace(name: str) -> str:
+    """去掉函数名命名空间前缀，如 math.factorial -> factorial。"""
+    return (name or "").split(".")[-1]

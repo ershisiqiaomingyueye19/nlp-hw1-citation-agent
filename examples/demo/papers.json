@@ -1,0 +1,69 @@
+[
+  {
+    "paper_id": "demo-001",
+    "title": "A Simple Long-Context Compression Method",
+    "year": 2022,
+    "venue": "DemoConf",
+    "doi": "10.0000/demo.001",
+    "source": "demo",
+    "is_whitelist": true,
+    "authors": ["Demo Author", "Alice Fellow"],
+    "institutions": ["Demo University"],
+    "citation_count": 260,
+    "author_position": "last",
+    "is_review": false,
+    "venue_tier": 1.0,
+    "focus_match": 1.0
+  },
+  {
+    "paper_id": "demo-002",
+    "title": "Efficient Sparse Attention for Long Documents",
+    "year": 2021,
+    "venue": "DemoNLP",
+    "doi": "10.0000/demo.002",
+    "source": "demo",
+    "authors": ["Demo Author", "Alice Fellow"],
+    "institutions": ["Demo University"],
+    "citation_count": 200,
+    "author_position": "first",
+    "venue_tier": 0.8,
+    "focus_match": 0.8
+  },
+  {
+    "paper_id": "demo-003",
+    "title": "A Benchmark for Long-Context Reasoning",
+    "year": 2023,
+    "venue": "DemoBench",
+    "doi": "10.0000/demo.003",
+    "source": "demo",
+    "authors": ["Alice Fellow", "Demo Author"],
+    "institutions": ["Demo University"],
+    "citation_count": 180,
+    "author_position": "last",
+    "venue_tier": 0.6,
+    "focus_match": 0.6
+  },
+  {
+    "paper_id": "demo-004",
+    "title": "Unrelated High-Energy Physics Review",
+    "year": 2019,
+    "venue": "PhysicsReview",
+    "authors": ["Other Person"],
+    "citation_count": 400,
+    "author_position": "middle",
+    "is_review": true,
+    "venue_tier": 0.2,
+    "focus_match": 0.0
+  },
+  {
+    "paper_id": "demo-005",
+    "title": "A Survey of Long-Context Methods",
+    "year": 2020,
+    "venue": "SurveyConf",
+    "authors": ["Someone Else"],
+    "citation_count": 300,
+    "is_review": true,
+    "venue_tier": 0.8,
+    "focus_match": 0.7
+  }
+]

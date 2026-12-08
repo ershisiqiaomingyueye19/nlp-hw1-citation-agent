@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 运行产物与数据（不提交）
+data/
+outputs/
+.cache/
+*.pdf
+
+# 密钥
+.env
+.env.*
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store

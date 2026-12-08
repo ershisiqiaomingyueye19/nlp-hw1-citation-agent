@@ -1,0 +1,44 @@
+schema_version: "0.1.0"
+
+# 离线 smoke test 专用：数据全部来自 examples/demo，不访问网络。
+scholar:
+  name: Demo Author
+  name_variants:
+    - Demo Author
+  homepage: https://example.org/demo-author
+  affiliation: Demo University
+  year_from: 2018
+  year_to: 2026
+  focus: 方法采用优先
+  collaborators:
+    - Alice Fellow
+  whitelist_titles:
+    - "A Simple Long-Context Compression Method"
+  budget:
+    max_searches: 20
+    max_downloads: 10
+    max_llm_calls: 20
+    max_wall_seconds: 120
+
+selection:
+  top_k: 1
+  perturbation: 0.2
+  scenarios: 7
+  stability_threshold: 0.66
+  weights:
+    citations: 1.0
+    last_author: 0.8
+    first_author: 0.5
+    venue: 0.5
+    focus: 0.4
+    review: -0.6
+
+judgment:
+  default_window: 1
+  window_ladder: [1, 3, paragraph]
+  max_consecutive_no_new: 10
+  no_fulltext_ratio_stop: 0.8
+
+report:
+  template: src/citation_agent/report/template.md
+  title: 离线 smoke test 调研报告

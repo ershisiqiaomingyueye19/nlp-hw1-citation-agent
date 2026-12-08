@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "citation-agent"
+version = "0.1.0"
+description = "学者引用影响力调研智能体：采集、全文锚定、证据判定与报告校验"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+  { name = "NLP Course Project Team" },
+]
+dependencies = [
+  "requests>=2.31",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+pdf = ["PyMuPDF>=1.24"]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[project.scripts]
+citation-agent = "citation_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"

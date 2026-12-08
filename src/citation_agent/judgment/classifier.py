@@ -1,0 +1,177 @@
+"""引用关系判定：三维标签（对象 / 功能 / 立场）→ 可解释类别。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..schemas import ContextBundle
+from ..utils.text import verify_quote
+
+OBJECTS = ("method", "data", "result", "none")
+FUNCTIONS = ("use", "extend", "compare", "background")
+STANCES = ("positive", "neutral", "negative", "unclear")
+
+POSITIVE_CATEGORIES = {"method_adopt", "method_extend", "result_positive"}
+CATEGORIES = (
+    "method_adopt",
+    "method_extend",
+    "result_positive",
+    "data_reuse",
+    "comparison",
+    "background",
+    "negative",
+    "unclear",
+)
+
+_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "data": ("dataset", "data set", "corpus", "benchmark", "数据集", "语料", "评测集"),
+    "method": ("method", "approach", "model", "framework", "algorithm", "方法", "模型", "框架", "算法"),
+    "extend": ("extend", "build on", "built upon", "further", "improve", "扩展", "改进", "基于", "进一步"),
+    "compare": ("baseline", "compared with", "comparison", "outperform", "worse than", "对比", "优于", "差于"),
+    "background": ("related work", "background", "recent works", "相关工作", "背景", "近年来"),
+    "positive": ("effective", "efficient", "promising", "significant", "outperform", "有效", "高效", "显著", "简洁"),
+    "negative": ("limitation", "fail", "degrade", "worse", "drawback", "局限", "失败", "下降", "不足"),
+}
+
+
+@dataclass
+class Judgment:
+    labels: dict[str, str]
+    category: str
+    quote: str
+    reason: str
+    source: str
+    quote_verified: bool = False
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+def export_category(labels: dict[str, str]) -> str:
+    obj = labels.get("object", "none")
+    func = labels.get("function", "background")
+    stance = labels.get("stance", "unclear")
+
+    if stance == "negative":
+        return "negative"
+    if obj == "data" and func == "use":
+        return "data_reuse"
+    if func == "background" or obj == "none":
+        return "background"
+    if func == "compare":
+        return "comparison"
+    if obj == "method" and func == "use" and stance != "negative":
+        return "method_adopt"
+    if obj == "method" and func == "extend" and stance != "negative":
+        return "method_extend"
+    if stance == "positive" and obj != "none":
+        return "result_positive"
+    return "unclear"
+
+
+def _contains(text: str, key: str) -> bool:
+    return any(word in text for word in _KEYWORDS[key])
+
+
+def heuristic_classify(bundle: ContextBundle) -> Judgment:
+    """无 LLM 时的确定性基线。仅用于 smoke test 与降级。"""
+    text = bundle.text.lower()
+    obj = "none"
+    if _contains(text, "data"):
+        obj = "data"
+    elif _contains(text, "method"):
+        obj = "method"
+    elif "result" in text or "结果" in text:
+        obj = "result"
+
+    if _contains(text, "extend"):
+        func = "extend"
+    elif _contains(text, "compare"):
+        func = "compare"
+    elif _contains(text, "background"):
+        func = "background"
+    else:
+        func = "use"
+
+    if _contains(text, "negative"):
+        stance = "negative"
+    elif _contains(text, "positive"):
+        stance = "positive"
+    else:
+        stance = "neutral"
+
+    labels = {"object": obj, "function": func, "stance": stance}
+    return Judgment(
+        labels=labels,
+        category=export_category(labels),
+        quote=bundle.point.sentence,
+        reason="关键词基线判定（未使用 LLM）",
+        source="heuristic",
+    )
+
+
+def _validate_labels(data: dict[str, Any]) -> dict[str, str] | None:
+    labels = {
+        "object": str(data.get("object", "")).lower(),
+        "function": str(data.get("function", "")).lower(),
+        "stance": str(data.get("stance", "")).lower(),
+    }
+    if labels["object"] not in OBJECTS:
+        return None
+    if labels["function"] not in FUNCTIONS:
+        return None
+    if labels["stance"] not in STANCES:
+        return None
+    return labels
+
+
+def classify(
+    bundle: ContextBundle,
+    llm: Any | None = None,
+    verify_text: str | None = None,
+) -> Judgment:
+    """优先 LLM 判定；短引必须能在原文中找到，否则判 unclear（重试一次）。"""
+    if llm is None or not getattr(llm, "available", False):
+        judgment = heuristic_classify(bundle)
+        if verify_text is not None:
+            judgment.quote_verified = verify_quote(judgment.quote, verify_text)
+            if not judgment.quote_verified:
+                judgment.labels = {"object": "none", "function": "background", "stance": "unclear"}
+                judgment.category = "unclear"
+                judgment.reason += "；短引未通过原文子串校验"
+        return judgment
+
+    from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
+
+    payload: dict[str, Any] = {}
+    for attempt in range(2):
+        try:
+            payload = llm.chat_json(CLASSIFY_SYSTEM, classify_user_prompt(bundle))
+        except Exception as exc:  # LLM 不可用时降级为 heuristic，而不是让整条流水线崩溃
+            fallback = heuristic_classify(bundle)
+            if verify_text is not None:
+                fallback.quote_verified = verify_quote(fallback.quote, verify_text)
+            fallback.reason += f"；LLM 调用失败({type(exc).__name__})，已降级"
+            return fallback
+        labels = _validate_labels(payload)
+        quote = str(payload.get("quote", "")).strip()
+        if labels is None or not quote:
+            continue
+        if verify_text is not None and not verify_quote(quote, verify_text):
+            continue
+        return Judgment(
+            labels=labels,
+            category=export_category(labels),
+            quote=quote,
+            reason=str(payload.get("reason", "")),
+            source="llm",
+            quote_verified=True,
+        )
+
+    return Judgment(
+        labels={"object": "none", "function": "background", "stance": "unclear"},
+        category="unclear",
+        quote=bundle.point.sentence,
+        reason="LLM 输出不合法或短引无法回原文，降级为 unclear",
+        source="llm",
+        quote_verified=False,
+    )

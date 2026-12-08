@@ -1,0 +1,110 @@
+# 数据契约
+
+所有对象定义在 `src/citation_agent/schemas.py`。跨模块传递时缺字段直接抛 `ContractError`，不允许静默补默认值。
+
+## 1. 学者档案 `ScholarProfile`
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `name` | str | 是 | 目标学者姓名 |
+| `homepage` | str | 是 | 个人主页（核验后填写） |
+| `affiliation` | str | 是 | 机构 |
+| `year_from` / `year_to` | int | 是 | 调查时间区间 |
+| `orcid` | str | 否 | 有则作为最强锚点 |
+| `name_variants` | list[str] | 否 | 姓名转写变体 |
+| `whitelist_titles` | list[str] | 否 | 个人主页论文标题白名单 |
+| `collaborators` | list[str] | 否 | 已知合作者，用于消歧 |
+| `focus` | str | 否 | 关注方向，影响排序不影响判定 |
+| `budget` | dict | 否 | 覆盖默认预算 |
+
+## 2. 论文条目 `PaperRecord`
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `paper_id` | str | 是 | 来源库 ID |
+| `title` | str | 是 | 标题（稳定主键） |
+| `year` | int | 是 | 发表年 |
+| `venue` | str | 否 | 会议/期刊 |
+| `doi` | str | 否 | DOI |
+| `authors` | list[str] | 否 | 作者列表 |
+| `institutions` | list[str] | 否 | 机构 |
+| `citation_count` | int | 否 | 被引数 |
+| `open_access_pdf` / `best_oa_location` / `homepage` / `arxiv_url` | str | 否 | 全文候选 URL |
+| `author_position` | str | 否 | `first` / `last` / `middle` |
+| `is_review` | bool | 否 | 是否综述 |
+| `venue_tier` | float | 否 | 0~1 |
+| `focus_match` | float | 否 | 0~1 |
+| `is_whitelist` | bool | 否 | 是否命中主页白名单 |
+
+## 3. 代表作 `RepresentativePaper`
+
+| 字段 | 说明 |
+|---|---|
+| `paper` | `PaperRecord` |
+| `score` | 基准权重下的总分 |
+| `components` | 各分项得分 |
+| `stability` | 进入 top-k 的扰动场景比例 |
+| `selected` | 是否通过稳定性阈值 |
+
+## 4. 被引来源 `CitationSource`
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `source_id` | 是 | 来源唯一 ID |
+| `title` | 是 | 标题 |
+| `year` | 是 | 年份 |
+| `doi` | 否 | DOI |
+| `dedup_key` | 否 | DOI 优先，否则归一化标题+年份 |
+| `read_version` | 否 | `published` / `preprint` |
+| `alt_versions` | 否 | 备选版本 |
+| `url` / `open_access_pdf` / `best_oa_location` / `arxiv_url` / `homepage` | 否 | 全文候选 |
+| `s2_id` / `openalex_id` | 否 | 双源 ID |
+| `authors` | 否 | 作者列表（身份核验用） |
+| `venue` | 否 | 发表 venue |
+
+## 5. 引用点与语境包
+
+`CitationPoint`：
+
+| 字段 | 说明 |
+|---|---|
+| `source_id` | 来源 ID |
+| `sentence_id` | 句序号（1 起） |
+| `page` / `paragraph` | 页码 / 段落序号 |
+| `char_start` / `char_end` | 字符区间 |
+| `section_title` | 章节标题；为空表示近似 |
+| `is_approx` | 位置是否为近似 |
+| `matched_ref_id` | 命中的 biblio 条目 ID |
+| `sentence` | 引用句原文 |
+
+`ContextBundle`：`point` + `windows`（±1 / ±3 / paragraph 三档）+ `used_level` + `text`。
+
+## 6. 证据条目 `EvidenceItem`
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `evidence_id` | 是 | `E01` 形式，报告引用它 |
+| `source_id` | 是 | 来源 |
+| `target_paper_id` | 是 | 被引用的代表作 |
+| `read_version` | 是 | 所读版本 |
+| `location` | 是 | 页/段/字符区间/章节/是否近似 |
+| `quote` | 是 | 原文短引 |
+| `labels` | 是 | object / function / stance |
+| `category` | 是 | 导出类别，必须在白名单 |
+| `identity` | 是 | 引用者身份结论 |
+| `verification_source` | 是 | 身份来源链接；为空表示未核实 |
+| `link` | 是 | 来源链接 |
+| `status` | 是 | 判定状态 |
+| `quote_verified` | 否 | 短引是否回查通过 |
+| `note` | 否 | 判定理由 / 人工修正说明 |
+
+## 7. 决策记录 `DecisionRecord`
+
+`decision_id`、`trigger`、`observation`、`action`、`before`、`after`、`phase`、`timestamp`。
+
+## 8. 交接检查
+
+- A → B：白名单、代表作集、被引清单必须带 `dedup_key`；缺任一字段报错。
+- B → C：证据条目必须带位置与 `quote_verified`；定位失败必须给原因桶。
+- C → 报告：每个 `evidence_id` 唯一；正向类别必须通过 `validators.py`。
+- 任何字段变更：同步更新本文件、`schemas.py`、相关单测。

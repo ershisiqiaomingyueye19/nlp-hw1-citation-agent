@@ -1,0 +1,69 @@
+[
+  {
+    "source_id": "cite-01",
+    "title": "Retrieval Pipelines with Compressed Memory",
+    "year": 2023,
+    "doi": "10.0000/citer.01",
+    "dedup_key": "doi:10.0000/citer.01",
+    "read_version": "published",
+    "url": "https://example.org/citer/01",
+    "authors": ["Alice Fellow", "Bob Student"],
+    "venue": "DemoNLP"
+  },
+  {
+    "source_id": "cite-02",
+    "title": "Multimodal Long-Context Modeling",
+    "year": 2024,
+    "doi": "10.0000/citer.02",
+    "dedup_key": "doi:10.0000/citer.02",
+    "read_version": "published",
+    "url": "https://example.org/citer/02",
+    "authors": ["Carol Researcher"],
+    "venue": "DemoMM"
+  },
+  {
+    "source_id": "cite-03",
+    "title": "Revisiting Long-Context Benchmarks",
+    "year": 2023,
+    "doi": "10.0000/citer.03",
+    "dedup_key": "doi:10.0000/citer.03",
+    "read_version": "preprint",
+    "alt_versions": ["published"],
+    "url": "https://example.org/citer/03",
+    "authors": ["Dan Author"],
+    "venue": "arXiv"
+  },
+  {
+    "source_id": "cite-04",
+    "title": "Noise-Robust Context Compression",
+    "year": 2024,
+    "doi": "10.0000/citer.04",
+    "dedup_key": "doi:10.0000/citer.04",
+    "read_version": "published",
+    "url": "https://example.org/citer/04",
+    "authors": ["Eve Researcher"],
+    "venue": "DemoML"
+  },
+  {
+    "source_id": "cite-05",
+    "title": "A Survey of Context Modeling",
+    "year": 2023,
+    "doi": "10.0000/citer.05",
+    "dedup_key": "doi:10.0000/citer.05",
+    "read_version": "published",
+    "url": "https://example.org/citer/05",
+    "authors": ["Frank Surveyor"],
+    "venue": "DemoSurvey"
+  },
+  {
+    "source_id": "cite-06",
+    "title": "Compression in Production Systems",
+    "year": 2024,
+    "doi": "10.0000/citer.06",
+    "dedup_key": "doi:10.0000/citer.06",
+    "read_version": "published",
+    "url": "https://example.org/citer/06",
+    "authors": ["Grace Engineer"],
+    "venue": "DemoIndustry"
+  }
+]

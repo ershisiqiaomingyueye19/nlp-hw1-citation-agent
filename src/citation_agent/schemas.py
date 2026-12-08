@@ -1,0 +1,226 @@
+"""跨模块数据契约。
+
+所有在 A（采集）、B（全文与定位）、C（判定与输出）之间传递的对象都在这里定义。
+任何字段缺失都应在边界处显式报错，而不是静默使用默认值。
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any, ClassVar
+
+SCHEMA_VERSION = "0.1.0"
+
+
+class ContractError(ValueError):
+    """数据契约不满足时抛出。"""
+
+
+def require_fields(data: dict[str, Any], fields: tuple[str, ...], name: str) -> None:
+    """检查必需字段。空字符串与 None 都视为缺失，0 视为合法值。"""
+    missing = [f for f in fields if f not in data or data[f] in (None, "")]
+    if missing:
+        raise ContractError(f"{name} 缺少必需字段: {', '.join(missing)}")
+
+
+@dataclass
+class ScholarProfile:
+    """学者档案（作业一输入契约）。"""
+
+    name: str
+    homepage: str
+    affiliation: str
+    year_from: int
+    year_to: int
+    orcid: str | None = None
+    budget: dict[str, Any] = field(default_factory=dict)
+    focus: str | None = None
+    priority_citers: list[str] = field(default_factory=list)
+    collaborators: list[str] = field(default_factory=list)
+    name_variants: list[str] = field(default_factory=list)
+    whitelist_titles: list[str] = field(default_factory=list)
+
+    REQUIRED: ClassVar[tuple[str, ...]] = (
+        "name",
+        "homepage",
+        "affiliation",
+        "year_from",
+        "year_to",
+    )
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ScholarProfile":
+        require_fields(data, cls.REQUIRED, "ScholarProfile")
+        known = {f.name for f in cls.__dataclass_fields__.values()}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class PaperRecord:
+    """论文条目。A 产出，B/C 消费。"""
+
+    paper_id: str
+    title: str
+    year: int
+    venue: str = ""
+    doi: str = ""
+    source: str = "semantic_scholar"
+    is_whitelist: bool = False
+    authors: list[str] = field(default_factory=list)
+    institutions: list[str] = field(default_factory=list)
+    citation_count: int = 0
+    abstract: str = ""
+    open_access_pdf: str = ""
+    best_oa_location: str = ""
+    homepage: str = ""
+    arxiv_url: str = ""
+    author_position: str = ""  # first / last / middle
+    citation_context: str = ""  # S2 提供的引用上下文，全文缺失时兜底
+    is_review: bool = False
+    venue_tier: float = 0.0
+    focus_match: float = 0.0
+
+    REQUIRED: ClassVar[tuple[str, ...]] = ("paper_id", "title", "year")
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "PaperRecord":
+        require_fields(data, cls.REQUIRED, "PaperRecord")
+        known = {f.name for f in cls.__dataclass_fields__.values()}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class RepresentativePaper:
+    """代表作：论文条目 + 分数 + 分项 + 扰动稳定性。"""
+
+    paper: PaperRecord
+    score: float
+    components: dict[str, float]
+    stability: float
+    selected: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class CitationSource:
+    """一条被引来源（已去重、已确定所读版本）。"""
+
+    source_id: str
+    title: str
+    year: int
+    doi: str = ""
+    dedup_key: str = ""
+    read_version: str = ""
+    alt_versions: list[str] = field(default_factory=list)
+    url: str = ""
+    open_access_pdf: str = ""
+    best_oa_location: str = ""
+    arxiv_url: str = ""
+    homepage: str = ""
+    s2_id: str = ""
+    openalex_id: str = ""
+    authors: list[str] = field(default_factory=list)
+    venue: str = ""
+
+    REQUIRED: ClassVar[tuple[str, ...]] = ("source_id", "title", "year")
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "CitationSource":
+        require_fields(data, cls.REQUIRED, "CitationSource")
+        known = {f.name for f in cls.__dataclass_fields__.values()}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class CitationPoint:
+    """引用点：一句话 + 位置信息。B 产出。"""
+
+    source_id: str
+    sentence_id: int
+    page: int
+    paragraph: int
+    char_start: int
+    char_end: int
+    section_title: str
+    is_approx: bool
+    matched_ref_id: str
+    sentence: str
+    target_ref_id: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class ContextBundle:
+    """语境包：引用点 + 三档窗口 + 实际所用档位。"""
+
+    point: CitationPoint
+    windows: dict[str, str]
+    used_level: str
+    text: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class EvidenceItem:
+    """证据条目。C 定字段、A 填、B 校验。"""
+
+    evidence_id: str
+    source_id: str
+    target_paper_id: str
+    read_version: str
+    location: dict[str, Any]
+    quote: str
+    labels: dict[str, str]
+    category: str
+    identity: dict[str, Any]
+    verification_source: str
+    link: str
+    status: str
+    quote_verified: bool = False
+    note: str = ""
+    support_unit: str = ""  # 聚合支持单元 id：来源 × 代表作
+    citation_count: int = 1  # 该支持单元内命中的引用处数
+    support_category: str = ""  # 支持单元级最终类别（取最强证据）
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class DecisionRecord:
+    """一次由中间证据触发的决策。"""
+
+    decision_id: str
+    trigger: str
+    observation: str
+    action: str
+    before: str
+    after: str
+    phase: str
+    timestamp: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def new_evidence_id(index: int) -> str:
+    return f"E{index:02d}"
+
+
+def new_decision_id(index: int) -> str:
+    return f"D{index:02d}"

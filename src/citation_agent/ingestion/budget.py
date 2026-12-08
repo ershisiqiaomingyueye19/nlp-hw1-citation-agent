@@ -1,0 +1,46 @@
+"""预算计数器。任一额度用尽即抛出 BudgetExceeded，由上层落盘并停止。"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+
+@dataclass
+class Budget:
+    limits: dict[str, int] = field(default_factory=dict)
+    used: dict[str, int] = field(default_factory=dict)
+    started_at: float = field(default_factory=time.monotonic)
+
+    def __post_init__(self) -> None:
+        for kind in ("max_searches", "max_downloads", "max_llm_calls"):
+            self.used.setdefault(kind, 0)
+
+    def elapsed_seconds(self) -> float:
+        return time.monotonic() - self.started_at
+
+    def remaining(self, kind: str) -> int:
+        return int(self.limits.get(kind, 10**9)) - self.used.get(kind, 0)
+
+    def check_wall_clock(self) -> None:
+        limit = self.limits.get("max_wall_seconds", 0)
+        if limit and self.elapsed_seconds() >= limit:
+            raise BudgetExceeded(f"墙钟预算耗尽: {limit}s")
+
+    def spend(self, kind: str, amount: int = 1) -> None:
+        self.check_wall_clock()
+        if self.remaining(kind) < amount:
+            raise BudgetExceeded(f"预算耗尽: {kind} (已用 {self.used.get(kind, 0)})")
+        self.used[kind] = self.used.get(kind, 0) + amount
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "limits": dict(self.limits),
+            "used": dict(self.used),
+            "elapsed_seconds": round(self.elapsed_seconds(), 2),
+        }
