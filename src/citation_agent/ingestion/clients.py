@@ -53,6 +53,36 @@ class SemanticScholarClient:
         )
         return [self._to_paper(item) for item in data.get("data", [])]
 
+    def lookup_author(self, name: str) -> dict[str, Any]:
+        """S2 作者检索：返回 display_name / affiliation / orcid / paper_count。
+
+        S2 的 externalIds 里 ORCID 覆盖高于 OpenAlex，作为第一优先锚点。
+        单独计 max_identity_calls 额度，不与引文采集抢 max_searches。
+        paper_count 用于 ORCID 交叉校验（名下作品数过少则锚点不可信）。
+        """
+        self.budget.spend("max_identity_calls")
+        data = self.http.get_json(
+            f"{S2_BASE}/author/search",
+            params={
+                "query": name,
+                "limit": 1,
+                "fields": "name,affiliations,externalIds,paperCount",
+            },
+            headers=self.headers,
+        )
+        results = data.get("data") or []
+        if not results:
+            raise LookupError(f"S2 未找到作者: {name}")
+        author = results[0]
+        external = author.get("externalIds") or {}
+        affiliations = author.get("affiliations") or []
+        return {
+            "display_name": author.get("name", name),
+            "orcid": external.get("ORCID") or "",
+            "affiliation": affiliations[0] if affiliations else "",
+            "paper_count": int(author.get("paperCount") or 0),
+        }
+
     def citations(
         self, paper_id: str, offset: int = 0, limit: int = 100
     ) -> list[CitationSource]:
@@ -131,11 +161,12 @@ class OpenAlexClient:
         return [self._to_paper(item) for item in data.get("results", [])]
 
     def lookup_author(self, name: str) -> dict[str, str]:
-        """查第一作者：返回 OpenAlex 作者档案（display_name / orcid / affiliation）。
+        """查作者：返回 OpenAlex 作者档案（display_name / orcid / affiliation）。
 
         用于身份核验锚点；查不到时抛异常，由调用方降级为"未核验"。
+        单独计 max_identity_calls 额度，避免把引文采集预算吃光。
         """
-        self.budget.spend("max_searches")
+        self.budget.spend("max_identity_calls")
         params: dict[str, Any] = {"filter": f"display_name.search:{name}", "per-page": 1}
         if self.mailto:
             params["mailto"] = self.mailto

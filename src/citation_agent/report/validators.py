@@ -8,12 +8,39 @@ from ..schemas import EvidenceItem
 from ..judgment.classifier import CATEGORIES, POSITIVE_CATEGORIES
 
 _EVIDENCE_ID = re.compile(r"\bE\d{2,}\b")
+_COVERAGE_MARKER = re.compile(r"<!--\s*coverage:\s*(.*?)\s*-->", re.S)
+
+
+def validate_coverage(coverage: dict[str, int]) -> list[str]:
+    """覆盖统计内部一致性：四类支持单元之和必须等于支持单元总数。"""
+    issues: list[str] = []
+    parts = ("positive", "data_reuse", "background_negative", "unclear", "heuristic_positive")
+    total = sum(int(coverage.get(key, 0)) for key in parts)
+    judged = int(coverage.get("judged", 0))
+    if total != judged:
+        issues.append(f"覆盖统计不一致：四类之和 {total} != 支持单元数 {judged}")
+    if judged < 0 or int(coverage.get("no_fulltext", 0)) < 0:
+        issues.append("覆盖统计出现负数")
+    return issues
+
+
+def _parse_coverage_marker(report_text: str) -> dict[str, str] | None:
+    match = _COVERAGE_MARKER.search(report_text)
+    if not match:
+        return None
+    pairs: dict[str, str] = {}
+    for part in match.group(1).split(";"):
+        if "=" in part:
+            key, value = part.split("=", 1)
+            pairs[key.strip()] = value.strip()
+    return pairs
 
 
 def validate_report(
     report_text: str,
     evidence: list[EvidenceItem],
     quote_verified: dict[str, bool] | None = None,
+    coverage: dict[str, int] | None = None,
 ) -> list[str]:
     issues: list[str] = []
     index = {item.evidence_id: item for item in evidence}
@@ -21,6 +48,26 @@ def validate_report(
     for evidence_id in sorted(set(_EVIDENCE_ID.findall(report_text))):
         if evidence_id not in index:
             issues.append(f"报告引用了不存在的证据编号: {evidence_id}")
+
+    # 编号连续性：E01..E0n 不允许跳号（判定异常曾导致 E01→E03）
+    expected = [f"E{number:02d}" for number in range(1, len(index) + 1)]
+    if sorted(index) != expected:
+        issues.append(f"证据编号不连续: {sorted(index)} != {expected}")
+
+    # 正文/附录双向核对：逐篇正文出现的编号集合必须等于附录证据总表
+    anchor = report_text.find("证据总表（附录）")
+    if anchor != -1:
+        body_ids = set(_EVIDENCE_ID.findall(report_text[:anchor]))
+        appendix_ids = set(_EVIDENCE_ID.findall(report_text[anchor:]))
+        if body_ids != appendix_ids:
+            missing_in_body = sorted(appendix_ids - body_ids)
+            missing_in_appendix = sorted(body_ids - appendix_ids)
+            if missing_in_body:
+                issues.append(f"附录有但正文未出现: {', '.join(missing_in_body)}")
+            if missing_in_appendix:
+                issues.append(f"正文有但附录未出现: {', '.join(missing_in_appendix)}")
+        if appendix_ids != set(index):
+            issues.append("附录编号集合与 evidence.json 不一致")
 
     seen: set[str] = set()
     for item in evidence:
@@ -46,5 +93,15 @@ def validate_report(
                     issues.append(f"{item.evidence_id} 计入正向但功能不是 use/extend")
             elif labels.get("object") == "none":
                 issues.append(f"{item.evidence_id} 以正面评价计入正向但对象为 none")
+
+    if coverage is not None:
+        issues.extend(validate_coverage(coverage))
+        marker = _parse_coverage_marker(report_text)
+        if marker is None:
+            issues.append("报告缺少覆盖统计标记，无法核对数字")
+        else:
+            for key, value in coverage.items():
+                if marker.get(key) != str(value):
+                    issues.append(f"报告数字与 coverage.json 不一致: {key}={marker.get(key)} != {value}")
 
     return issues

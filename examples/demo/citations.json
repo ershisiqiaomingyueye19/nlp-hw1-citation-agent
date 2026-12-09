@@ -30,7 +30,7 @@
     "read_version": "preprint",
     "alt_versions": ["published"],
     "url": "https://example.org/citer/03",
-    "authors": ["Dan Author"],
+    "authors": ["Demo Author", "Dan Author"],
     "venue": "arXiv"
   },
   {

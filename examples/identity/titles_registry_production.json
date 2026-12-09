@@ -1,0 +1,23 @@
+{
+  "note": "正式运行用头衔名单：真实官方名单（图灵奖/诺奖/Fellow/院士）。只允许从带 URL 的条目取头衔。真实运行时替换为完整名单。",
+  "people": [
+    {
+      "names": ["Yoshua Bengio"],
+      "title": "ACM A.M. Turing Award 2018",
+      "source": "amturing",
+      "url": "https://amturing.acm.org/award_winners/bengio_3406375.cfm"
+    },
+    {
+      "names": ["Geoffrey Hinton", "Geoffrey E. Hinton"],
+      "title": "ACM A.M. Turing Award 2018",
+      "source": "amturing",
+      "url": "https://amturing.acm.org/award_winners/hinton_4791679.cfm"
+    },
+    {
+      "names": ["Yann LeCun"],
+      "title": "ACM A.M. Turing Award 2018",
+      "source": "amturing",
+      "url": "https://amturing.acm.org/award_winners/lecun_6017366.cfm"
+    }
+  ]
+}

@@ -32,8 +32,8 @@
 ```
 assignment1-citation-agent/
 ├── configs/
-│   ├── demo.yaml                 # 离线 smoke test 配置（合成数据）
-│   └── chenlu.yaml               # 真实运行输入示例（主页/白名单需替换为核验结果）
+│   ├── demo.yaml                 # 离线 smoke test 配置（合成数据，指向 demo registry）
+│   └── chenlu.yaml               # 真实运行输入示例（指向 production registry；主页/白名单/ORCID 需替换）
 ├── docs/
 │   ├── architecture.md           # 阶段机、决策规则、失败路径
 │   ├── data_contracts.md         # A/B/C 交接字段与必填校验
@@ -152,7 +152,9 @@ export S2_API_KEY=...            # Windows PowerShell: $env:S2_API_KEY="..."
 citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
 ```
 
-没有 LLM 密钥时会自动降级为关键词基线，报告仍可生成，但判定质量有限；报告中的 `note` 字段会标明 `heuristic` 或 `llm`。
+没有 LLM 密钥时会自动降级为关键词基线，报告仍可生成，但判定质量有限；证据的 `judge_method`（`llm` / `heuristic`）会写入 JSON/CSV，关键词判出的“正向”单列 `heuristic_positive`，不计入正向支持单元。
+
+真实运行前会做输入体检：`scholar.homepage` 仍是 `example.org` 占位、`whitelist_titles` 为空会直接报错并提示补齐；ORCID 缺失只记“输入配置告警”，不阻塞流程。
 
 ### 当前实现状态（务必阅读）
 
@@ -165,8 +167,10 @@ citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
 | 真实 PDF → TEI | **未接线**：当前真实下载的 PDF 走 PyMuPDF 纯文本兜底，因此无 ref 锚点。B 线需接入 GROBID 服务（`fulltext.grobid_url`） |
 | 页码 / 坐标 | 当前为近似值（page=0 时标注 `is_approx`）；需用 TEI 的 `<pb>` 与坐标回填 |
 | LLM 判定 + 短引校验 | 已实现；短引失败自动降级 `unclear` |
-| NLI 复核、三跑投票 | 接口位已留，未实现 |
-| 报告一致性与编号回查 | 已实现，`validation.json` 必须为 `ok: true` |
+| 身份核验 | 已实现：第一+末位作者都查；S2 ORCID 优先，ORCID 需通过 display_name 逐位匹配 + paperCount≥1 校验才给 high；机构别名表匹配（不做子串包含）；作者重叠 ≥3 为高置信；只查可用 `max_identity_calls`，不抢引文预算 |
+| 100 条标注集与 macro-F1 | 已实现；`citation-agent evaluate` 输出每类 P/R、混淆矩阵、bootstrap 95% CI 与短引忠实度；支持 SciCite / ACL-ARC（含 CompareOrContrast 与 dataset 线索） |
+| 复核与投票 | 已实现：四类正向/复用证据二次审查；复核失败标 `skipped` 并记“复核未执行”；`vote_samples > 1` 启用多次采样投票 |
+| 报告一致性与编号回查 | 已实现，`validation.json` 必须为 `ok: true`；正文/附录编号集合双向核对，编号连续；摘要/覆盖表/正文统一由支持单元导出 |
 
 ## 7. 输出物
 
@@ -174,9 +178,10 @@ citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
 
 | 文件 | 内容 |
 |---|---|
-| `report.md` | 中文调研报告，结论带 `[E01]` 编号 |
-| `evidence.json` / `evidence.csv` | 证据表：来源、所读版本、位置、短引、三维标签、导出类别、身份核验、链接 |
-| `coverage.json` | 七段分母覆盖统计 |
+| `report.html` | 中文调研报告（交付形态，带打印 CSS）：逐篇代表作一节 + 五要素证据块 + 适用条件 + 客观分析（评测错分对 + 运行内异常信号）+ 运行时局限 + 评测结果（含基线限定语） |
+| `report.md` | 报告 Markdown 中间产物，结论带 `[E01]` 编号 |
+| `evidence.json` / `evidence.csv` | 证据表：来源、所读版本、位置、短引、三维标签、导出类别、身份核验（relation/anchor/confidence/titles）、判定来源、复核状态、链接 |
+| `coverage.json` | 七段分母覆盖统计 + 冲突单元、独立来源数、关键词降级计数、身份未核验、近似位置、短引失败 |
 | `decisions.jsonl` | 触发条件 → 观察 → 动作 → 结论变化 |
 | `disambiguation.json` | 消歧三态表（确认/排除/待定） |
 | `validation.json` | 报告一致性校验结果 |
@@ -218,8 +223,18 @@ unclear        = 证据不足 / 短引校验失败
 | 采集 | 去重后召回 | ≥90% | 双源框架已留 |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
 | 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 用例通过，真实 PDF 待接 GROBID |
-| 判定 | macro-F1 | 60–75 正常 | 需自标 100 条 |
+| 判定 | macro-F1 | 60–75 正常 | 100 条 seed 集关键词基线 0.7454，95% CI [0.6470, 0.8211]；接 LLM 或替换 SciCite/ACL-ARC 子集后重跑 |
 | 判定 | 计入类精确率 | ≥80% | 短引校验 + 校验器兜底 |
+
+评测数据说明：`examples/eval/gold_labels.jsonl` 是覆盖八类的 100 条 **seed 集**，只用于验证评测管线（含 bootstrap CI 与短引忠实度）。正式报告请替换为真实标注：
+
+```bash
+# SciCite / ACL-ARC 子集，自动映射到本项目八类
+citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out outputs/eval
+# 或两人独立标注后，用同一命令按八类 gold 评测，并另行报告 Cohen's kappa
+```
+
+消融建议（同一脚本重跑即可）：去章节标题、去扩窗、heuristic vs LLM、单次判定 vs 复核。
 
 ## 10. 三人纵切分工
 

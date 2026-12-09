@@ -14,10 +14,12 @@ from ..agent.llm import LLMClient
 from ..config import Config, load_config
 from ..fulltext.parser import load_document
 from ..fulltext.resolver import FulltextResolver
-from ..ingestion.budget import Budget
+from ..ingestion.budget import Budget, BudgetExceeded
 from ..ingestion.clients import OpenAlexClient, SemanticScholarClient
 from ..ingestion.disambiguation import disambiguate
 from ..ingestion.representative import select_representatives
+from ..judgment.classifier import POSITIVE_CATEGORIES
+from ..judgment.identity import ExternalAuthor, load_title_registry
 from ..judgment.policy import DecisionLog, PolicyEngine
 from ..schemas import (
     EvidenceItem,
@@ -125,11 +127,66 @@ class CitationAgent:
         record = self.policy.record(self._decision_index, **kwargs)
         self.decision_log.append(record)
 
+    def _load_identity_fixture(self) -> dict[str, dict[str, Any]]:
+        """离线模式的外部作者档案：用于演示“有来源才认头衔”的身份核验。"""
+        if not self.offline:
+            return {}
+        path = DEMO_DIR / "identity.json"
+        if not path.exists():
+            return {}
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _externals_for_name(name: str, fixture: dict[str, dict[str, Any]]) -> list[ExternalAuthor]:
+        record = fixture.get(name)
+        if not record:
+            return []
+        return [
+            ExternalAuthor(
+                source=str(record.get("source", "fixture")),
+                display_name=str(record.get("display_name", name)),
+                affiliation=str(record.get("affiliation", "")),
+                orcid=str(record.get("orcid", "")),
+                titles=[str(t) for t in record.get("titles", [])],
+                url=str(record.get("url", "")),
+                paper_count=int(record.get("paper_count", 1)),
+            )
+        ]
+
     # ---------- 编排 ----------
+
+    def _preflight(self, profile: ScholarProfile) -> None:
+        """真实运行前的输入体检：占位地址直接失败，ORCID 缺失给出降级告警。"""
+        if self.offline:
+            return
+        problems: list[str] = []
+        homepage = profile.homepage or ""
+        if not homepage or "example.org" in homepage or "replace-with" in homepage:
+            problems.append("scholar.homepage 仍是占位地址")
+        if not profile.whitelist_titles:
+            problems.append("scholar.whitelist_titles 为空，代表作筛选无法稳定")
+        if not profile.name:
+            problems.append("scholar.name 为空")
+        if problems:
+            raise RuntimeError(
+                "真实运行输入未就绪："
+                + "；".join(problems)
+                + "。请先补齐学者主页/代表作清单；流程自检可用 configs/demo.yaml --offline。"
+            )
+        if not profile.orcid:
+            self._record(
+                trigger="输入配置告警",
+                observation="目标学者 ORCID 为空",
+                action="继续运行，但作者消歧与身份核验置信度下降",
+                before="高置信锚点",
+                after="降级为姓名/机构锚点",
+                phase="preflight",
+            )
 
     def run(self) -> dict[str, Any]:
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
+        self._preflight(profile)
         coverage = {
             "candidate_total": 0,
             "after_dedup": 0,
@@ -143,6 +200,13 @@ class CitationAgent:
             "unclear": 0,
             "no_fulltext": 0,
             "cited_but_no_context": 0,
+            "conflict_units": 0,
+            "unique_sources": 0,
+            "heuristic_judged": 0,
+            "heuristic_positive": 0,
+            "unverified_identity": 0,
+            "approx_location": 0,
+            "quote_failed": 0,
         }
 
         papers = self._load_papers(profile)
@@ -187,18 +251,42 @@ class CitationAgent:
 
         # Stage 2+3 定位 + 判定：按 (target, sources) 成对迭代
         evidence: list[EvidenceItem] = []
-        evidence_index = 0
-        identity_cache: dict[str, Any] = {}  # source_id → IdentityResult（缺陷 3 修复）
+        identity_cache: dict[str, Any] = {}  # source_id → IdentityResult
+        identity_fixture = self._load_identity_fixture()
+        registry_path = self.config.get("identity.titles_registry")
+        if registry_path and not Path(registry_path).is_absolute():
+            registry_path = PROJECT_ROOT / registry_path
+        title_registry = load_title_registry(registry_path)
         fixture_map = self._fixture_map() if self.offline else {}
         min_similarity = float(self.config.get("anchor.min_title_similarity", 0.85))
         year_tolerance = int(self.config.get("anchor.year_tolerance", 1))
+        max_streak = int(self.config.get("judgment.max_consecutive_no_new", 10))
+        no_new_streak = 0
+        stopped_on_material_gap = False
 
         for target, sources in pairs:
+            if self._budget_stopped(budget_interrupted) or stopped_on_material_gap:
+                break
             for source in sources:
-                if self._budget_stopped(budget_interrupted):
+                if self._budget_stopped(budget_interrupted) or stopped_on_material_gap:
                     break
+                positive_before = sum(1 for e in evidence if e.category in POSITIVE_CATEGORIES)
+
                 coverage["fulltext_attempted"] += 1
-                result = self.resolver.resolve(source, fixture_path=fixture_map.get(source.source_id))
+                try:
+                    result = self.resolver.resolve(source, fixture_path=fixture_map.get(source.source_id))
+                except BudgetExceeded as exc:
+                    # 下载/解析预算耗尽同样必须收口，不能掀掉整个 run
+                    budget_interrupted = True
+                    self._record(
+                        trigger="全文下载/解析预算耗尽",
+                        observation=str(exc),
+                        action="停止获取并收口，仅用已获取材料出报告",
+                        before="继续获取",
+                        after="收口",
+                        phase="retrieve",
+                    )
+                    break
                 if result.status != "fulltext":
                     coverage["no_fulltext"] += 1
                     self._record(
@@ -209,35 +297,101 @@ class CitationAgent:
                         after="用途未知",
                         phase="retrieve",
                     )
-                    continue
-                coverage["fulltext_success"] += 1
-                document = load_document(result.path, source.source_id)
-                points = stage_locate(
-                    document, target, coverage,
-                    min_similarity=min_similarity,
-                    year_tolerance=year_tolerance,
-                )
-                # 身份核验：每个 source 只查一次（缺陷 3 修复）
-                if source.source_id not in identity_cache:
-                    from .stages.judge import _verify_identity_cached
-                    identity_cache[source.source_id] = _verify_identity_cached(
-                        source, offline=self.offline, openalex=self.openalex
+                else:
+                    coverage["fulltext_success"] += 1
+                    document = load_document(result.path, source.source_id)
+                    points = stage_locate(
+                        document, target, coverage,
+                        min_similarity=min_similarity,
+                        year_tolerance=year_tolerance,
                     )
-                for point in points:
-                    evidence_index += 1
-                    item = stage_judge_point(
-                        source, target, point, document, document.text,
-                        evidence_index=evidence_index,
-                        llm=self.llm,
-                        policy=self.policy,
-                        config=self.config,
-                        offline=self.offline,
-                        openalex=self.openalex,
-                        identity_result=identity_cache[source.source_id],
-                        record_fn=self._record,
+                    # 身份核验：每个来源只查一次（跨代表作复用缓存）
+                    cache_key = source.source_id
+                    if cache_key not in identity_cache:
+                        from .stages.judge import _verify_identity_cached
+
+                        identity = _verify_identity_cached(
+                            source,
+                            offline=self.offline,
+                            openalex=self.openalex,
+                            s2=self.s2,
+                            target_scholar=profile.name,
+                            target_authors=target.authors,
+                            target_affiliation=profile.affiliation,
+                            external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
+                            registry=title_registry,
+                        )
+                        identity_cache[cache_key] = identity
+                        if identity.relation == "unverified":
+                            authors = "/".join(filter(None, [source.authors[0] if source.authors else "", source.authors[-1] if len(source.authors) > 1 else ""]))
+                            self._record(
+                                trigger="身份核验降级",
+                                observation=(
+                                    f"{source.source_id} 第一/末位作者 {authors or '未知'}："
+                                    f"{identity.evidence_quote or '无可回查锚点'}"
+                                ),
+                                action="记为 unverified、头衔留空，不放大为个人评价",
+                                before="待核验",
+                                after="未核验",
+                                phase="identity",
+                            )
+                    try:
+                        for point in points:
+                            # 编号按已入证据数分配：判定成功后才 append，
+                            # BudgetExceeded 不会消耗编号，避免 E01→E03 空洞
+                            item = stage_judge_point(
+                                source, target, point, document, document.text,
+                                evidence_index=len(evidence) + 1,
+                                llm=self.llm,
+                                policy=self.policy,
+                                config=self.config,
+                                offline=self.offline,
+                                openalex=self.openalex,
+                                s2=self.s2,
+                                target_scholar=profile.name,
+                                target_authors=target.authors,
+                                target_affiliation=profile.affiliation,
+                                external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
+                                registry=title_registry,
+                                identity_result=identity_cache[cache_key],
+                                record_fn=self._record,
+                            )
+                            item.note = f"target={target.title}; " + item.note
+                            evidence.append(item)
+                    except BudgetExceeded as exc:
+                        # 预算耗尽必须停止并收口，不能继续用关键词法批量产出证据
+                        budget_interrupted = True
+                        self._record(
+                            trigger="LLM/预算耗尽",
+                            observation=str(exc),
+                            action="停止判定并收口，仅用已判定证据出报告",
+                            before="继续判定",
+                            after="收口",
+                            phase="stop",
+                        )
+                        break
+
+                if budget_interrupted:
+                    break
+
+                # 连续无新增证据 → 材料不足就停手
+                positive_after = sum(1 for e in evidence if e.category in POSITIVE_CATEGORIES)
+                no_new_streak = 0 if positive_after > positive_before else no_new_streak + 1
+                if no_new_streak >= max_streak:
+                    stopped_on_material_gap = True
+                    self._record(
+                        trigger=f"连续 {no_new_streak} 篇无新增正向证据",
+                        observation="继续核查的边际收益过低，可用材料不足",
+                        action="材料不足就停手：停止继续核查，仅用已获取材料出报告",
+                        before="继续",
+                        after="收口",
+                        phase="stop",
                     )
-                    item.note = f"target={target.title}; " + item.note
-                    evidence.append(item)
+            if stopped_on_material_gap:
+                break
+
+        # 全局独立来源数（跨代表作去重），与按代表作累计的 after_dedup 区分
+        coverage["unique_sources"] = len({s.source_id for _, srcs in pairs for s in srcs})
 
         # Stage 4 聚合
         stage_aggregate(evidence, coverage, record_fn=self._record)

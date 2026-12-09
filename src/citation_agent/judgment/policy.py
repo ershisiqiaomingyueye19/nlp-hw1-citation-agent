@@ -16,6 +16,8 @@ class DecisionLog:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # 每次运行重写，避免多次运行把旧决策累积进同一次交付物
+        self.path.write_text("", encoding="utf-8")
         self.records: list[DecisionRecord] = []
 
     def append(self, record: DecisionRecord) -> None:

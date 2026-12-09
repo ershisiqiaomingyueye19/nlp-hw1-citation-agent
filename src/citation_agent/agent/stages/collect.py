@@ -12,6 +12,7 @@ from typing import Any
 
 from ...ingestion.budget import BudgetExceeded
 from ...ingestion.citations import collect_citations
+from ...judgment.dedup import dedup_sources
 from ...schemas import CitationSource, PaperRecord, RepresentativePaper, ScholarProfile
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
@@ -80,14 +81,16 @@ def stage_collect(
             break
 
         coverage["candidate_total"] += len(sources)
-        coverage["after_dedup"] += len({s.dedup_key or s.source_id for s in sources})
+        # 版本归一：published 与 preprint 等不同版本合并为一个来源，避免重复计支持单元
+        sources = dedup_sources(sources)
+        coverage["after_dedup"] += len(sources)
         pairs.append((target, sources))
 
         if len(sources) < 20 and record_fn:
             record_fn(
-                trigger="某篇代表作被引 < 20 条",
-                observation=f"{target.title} 仅采集到 {len(sources)} 条",
-                action="保留现有结果并标记被引稀疏，不强行扩大结论",
+                trigger="材料不足：代表作被引稀疏（< 20 条）",
+                observation=f"{target.title} 版本归一后仅 {len(sources)} 条",
+                action="材料不足就停手：停止对该代表作扩大检索，仅用现有来源出报告",
                 before="计划完整覆盖",
                 after="覆盖受限，报告中说明",
                 phase="collect",

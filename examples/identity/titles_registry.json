@@ -1,0 +1,17 @@
+{
+  "note": "离线 smoke test 用假条目（example.org）。正式运行请使用 titles_registry_production.json，不要混用。",
+  "people": [
+    {
+      "names": ["Alice Fellow", "A. Fellow"],
+      "title": "Fellow of Demo Academy",
+      "source": "demo-fellows",
+      "url": "https://example.org/fellows/alice"
+    },
+    {
+      "names": ["Demo Author"],
+      "title": "Demo Academy Distinguished Member",
+      "source": "demo-fellows",
+      "url": "https://example.org/fellows/demo-author"
+    }
+  ]
+}

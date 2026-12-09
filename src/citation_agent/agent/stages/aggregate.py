@@ -15,7 +15,7 @@ from typing import Any
 from ...ingestion.budget import Budget
 from ...ingestion.disambiguation import three_state_table
 from ...judgment.policy import PolicyEngine, PolicyState
-from ...report.renderer import render_report
+from ...report.renderer import markdown_to_html, render_report, runtime_limitations
 from ...report.validators import validate_report
 from ...schemas import (
     CitationSource,
@@ -80,23 +80,60 @@ def assign_support_units(
 
 
 def tally_support_units(evidence: list[EvidenceItem], coverage: dict[str, int]) -> None:
-    """按支持单元（来源×代表作，取最强证据）统计五桶，避免多处引用重复计数。"""
-    by_unit: dict[str, EvidenceItem] = {}
+    """按支持单元（版本归一后的来源×代表作，取最强证据）统计，避免重复计数。"""
+    groups: dict[str, list[EvidenceItem]] = {}
     for item in evidence:
-        unit = item.support_unit or item.evidence_id
-        if unit not in by_unit or _rank(item.support_category or item.category) > _rank(
-            by_unit[unit].support_category or by_unit[unit].category
-        ):
-            by_unit[unit] = item
+        groups.setdefault(item.support_unit or item.evidence_id, []).append(item)
+
+    by_unit: dict[str, EvidenceItem] = {}
+    for unit, items in groups.items():
+        best = max(
+            items,
+            key=lambda it: _rank(it.support_category or it.category),
+        )
+        by_unit[unit] = best
+
     coverage["judged"] = len(by_unit)
-    coverage["positive"] = sum(1 for it in by_unit.values() if _rank(it.support_category or it.category) >= 4)
+    # 关键词降级判出的正向不计入正向单元，单列出来，避免与 LLM 判定同权
+    coverage["heuristic_judged"] = sum(
+        1 for it in by_unit.values() if it.judge_method == "heuristic"
+    )
+    coverage["heuristic_positive"] = sum(
+        1
+        for it in by_unit.values()
+        if _rank(it.support_category or it.category) >= 4 and it.judge_method == "heuristic"
+    )
+    coverage["positive"] = sum(
+        1
+        for it in by_unit.values()
+        if _rank(it.support_category or it.category) >= 4 and it.judge_method != "heuristic"
+    )
     coverage["data_reuse"] = sum(
         1 for it in by_unit.values() if (it.support_category or it.category) == "data_reuse"
     )
     coverage["unclear"] = sum(
         1 for it in by_unit.values() if (it.support_category or it.category) == "unclear"
     )
-    coverage["background_negative"] = len(by_unit) - coverage["positive"] - coverage["data_reuse"] - coverage["unclear"]
+    coverage["background_negative"] = (
+        len(by_unit)
+        - coverage["positive"]
+        - coverage["data_reuse"]
+        - coverage["unclear"]
+        - coverage["heuristic_positive"]
+    )
+
+    # 冲突单元单列计数：同一支持单元既有正向又有负向
+    coverage["conflict_units"] = sum(
+        1
+        for items in groups.values()
+        if any(_rank(it.category) >= 4 for it in items) and any(it.category == "negative" for it in items)
+    )
+    # 运行时局限所需计数
+    coverage["unverified_identity"] = sum(
+        1 for item in evidence if (item.identity or {}).get("relation") == "unverified"
+    )
+    coverage["approx_location"] = sum(1 for item in evidence if item.location.get("is_approx"))
+    coverage["quote_failed"] = sum(1 for item in evidence if not item.quote_verified)
 
 
 def stage_aggregate(
@@ -131,7 +168,7 @@ def stage_final_stop_check(
         record_fn(
             trigger=reason,
             observation=f"processed={state.processed}, no_fulltext={state.no_fulltext}",
-            action="停止继续核查",
+            action="材料不足就停手：停止继续核查，仅用已获取材料出报告",
             before="继续",
             after="收口",
             phase="stop",
@@ -207,25 +244,37 @@ def _write_outputs(
     template = Path(config.get("report.template", "src/citation_agent/report/template.md"))
     if not template.is_absolute():
         template = project_root / template
+    eval_result: dict[str, Any] | None = None
+    eval_path = Path(config.get("report.eval_report", "outputs/eval/eval_report.json"))
+    if not eval_path.is_absolute():
+        eval_path = project_root / eval_path
+    if eval_path.exists():
+        eval_result = json.loads(eval_path.read_text(encoding="utf-8"))
+    selected_count = sum(1 for item in representatives if item.selected) or len(representatives)
     report_text = render_report(
         template,
         meta={
             "title": config.get("report.title", "学者引用影响力调研报告"),
             "scholar": f"{profile.name}（{profile.affiliation}）",
             "date": date.today().isoformat(),
+            "representative_count": str(selected_count),
         },
         representatives=representatives,
         evidence=evidence,
         coverage=coverage,
         decisions=decision_log.records,
         sources=sources,
-        limitations=(
-            "本脚手架在离线模式下使用合成 demo 数据；真实运行时页码由 GROBID 的 pb 坐标提供，"
-            "位置可能标记为近似。未取得全文的来源统一进入 "
-            "no_fulltext 桶，不参与正向统计。"
-        ),
+        limitations=runtime_limitations(evidence, coverage),
+        eval_result=eval_result,
     )
     report_path.write_text(report_text, encoding="utf-8")
+    (output_dir / "report.html").write_text(
+        markdown_to_html(
+            report_text,
+            title=str(config.get("report.title", "学者引用影响力调研报告")),
+        ),
+        encoding="utf-8",
+    )
 
     evidence_json = output_dir / "evidence.json"
     evidence_json.write_text(
@@ -234,18 +283,39 @@ def _write_outputs(
     )
     with open(output_dir / "evidence.csv", "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["evidence_id", "source_id", "category", "object", "function", "stance", "quote", "page", "quote_verified"])
+        writer.writerow([
+            "evidence_id", "source_id", "target_paper_id", "category",
+            "object", "function", "stance", "quote",
+            "page", "paragraph", "section_title", "is_approx",
+            "identity_relation", "identity_anchor", "identity_confidence",
+            "titles", "verification_source", "link", "read_version", "quote_verified",
+            "judge_method", "review_status",
+        ])
         for item in evidence:
+            identity = item.identity or {}
             writer.writerow([
                 item.evidence_id,
                 item.source_id,
+                item.target_paper_id,
                 item.category,
                 item.labels.get("object"),
                 item.labels.get("function"),
                 item.labels.get("stance"),
                 item.quote,
                 item.location.get("page"),
+                item.location.get("paragraph"),
+                item.location.get("section_title"),
+                item.location.get("is_approx"),
+                identity.get("relation", "unverified"),
+                identity.get("anchor", "none"),
+                identity.get("confidence", "none"),
+                "、".join(str(t) for t in identity.get("titles") or []),
+                item.verification_source,
+                item.link,
+                item.read_version,
                 item.quote_verified,
+                item.judge_method,
+                item.review_status,
             ])
 
     (output_dir / "coverage.json").write_text(
@@ -259,6 +329,7 @@ def _write_outputs(
         report_text,
         evidence,
         {item.evidence_id: item.quote_verified for item in evidence},
+        coverage=coverage,
     )
     (output_dir / "validation.json").write_text(
         json.dumps({"ok": not issues, "issues": issues}, ensure_ascii=False, indent=2),

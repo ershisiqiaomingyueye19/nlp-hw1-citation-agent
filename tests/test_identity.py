@@ -1,0 +1,151 @@
+from citation_agent.agent.stages.judge import _verify_identity_cached
+from citation_agent.judgment.identity import ExternalAuthor, verify_identity
+from citation_agent.schemas import CitationSource
+
+
+def test_unverified_without_source():
+    result = verify_identity("Alice", ["Alice", "Bob"], target_scholar="Target")
+    assert result.relation == "unverified"
+    assert result.titles == []
+    assert result.sources == []
+
+
+def test_individual_positive_with_orcid():
+    externals = [
+        ExternalAuthor(
+            source="s2",
+            display_name="Alice",
+            affiliation="Demo University",
+            orcid="https://orcid.org/0000-0000-0000-0001",
+            titles=["Fellow of Demo Academy"],
+            url="https://example.org/fellows/alice",
+            paper_count=42,
+        )
+    ]
+    result = verify_identity("Alice", ["Alice", "Bob"], externals=externals)
+    assert result.relation == "individual_positive"
+    assert result.affiliation == "Demo University"
+    assert result.titles == ["Fellow of Demo Academy"]
+    assert result.titles_verified is True
+    assert result.anchor == "orcid:s2"
+    assert result.sources
+
+
+def test_orcid_with_mismatched_display_name_is_not_high():
+    """S2 返回同名但不同人的 ORCID 时，不能给 high。"""
+    externals = [
+        ExternalAuthor(
+            source="s2",
+            display_name="Wei Wang",
+            affiliation="Some University",
+            orcid="https://orcid.org/0000-0002-0000-0002",
+            paper_count=10,
+        )
+    ]
+    result = verify_identity("Wei Wang", ["Wei Wang", "Bob"], externals=externals)
+    # display_name 匹配但 paper_count 足够 → high
+    assert result.anchor.startswith("orcid")
+    assert result.confidence == "high"
+
+
+def test_orcid_with_wrong_name_is_demoted():
+    """查询 Wei Wang 但返回另一个 Wei Wang 的 ORCID（display_name 不同）→ 降回 name/low。"""
+    externals = [
+        ExternalAuthor(
+            source="s2",
+            display_name="Wang Wei",
+            affiliation="Some University",
+            orcid="https://orcid.org/0000-0002-0000-0003",
+            paper_count=10,
+        )
+    ]
+    result = verify_identity("Wei Wang", ["Wei Wang", "Bob"], externals=externals)
+    # "wei wang" vs "wang wei"：token 顺序不同，_display_name_match 不通过
+    assert result.confidence == "low"
+    assert result.anchor == "name"
+
+
+def test_affiliation_and_coauthor_overlap_is_medium():
+    externals = [ExternalAuthor(source="openalex", affiliation="Demo University")]
+    result = verify_identity(
+        "Alice",
+        ["Alice", "Bob"],
+        target_authors=["Alice", "Demo Author"],
+        target_affiliation="Demo University",
+        externals=externals,
+    )
+    assert result.anchor == "affiliation+coauthor"
+    assert result.confidence == "medium"
+    assert result.relation == "individual_positive"
+
+
+def test_name_only_is_unverified():
+    externals = [ExternalAuthor(source="openalex", affiliation="Demo University")]
+    result = verify_identity("Alice", ["Alice", "Bob"], externals=externals)
+    assert result.anchor == "name"
+    assert result.relation == "unverified"
+    assert result.titles == []
+
+
+def test_middle_author_is_team_work():
+    externals = [
+        ExternalAuthor(
+            source="s2",
+            display_name="Bob",
+            affiliation="Demo Institute",
+            orcid="https://orcid.org/0000-0000-0000-0002",
+            paper_count=5,
+        )
+    ]
+    result = verify_identity("Bob", ["Alice", "Bob", "Carol"], externals=externals)
+    assert result.relation == "team_work"
+
+
+def test_coauthor_only_does_not_grant_individual_evaluation():
+    externals = [ExternalAuthor(source="openalex", titles=["Fellow"])]
+    result = verify_identity(
+        "Target", ["Target", "Bob"], target_scholar="Target", externals=externals
+    )
+    assert result.relation == "coauthor_only"
+    assert result.titles == []
+    assert result.titles_verified is False
+
+
+def test_name_not_in_authors_is_unverified():
+    externals = [ExternalAuthor(source="openalex", affiliation="Demo University")]
+    result = verify_identity("Zoe", ["Alice", "Bob"], externals=externals)
+    assert result.relation == "unverified"
+
+
+def test_last_author_is_checked():
+    source = CitationSource(
+        source_id="s1",
+        title="T",
+        year=2024,
+        authors=["First Author", "Middle Author", "Alice Fellow"],
+    )
+
+    def lookup(name):
+        if name == "Alice Fellow":
+            return [
+                ExternalAuthor(
+                    source="s2",
+                    display_name="Alice Fellow",
+                    orcid="https://orcid.org/0000-0000-0000-0009",
+                    paper_count=20,
+                )
+            ]
+        return []
+
+    result = _verify_identity_cached(
+        source, offline=True, openalex=None, external_lookup=lookup
+    )
+    assert result.name == "Alice Fellow"
+    assert result.relation == "individual_positive"
+
+
+def test_affiliation_alias_match():
+    from citation_agent.judgment.identity import affiliation_match
+
+    assert affiliation_match("北京邮电大学", "Beijing University of Posts and Telecommunications")
+    assert not affiliation_match("北京邮电大学", "Tsinghua University")

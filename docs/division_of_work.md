@@ -43,20 +43,23 @@ pytest tests/test_anchor.py tests/test_text.py
 
 负责：
 
-- 三维标注与导出规则；章节标题拼进输入。
-- 身份核验：机构、Fellow/院士等必须有来源；只有共同署名记“参与”，不算个人评价。
-- 支持单元去重：一个来源 × 一篇代表作只算 1。
-- 决策日志：条件、观察、动作、结论变化；至少两次真实触发，其中一次是“材料不足就停手”。
-- 停止条件：无全文比例、预算、连续无新增证据。
-- 报告渲染与一致性校验：编号双向核对、短引回查、正向类别白名单。
+- 三维标注与导出规则；章节标题拼进输入；`export_category` 先判对比，避免对比类被背景吞掉。
+- 身份核验：第一+末位作者都查；S2 ORCID 优先，机构别名/关键词包含，共同作者重叠 ≥3 为高置信；仅姓名视为未核验；身份查询独立计 `max_identity_calls`。Fellow/院士只从结构化名单取，共同署名记“参与”。
+- 支持单元去重：DOI / arXiv / 标题多维归一，一个来源 × 一篇代表作只算 1。
+- 决策日志：条件、观察、动作、结论变化；至少两次真实触发，其中一次是“材料不足就停手”或“身份核验降级”。
+- 停止条件：无全文比例、预算（预算耗尽必须收口，不降级继续跑）、连续无新增证据。
+- 四类正向/复用证据二次复核，复核否决降级并记录。
+- 报告渲染与一致性校验：逐代表作一节 + 五要素证据块 + HTML 打印版；编号双向核对、短引回查、正向类别白名单、覆盖数字与 `coverage.json` 核对。
 
 自测：
 
 ```bash
 pytest tests/test_policy.py tests/test_report.py tests/test_smoke.py
+pytest tests/test_identity.py tests/test_metrics.py tests/test_evaluation.py tests/test_dedup.py tests/test_review.py
+citation-agent evaluate --gold examples/eval/gold_labels.jsonl --heuristic --out outputs/eval
 ```
 
-验收物：100 条人工标注集与 macro-F1、身份核验存证、决策日志。
+验收物：100 条标注集与 macro-F1（含 95% CI 与短引忠实度）、身份核验存证（relation/anchor/confidence/titles）、决策日志、`report.html`。
 
 ## 接口与复核
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,13 +27,103 @@ CATEGORIES = (
 
 _KEYWORDS: dict[str, tuple[str, ...]] = {
     "data": ("dataset", "data set", "corpus", "benchmark", "数据集", "语料", "评测集"),
+    "result": (
+        "result",
+        "accuracy",
+        "finding",
+        "gain",
+        "evaluation",
+        "结果",
+        "准确率",
+    ),
     "method": ("method", "approach", "model", "framework", "algorithm", "方法", "模型", "框架", "算法"),
-    "extend": ("extend", "build on", "built upon", "further", "improve", "扩展", "改进", "基于", "进一步"),
-    "compare": ("baseline", "compared with", "comparison", "outperform", "worse than", "对比", "优于", "差于"),
-    "background": ("related work", "background", "recent works", "相关工作", "背景", "近年来"),
-    "positive": ("effective", "efficient", "promising", "significant", "outperform", "有效", "高效", "显著", "简洁"),
-    "negative": ("limitation", "fail", "degrade", "worse", "drawback", "局限", "失败", "下降", "不足"),
+    "extend": ("extend", "build on", "built upon", "further", "improve", "enhance", "augment", "扩展", "改进", "基于", "进一步"),
+    "compare": (
+        "baseline",
+        "comparison",
+        "compared",
+        "compare",
+        "contrast",
+        "outperform",
+        "better than",
+        "worse than",
+        "relative to",
+        "lower latency",
+        "more efficient",
+        "对比",
+        "优于",
+        "差于",
+    ),
+    "background": (
+        "related work",
+        "prior work",
+        "recent works",
+        "recent advances",
+        "earlier research",
+        "line of work",
+        "growing interest",
+        "the field has",
+        "researchers have",
+        "has been proposed",
+        "have been proposed",
+        "attracted much attention",
+        "rapid progress",
+        "background",
+        "相关工作",
+        "背景",
+        "近年来",
+    ),
+    "positive": (
+        "effective",
+        "efficient",
+        "promising",
+        "significant",
+        "outperform",
+        "improvement",
+        "gain",
+        "strong",
+        "impressive",
+        "convincing",
+        "robust",
+        "better",
+        "higher",
+        "state-of-the-art",
+        "有效",
+        "高效",
+        "显著",
+        "简洁",
+    ),
+    "negative": (
+        "limitation",
+        "fail",
+        "degrade",
+        "worse",
+        "drawback",
+        "unstable",
+        "ineffective",
+        "underperform",
+        "cannot",
+        "suffer",
+        "局限",
+        "失败",
+        "下降",
+        "不足",
+    ),
 }
+
+# 只有“指向别处”的句子判为 unclear，避免把正常背景句误伤
+_UNCLEAR_CUES = (
+    "see [",
+    "refer to",
+    "referred to",
+    "for details",
+    "omit the details",
+    "beyond the scope",
+    "references therein",
+    "additional information",
+    "discusses related topics",
+    "further discussion",
+)
 
 
 @dataclass
@@ -47,24 +138,31 @@ class Judgment:
 
 
 def export_category(labels: dict[str, str]) -> str:
+    """三维标签 → 导出类别。
+
+    顺序很重要：先处理立场与“对比”，避免 object 判错时把对比类整批压成背景。
+    """
     obj = labels.get("object", "none")
     func = labels.get("function", "background")
     stance = labels.get("stance", "unclear")
 
     if stance == "negative":
         return "negative"
-    if obj == "data" and func == "use":
-        return "data_reuse"
-    if func == "background" or obj == "none":
-        return "background"
+    if stance == "unclear":
+        return "unclear"
     if func == "compare":
         return "comparison"
-    if obj == "method" and func == "use" and stance != "negative":
+    if obj == "data" and func == "use":
+        return "data_reuse"
+    if func == "background":
+        return "background"
+    if obj == "method" and func == "use":
         return "method_adopt"
-    if obj == "method" and func == "extend" and stance != "negative":
+    if obj == "method" and func == "extend":
         return "method_extend"
     if stance == "positive" and obj != "none":
         return "result_positive"
+    # object 未知且不是对比/背景：材料不足，回 unclear，不硬塞进 background
     return "unclear"
 
 
@@ -75,13 +173,25 @@ def _contains(text: str, key: str) -> bool:
 def heuristic_classify(bundle: ContextBundle) -> Judgment:
     """无 LLM 时的确定性基线。仅用于 smoke test 与降级。"""
     text = bundle.text.lower()
+
+    # 仅指向别处的句子：材料不足，判 unclear
+    if any(cue in text for cue in _UNCLEAR_CUES):
+        labels = {"object": "none", "function": "background", "stance": "unclear"}
+        return Judgment(
+            labels=labels,
+            category="unclear",
+            quote=bundle.point.sentence,
+            reason="关键词基线：句子仅指向别处，未提供可判定内容",
+            source="heuristic",
+        )
+
     obj = "none"
     if _contains(text, "data"):
         obj = "data"
+    elif _contains(text, "result"):
+        obj = "result"
     elif _contains(text, "method"):
         obj = "method"
-    elif "result" in text or "结果" in text:
-        obj = "result"
 
     if _contains(text, "extend"):
         func = "extend"
@@ -124,12 +234,59 @@ def _validate_labels(data: dict[str, Any]) -> dict[str, str] | None:
     return labels
 
 
+def _llm_judgment(bundle: ContextBundle, llm: Any, verify_text: str | None) -> Judgment | None:
+    """单次 LLM 判定；输出不合法或短引无法回查时返回 None。"""
+    from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
+
+    payload = llm.chat_json(CLASSIFY_SYSTEM, classify_user_prompt(bundle))
+    labels = _validate_labels(payload)
+    quote = str(payload.get("quote", "")).strip()
+    if labels is None or not quote:
+        return None
+    if verify_text is not None and not verify_quote(quote, verify_text):
+        return None
+    return Judgment(
+        labels=labels,
+        category=export_category(labels),
+        quote=quote,
+        reason=str(payload.get("reason", "")),
+        source="llm",
+        quote_verified=True,
+    )
+
+
+def _majority(votes: list[Judgment]) -> Judgment | None:
+    """多数投票；票数并列记 unclear，避免硬选一个。"""
+    counts = Counter(vote.category for vote in votes)
+    if not counts:
+        return None
+    top = max(counts.values())
+    winners = [category for category, count in counts.items() if count == top]
+    if len(winners) > 1:
+        return Judgment(
+            labels={"object": "none", "function": "background", "stance": "unclear"},
+            category="unclear",
+            quote=votes[0].quote,
+            reason=f"多次采样投票并列: {counts}",
+            source="llm",
+            quote_verified=votes[0].quote_verified,
+        )
+    winner = winners[0]
+    return next(vote for vote in votes if vote.category == winner)
+
+
 def classify(
     bundle: ContextBundle,
     llm: Any | None = None,
     verify_text: str | None = None,
+    *,
+    vote_samples: int = 1,
 ) -> Judgment:
-    """优先 LLM 判定；短引必须能在原文中找到，否则判 unclear（重试一次）。"""
+    """优先 LLM 判定；短引必须能在原文中找到，否则判 unclear（重试一次）。
+
+    vote_samples > 1 时对同一语境多次采样并多数投票，票数并列记 unclear。
+    预算耗尽（BudgetExceeded）必须向上抛，由编排层收口，不能静默降级。
+    """
     if llm is None or not getattr(llm, "available", False):
         judgment = heuristic_classify(bundle)
         if verify_text is not None:
@@ -140,32 +297,29 @@ def classify(
                 judgment.reason += "；短引未通过原文子串校验"
         return judgment
 
-    from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
+    from ..ingestion.budget import BudgetExceeded
 
-    payload: dict[str, Any] = {}
-    for attempt in range(2):
-        try:
-            payload = llm.chat_json(CLASSIFY_SYSTEM, classify_user_prompt(bundle))
-        except Exception as exc:  # LLM 不可用时降级为 heuristic，而不是让整条流水线崩溃
-            fallback = heuristic_classify(bundle)
-            if verify_text is not None:
-                fallback.quote_verified = verify_quote(fallback.quote, verify_text)
-            fallback.reason += f"；LLM 调用失败({type(exc).__name__})，已降级"
-            return fallback
-        labels = _validate_labels(payload)
-        quote = str(payload.get("quote", "")).strip()
-        if labels is None or not quote:
-            continue
-        if verify_text is not None and not verify_quote(quote, verify_text):
-            continue
-        return Judgment(
-            labels=labels,
-            category=export_category(labels),
-            quote=quote,
-            reason=str(payload.get("reason", "")),
-            source="llm",
-            quote_verified=True,
-        )
+    votes: list[Judgment] = []
+    for _ in range(max(1, vote_samples)):
+        for _attempt in range(2):
+            try:
+                judgment = _llm_judgment(bundle, llm, verify_text)
+            except BudgetExceeded:
+                raise
+            except Exception as exc:  # LLM 不可用时降级为 heuristic，而不是让整条流水线崩溃
+                fallback = heuristic_classify(bundle)
+                if verify_text is not None:
+                    fallback.quote_verified = verify_quote(fallback.quote, verify_text)
+                fallback.reason += f"；LLM 调用失败({type(exc).__name__})，已降级"
+                return fallback
+            if judgment is not None:
+                votes.append(judgment)
+                break
+        if vote_samples <= 1 and votes:
+            return votes[0]
+
+    if votes:
+        return _majority(votes) or votes[0]
 
     return Judgment(
         labels={"object": "none", "function": "background", "stance": "unclear"},

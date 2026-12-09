@@ -193,6 +193,8 @@ class EvidenceItem:
     status: str
     quote_verified: bool = False
     note: str = ""
+    judge_method: str = ""  # llm / heuristic，报告与统计据此区分判定来源
+    review_status: str = "not_run"  # passed / rejected / skipped / not_run / not_applicable
     support_unit: str = ""  # 聚合支持单元 id：来源 × 代表作
     citation_count: int = 1  # 该支持单元内命中的引用处数
     support_category: str = ""  # 支持单元级最终类别（取最强证据）

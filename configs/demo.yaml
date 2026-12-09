@@ -17,7 +17,8 @@ scholar:
   budget:
     max_searches: 20
     max_downloads: 10
-    max_llm_calls: 20
+    max_identity_calls: 60
+    max_llm_calls: 200
     max_wall_seconds: 120
 
 selection:
@@ -38,6 +39,10 @@ judgment:
   window_ladder: [1, 3, paragraph]
   max_consecutive_no_new: 10
   no_fulltext_ratio_stop: 0.8
+  vote_samples: 1  # >1 时多次采样投票，成本按倍数增加
+
+identity:
+  titles_registry: examples/identity/titles_registry.json
 
 report:
   template: src/citation_agent/report/template.md

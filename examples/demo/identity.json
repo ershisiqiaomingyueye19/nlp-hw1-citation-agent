@@ -1,0 +1,26 @@
+{
+  "Alice Fellow": {
+    "source": "demo-fellows",
+    "display_name": "Alice Fellow",
+    "affiliation": "Demo University",
+    "orcid": "https://orcid.org/0000-0000-0000-0001",
+    "titles": ["Fellow of Demo Academy"],
+    "url": "https://example.org/fellows/alice"
+  },
+  "Carol Researcher": {
+    "source": "demo-people",
+    "display_name": "Carol Researcher",
+    "affiliation": "Demo Institute",
+    "orcid": "",
+    "titles": [],
+    "url": "https://example.org/people/carol"
+  },
+  "Dan Author": {
+    "source": "demo-people",
+    "display_name": "Dan Author",
+    "affiliation": "Demo Lab",
+    "orcid": "",
+    "titles": [],
+    "url": "https://example.org/people/dan"
+  }
+}

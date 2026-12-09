@@ -7,7 +7,10 @@ import json
 import sys
 from pathlib import Path
 
+from .agent.llm import LLMClient
 from .agent.orchestrator import CitationAgent
+from .config import load_config
+from .judgment.evaluation import evaluate, format_summary, load_external, load_gold, write_evaluation
 from .report.validators import validate_report
 from .schemas import EvidenceItem
 
@@ -26,6 +29,24 @@ def _cmd_run(args: argparse.Namespace) -> int:
         ensure_ascii=False,
         indent=2,
     ))
+    return 0
+
+
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    config = load_config(args.config) if args.config else load_config()
+    llm = None
+    if not args.heuristic:
+        llm = LLMClient(
+            base_url=config.get("llm.base_url"),
+            model=config.get("llm.model"),
+            timeout=int(config.get("llm.timeout", 60)),
+            temperature=float(config.get("llm.temperature", 0.0)),
+        )
+    gold = load_external(args.gold, args.mapping) if args.mapping else load_gold(args.gold)
+    result = evaluate(gold, llm)
+    path = write_evaluation(result, args.out or "outputs/eval")
+    print(format_summary(result))
+    print(f"评测报告: {path}")
     return 0
 
 
@@ -63,6 +84,19 @@ def main(argv: list[str] | None = None) -> int:
     validate_parser.add_argument("--evidence", required=True)
     validate_parser.add_argument("--report", required=True)
     validate_parser.set_defaults(func=_cmd_validate)
+
+    eval_parser = sub.add_parser("evaluate", help="在人工标注集上评测判定质量（macro-F1）")
+    eval_parser.add_argument("--gold", default="examples/eval/gold_labels.jsonl")
+    eval_parser.add_argument("--config", default="configs/demo.yaml")
+    eval_parser.add_argument("--out", default="outputs/eval")
+    eval_parser.add_argument("--heuristic", action="store_true", help="强制使用关键词基线，不调用 LLM")
+    eval_parser.add_argument(
+        "--mapping",
+        choices=["scicite", "aclarc"],
+        default=None,
+        help="外部数据集类别映射（SciCite / ACL-ARC）；不填则按本项目八类 gold 读取",
+    )
+    eval_parser.set_defaults(func=_cmd_evaluate)
 
     args = parser.parse_args(argv)
     return args.func(args)
