@@ -13,7 +13,7 @@ from typing import Any
 from ..agent.llm import LLMClient
 from ..config import Config, load_config
 from ..fulltext.parser import load_document
-from ..fulltext.resolver import FulltextResolver
+from ..fulltext.tei_resolver import TeiResolver
 from ..ingestion.budget import Budget, BudgetExceeded
 from ..ingestion.clients import OpenAlexClient, SemanticScholarClient
 from ..ingestion.disambiguation import disambiguate
@@ -75,7 +75,7 @@ class CitationAgent:
             self.s2 = SemanticScholarClient(self.http, self.budget)
             self.openalex = OpenAlexClient(self.http, self.budget)
 
-        self.resolver = FulltextResolver(
+        self.resolver = TeiResolver(
             self.config.get("fulltext", {}),
             self.http,
             self.budget,
