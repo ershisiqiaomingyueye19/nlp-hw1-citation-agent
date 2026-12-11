@@ -55,7 +55,11 @@ assignment1-citation-agent/
 │   │   └── budget.py             # 检索/下载/LLM/墙钟预算
 │   ├── fulltext/                 # B：全文与定位
 │   │   ├── resolver.py           # 五跳回退 + 原因码
+│   │   ├── venue.py              # 第 4 跳：ACL/arXiv/OpenReview/PMLR 地址推导
+│   │   ├── grobid.py             # GROBID 客户端（PDF→TEI，失败静默降级）
+│   │   ├── tei_resolver.py       # 五跳 + 会议仓库 + TEI 升级 + attempts.jsonl 留痕
 │   │   ├── parser.py             # GROBID TEI / PyMuPDF 兜底
+│   │   ├── paginate.py           # 页码回填（GROBID 8.x 无 <pb>）
 │   │   ├── anchor.py             # ref→biblio 终判、区间展开、假阳性过滤
 │   │   └── context.py            # ±1 / ±3 / 整段三档窗口
 │   ├── judgment/                 # C：判定、身份与输出
@@ -95,6 +99,9 @@ citation-agent run --config configs/demo.yaml --offline --out outputs/demo
 citation-agent validate \
   --evidence outputs/demo/evidence.json \
   --report outputs/demo/report.md
+
+# B 线全文与定位验收统计（命中率 / 锚定抽检 / 失败案例集）
+python scripts/fulltext_stats.py --run outputs/demo --out outputs/b-fulltext
 
 # 单元测试
 pytest
@@ -156,16 +163,50 @@ citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
 
 真实运行前会做输入体检：`scholar.homepage` 仍是 `example.org` 占位、`whitelist_titles` 为空会直接报错并提示补齐；ORCID 缺失只记“输入配置告警”，不阻塞流程。
 
+### 6.1 起 GROBID（B 线，拿到 ref 锚点必须）
+
+```bash
+# docker.io 直连在国内常被 reset；改用镜像源再打回官方标签
+docker pull docker.1ms.run/lfoppiano/grobid:0.8.1
+docker tag  docker.1ms.run/lfoppiano/grobid:0.8.1 lfoppiano/grobid:0.8.1
+
+# 宿主为 cgroup v2 时，容器默认启动会因 JDK CgroupV2Subsystem NPE 直接退出，
+# 必须显式关掉 container support（其余参数是镜像自带的，别丢）
+docker run -d --name grobid -p 8070:8070 \
+  -e GROBID_SERVICE_OPTS="-XX:-UseContainerSupport -Djava.library.path=grobid-home/lib/lin-64:grobid-home/lib/lin-64/jep --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED --add-opens java.base/java.io=ALL-UNNAMED" \
+  lfoppiano/grobid:0.8.1
+
+# 自检：约 25 秒后返回 true（首次启动要加载模型，内存约 4GB）
+curl -s http://localhost:8070/api/isalive
+```
+
+`configs/chenlu.yaml` 里 `fulltext.grobid_url` 默认指向 `http://localhost:8070`。不希望用 GROBID 时把它置空即可：此时全部 PDF 走 PyMuPDF 纯文本兜底，`is_approx` 全为 True，报告会如实声明“无 ref 锚点”。
+
+无论成功还是降级，每个来源的取全文轨迹都写在 `data/fulltext/attempts.jsonl`（`grobid_unavailable` / `no_biblio_anchors` 等信号在成功路径上不会进 `decisions.jsonl`，所以 B 线单独留痕）。
+
+**两个已踩过的坑（真实数据才暴露，合成样本测不出来）：**
+
+1. GROBID 0.6+ 把正文引用标签从 `@type="biblio"` 改成 `@type="bibr"`。只认旧标签会让锚定链路整体失效，`parser.BIBLIO_REF_TYPES` 现在同时接受两者。
+2. GROBID 8.1 实测**不输出任何 `<pb>`**（9 页 PDF、带不带参数都是 0 个），页码全靠 `paginate.py` 用原始 PDF 反查句子文本补回。
+
+### 6.2 B 线验收统计
+
+```bash
+python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
+```
+
+产出四件：`fulltext_hit_rate.json`（命中率、原因码分布、TEI 结构化率）、`anchor_spotcheck.csv`（确定性抽 30 条、带空人工判定列的锚定抽检表）、`locate_failures.json`（五跳失败 + 有全文但未定位的候选）、`fulltext_report.md`（以上三者的可读汇总）。
+
 ### 当前实现状态（务必阅读）
 
 | 能力 | 状态 |
 |---|---|
 | S2 / OpenAlex 检索与引用翻页 | 已实现，含 429 退避、磁盘缓存、1.1s/域名限流 |
 | 三态消歧、代表作扰动 | 已实现并有单测 |
-| 五跳全文回退框架 | 已实现 URL 候选与原因码；ACL/OpenReview/PMLR 定向检索留 TODO |
+| 五跳全文回退框架 | 已实现 URL 候选与原因码；第 4 跳（ACL Anthology / OpenReview / PMLR / arXiv）已按元数据定向推导，用标题检索会议库仍留 TODO |
 | GROBID TEI 解析与 ref→biblio 锚定 | 已实现并用合成 TEI 验证 |
-| 真实 PDF → TEI | **未接线**：当前真实下载的 PDF 走 PyMuPDF 纯文本兜底，因此无 ref 锚点。B 线需接入 GROBID 服务（`fulltext.grobid_url`） |
-| 页码 / 坐标 | 当前为近似值（page=0 时标注 `is_approx`）；需用 TEI 的 `<pb>` 与坐标回填 |
+| 真实 PDF → TEI | **已接线**：配置 `fulltext.grobid_url` 后，下载的 PDF 交给 GROBID 转 TEI 并落盘为 `.xml`，由 `parser.load_document` 的后缀分流自动走 TEI 解析；服务不可用时退回 PyMuPDF 纯文本并在 `data/fulltext/attempts.jsonl` 记 `grobid_unavailable` |
+| 页码 / 坐标 | **已回填**：GROBID 8.x 实测不输出 `<pb>`（0 个），因此用 `paginate.py` 拿原始 PDF 逐页反查句子文本补页码（归一化抹平断行/连字符/大小写）；TEI 自带的 `<pb>` 优先。命中则 `is_approx=False`。坐标（`generateTeiCoordinates`）已请求但尚未消费 |
 | LLM 判定 + 短引校验 | 已实现；短引失败自动降级 `unclear` |
 | 身份核验 | 已实现：第一+末位作者都查；S2 ORCID 优先，ORCID 需通过 display_name 逐位匹配 + paperCount≥1 校验才给 high；机构别名表匹配（不做子串包含）；作者重叠 ≥3 为高置信；只查可用 `max_identity_calls`，不抢引文预算 |
 | 100 条标注集与 macro-F1 | 已实现；`citation-agent evaluate` 输出每类 P/R、混淆矩阵、bootstrap 95% CI 与短引忠实度；支持 SciCite / ACL-ARC（含 CompareOrContrast 与 dataset 线索） |

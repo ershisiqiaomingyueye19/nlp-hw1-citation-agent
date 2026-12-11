@@ -49,6 +49,15 @@ judgment:
 identity:
   titles_registry: examples/identity/titles_registry_production.json
 
+# B 线：全文获取与结构化解析
+fulltext:
+  # GROBID 服务地址。留空 = 直连 PyMuPDF 纯文本兜底（无 ref 锚点，is_approx 全为 True）。
+  # 本地 Docker 起法见 README「真实运行」一节；改成远程地址只动这一行，代码不用改。
+  grobid_url: "http://localhost:8070"
+  grobid_timeout: 120   # GROBID 解析单篇 PDF 较慢，别调到 30s 以下
+  grobid_retries: 1
+  download_dir: data/fulltext
+
 report:
   template: src/citation_agent/report/template.md
   title: 陈露教授代表作引用影响力调研报告

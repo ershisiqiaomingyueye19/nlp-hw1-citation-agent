@@ -34,10 +34,33 @@ citation-agent run --config configs/demo.yaml --offline --out outputs/a-check
 自测：
 
 ```bash
-pytest tests/test_anchor.py tests/test_text.py
+pytest tests/test_anchor.py tests/test_text.py tests/test_venue.py tests/test_grobid.py \
+       tests/test_tei_resolver.py tests/test_fulltext_stats.py
+python scripts/fulltext_stats.py --run outputs/demo --out outputs/b-fulltext
 ```
 
 验收物：全文命中率统计、锚定准确率抽检（30 条）、定位失败案例集。
+三项均由 `scripts/fulltext_stats.py` 一次生成（`fulltext_hit_rate.json` / `anchor_spotcheck.csv` / `locate_failures.json` 与可读汇总 `fulltext_report.md`）。
+
+交接文档（B 线，协作用）：
+
+- [b_implemented.md](b_implemented.md) —— 已实现的功能、配置、测试清单
+- [b_impact.md](b_impact.md) —— 对既有代码的影响（**C 线必读第 3 节**）
+- [b_todo.md](b_todo.md) —— 尚未实现的事项与优先级
+
+当前状态（B 线）：
+
+| 项 | 状态 |
+|---|---|
+| 五跳回退 + 原因码 | 已有，语义保持不变 |
+| 第 4 跳：会议仓库定向检索 | **已补**：`venue.py` 从 DOI / arXiv / 已有链接推导 ACL Anthology、arXiv PDF、OpenReview、PMLR 地址，插在 `author_homepage` 之前 |
+| GROBID TEI | **已接线**：`grobid.py` 客户端 + `tei_resolver.py`，TEI 落盘为 `.xml`，复用既有 `load_document` 后缀分流，`parser.py` 未改动 |
+| 服务不可用降级 | 退回 PyMuPDF 纯文本，`grobid_unavailable` 记入 `data/fulltext/attempts.jsonl` |
+| TEI 缺锚点 | 保留 TEI（章节/页码可用）但记 `no_biblio_anchors`，在统计与报告中单列 |
+| 页码回填 | **已完成**：真实 GROBID 8.1 不输出 `<pb>`（实测 0 个），改由 `paginate.py` 用原始 PDF 逐页反查句子文本补页码；归一化抹平断行/连字符/大小写；TEI 自带 `<pb>` 优先；命中后 `is_approx=False` |
+| 坐标 | GROBID 请求已带 `generateTeiCoordinates=ref,biblio`，但 `CitationPoint` 尚未消费坐标（coords 是 PDF 坐标空间、不含页号，价值待定） |
+| 区间引用展开 | `expand_citation_ranges` 已有实现与单测；结构化 TEI 路径下 GROBID 已把 `(A 2020; B 2021)` 拆成多个 `<ref>`，故未接入，避免引入假阳性 |
+| ref 标签兼容 | **已修**：GROBID 0.6+ 用 `@type="bibr"`，旧版用 `"biblio"`；`parser` 与 `tei_has_biblio_anchors` 同时接受两者（真实数据曾因此整体失效） |
 
 ## C：判定、身份与输出（`src/citation_agent/judgment/` + `report/`）
 
