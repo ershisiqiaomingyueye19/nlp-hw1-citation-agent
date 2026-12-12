@@ -6,7 +6,8 @@ score = log(1+被引) + 0.8·末位/通讯 + 0.5·首位 + 0.5·venue 等级 + 0
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from itertools import product
 
 from ..schemas import PaperRecord, RepresentativePaper
@@ -38,7 +39,9 @@ def _components(paper: PaperRecord) -> dict[str, float]:
     }
 
 
-def score_paper(paper: PaperRecord, weights: dict[str, float] | None = None) -> tuple[float, dict[str, float]]:
+def score_paper(
+    paper: PaperRecord, weights: dict[str, float] | None = None
+) -> tuple[float, dict[str, float]]:
     weights = weights or DEFAULT_WEIGHTS
     components = _components(paper)
     total = sum(weights[key] * value for key, value in components.items())
@@ -48,10 +51,10 @@ def score_paper(paper: PaperRecord, weights: dict[str, float] | None = None) -> 
 def _scenarios(base: dict[str, float], perturbation: float, count: int) -> list[WeightScenario]:
     """确定性扰动：基准 + 每个权重 ±perturbation，循环补足到 count 个。"""
     scenarios = [WeightScenario("base", dict(base))]
-    for key in base:
+    for key, value in base.items():
         for sign in (1.0, -1.0):
             weights = dict(base)
-            weights[key] = base[key] * (1.0 + sign * perturbation)
+            weights[key] = value * (1.0 + sign * perturbation)
             scenarios.append(WeightScenario(f"{key}{'+' if sign > 0 else '-'}", weights))
     # 两两组合补足，仍保持确定性
     keys = list(base)
@@ -69,6 +72,15 @@ def _scenarios(base: dict[str, float], perturbation: float, count: int) -> list[
 
 def _rank(paper: PaperRecord, weights: dict[str, float]) -> float:
     return score_paper(paper, weights)[0]
+
+
+def fill_features(paper, options):
+    def matches(text, terms):
+        return any(re.search(r"\b" + re.escape(term) + r"\b", text, re.IGNORECASE) for term in terms)
+
+    paper.venue_tier = float(matches(paper.venue, options.get("venue_terms", [])))
+    paper.focus_match = float(matches(paper.title, options.get("focus_terms", [])))
+    paper.is_review = paper.is_review or matches(paper.title, ["survey", "review", "meta-analysis"])
 
 
 def select_representatives(
@@ -111,3 +123,49 @@ def select_representatives(
             )
         )
     return results
+
+
+def select_across_sources(papers, config):
+    """各库独立排名，同一论文不相加被引量。保留每次扰动的排名及分母。"""
+    params = config.get("selection")
+    weights = params["weights"]
+    scenarios = _scenarios(weights, params["perturbation"], params["scenarios"])
+    k = params["top_k"]
+    rankings, by_source = {}, {}
+    for source in ("OA", "S2"):
+        candidates = [
+            replace(p, citation_count=p.citation_counts[source])
+            for p in papers
+            if source in p.citation_counts
+        ]
+        if not candidates:
+            continue
+        candidates.sort(key=lambda p: p.dedup_key)
+        orders = {}
+        for scenario in scenarios:
+            ranked = sorted(candidates, key=lambda p: -_rank(p, scenario.weights))
+            orders[scenario.name] = [p.dedup_key for p in ranked]
+        rankings[source] = orders
+        by_source[source] = {
+            p.dedup_key: sum(p.dedup_key in o[:k] for o in orders.values()) / len(orders) for p in candidates
+        }
+    primary = next(iter(rankings), None)
+    reps = []
+    index = {p.dedup_key: p for p in papers}
+    for i, key in enumerate(rankings.get(primary, {}).get("base", [])):
+        p = index[key]
+        score, components = score_paper(p, weights)
+        stability = min(group.get(key, 0.0) for group in by_source.values())
+        selected = i < k and stability >= params["stability_threshold"]
+        reps.append(RepresentativePaper(p, round(score, 4), components, round(stability, 4), selected))
+    return reps, {
+        "primary": primary,
+        "confirmed": len(papers),
+        "scored": {s: len(r) for s, r in by_source.items()},
+        "weights": {s.name: s.weights for s in scenarios},
+        "rankings": rankings,
+        "stability_by_source": by_source,
+        "selected": [r.paper.dedup_key for r in reps if r.selected],
+        "top_k": k,
+        "stability_threshold": params["stability_threshold"],
+    }

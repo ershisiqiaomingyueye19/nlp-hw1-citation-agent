@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from ..schemas import CitationSource, PaperRecord
@@ -17,23 +18,20 @@ OPENALEX_BASE = "https://api.openalex.org"
 
 S2_PAPER_FIELDS = (
     "title,year,venue,externalIds,authors,citationCount,openAccessPdf,"
-    "abstract,publicationVenue,publicationTypes,contexts,isInfluential"
+    "abstract,publicationVenue,publicationTypes"
 )
 
 
-def _first_not_none(*values: Any) -> Any:
-    for value in values:
-        if value:
-            return value
-    return None
+def normalize_doi(value: str | None) -> str:
+    return re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", (value or "").strip().lower())
 
 
 class SemanticScholarClient:
     def __init__(self, http: HttpClient, budget: Budget, api_key: str | None = None) -> None:
         self.http = http
         self.budget = budget
-        self.headers = {"x-api-key": api_key} if api_key else {}
         self.api_key = api_key or os.getenv("S2_API_KEY", "")
+        self.headers = {"x-api-key": self.api_key} if self.api_key else {}
 
     def search_papers(self, query: str, limit: int = 20) -> list[PaperRecord]:
         self.budget.spend("max_searches")
@@ -83,9 +81,7 @@ class SemanticScholarClient:
             "paper_count": int(author.get("paperCount") or 0),
         }
 
-    def citations(
-        self, paper_id: str, offset: int = 0, limit: int = 100
-    ) -> list[CitationSource]:
+    def citations(self, paper_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
         self.budget.spend("max_searches")
         data = self.http.get_json(
             f"{S2_BASE}/paper/{paper_id}/citations",
@@ -110,12 +106,30 @@ class SemanticScholarClient:
         external = item.get("externalIds") or {}
         oa = (item.get("openAccessPdf") or {}).get("url", "")
         arxiv_id = external.get("ArXiv") or ""
+        pid = str(item.get("paperId") or external.get("CorpusId") or "")
         return PaperRecord(
-            paper_id=str(item.get("paperId") or external.get("CorpusId") or ""),
+            paper_id=pid,
+            source_ids={"S2": [pid]},
+            citation_counts={"S2": int(item["citationCount"])}
+            if item.get("citationCount") is not None
+            else {},
+            author_details=[
+                {"name": a.get("name"), "id": a.get("authorId"), "source": "S2"}
+                for a in item.get("authors") or []
+            ],
+            locations=[
+                {
+                    "landing_page_url": item.get("url") or f"https://www.semanticscholar.org/paper/{pid}",
+                    "pdf_url": oa,
+                    "version": None,
+                    "source": "S2",
+                    "doi": normalize_doi(external.get("DOI")),
+                }
+            ],
             title=item.get("title") or "",
             year=int(item.get("year") or 0),
             venue=item.get("venue") or "",
-            doi=external.get("DOI") or "",
+            doi=normalize_doi(external.get("DOI")),
             source="semantic_scholar",
             authors=[a.get("name", "") for a in item.get("authors") or []],
             citation_count=int(item.get("citationCount") or 0),
@@ -136,7 +150,9 @@ class SemanticScholarClient:
             title=paper.title,
             year=paper.year,
             doi=paper.doi,
-            read_version="published" if paper.doi else "preprint",
+            locations=paper.locations,
+            author_details=paper.author_details,
+            source_ids=paper.source_ids,
             url=f"https://www.semanticscholar.org/paper/{paper.paper_id}",
             open_access_pdf=paper.open_access_pdf,
             arxiv_url=paper.arxiv_url,
@@ -189,7 +205,11 @@ class OpenAlexClient:
     def citations(self, work_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
         self.budget.spend("max_searches")
         bare_id = work_id.rsplit("/", 1)[-1]
-        params: dict[str, Any] = {"filter": f"cites:{bare_id}", "per-page": limit, "page": offset // limit + 1}
+        params: dict[str, Any] = {
+            "filter": f"cites:{bare_id}",
+            "per-page": limit,
+            "page": offset // limit + 1,
+        }
         if self.mailto:
             params["mailto"] = self.mailto
         data = self.http.get_json(f"{OPENALEX_BASE}/works", params=params)
@@ -197,26 +217,57 @@ class OpenAlexClient:
 
     @staticmethod
     def _to_paper(item: dict[str, Any]) -> PaperRecord:
-        authorships = item.get("authorships") or []
-        authors = [a.get("author", {}).get("display_name", "") for a in authorships]
-        institutions: list[str] = []
-        for authorship in authorships:
-            institutions.extend(i.get("display_name", "") for i in authorship.get("institutions") or [])
-        best_oa = (item.get("best_oa_location") or {}).get("pdf_url") or ""
+        details = [
+            {
+                "name": a.get("raw_author_name") or (a.get("author") or {}).get("display_name") or "",
+                "display_name": (a.get("author") or {}).get("display_name"),
+                "id": (a.get("author") or {}).get("id"),
+                "source": "OA",
+                "orcid": (a.get("author") or {}).get("orcid"),
+                "institutions": [
+                    i["display_name"] for i in a.get("institutions") or [] if i.get("display_name")
+                ],
+            }
+            for a in item.get("authorships") or []
+        ]
+        authors = [
+            " ".join(reversed(a["name"].split(", "))) if a["name"].count(", ") == 1 else a["name"]
+            for a in details
+        ]
+        institutions = [org for a in details for org in a["institutions"]]
+        locations = [
+            {
+                "source": "OA",
+                "work_type": item.get("type"),
+                "doi": normalize_doi(item.get("doi")),
+                **{key: loc.get(key) for key in ("landing_page_url", "pdf_url", "version")},
+            }
+            for loc in item.get("locations") or [item.get("primary_location")]
+            if loc
+        ]
+        best_oa = (item.get("best_oa_location") or {}).get("pdf_url") or next(
+            (loc["pdf_url"] for loc in locations if loc["pdf_url"]), ""
+        )
         primary = item.get("primary_location") or {}
         source = (primary.get("source") or {}).get("display_name") or ""
+        pid = (item.get("id") or "").rsplit("/", 1)[-1]
         return PaperRecord(
-            paper_id=(item.get("id") or "").rsplit("/", 1)[-1],
+            paper_id=pid,
+            source_ids={"OA": [pid]},
+            citation_counts={"OA": int(item["cited_by_count"])}
+            if item.get("cited_by_count") is not None
+            else {},
+            author_details=details,
+            locations=locations,
             title=item.get("title") or item.get("display_name") or "",
             year=int(item.get("publication_year") or 0),
             venue=source,
-            doi=(item.get("doi") or "").replace("https://doi.org/", ""),
+            doi=normalize_doi(item.get("doi")),
             source="openalex",
             authors=authors,
             institutions=[i for i in institutions if i],
             citation_count=int(item.get("cited_by_count") or 0),
-            abstract=item.get("abstract_inverted_index") and "" or "",
-            open_access_pdf=best_oa,
+            arxiv_url=(item.get("ids") or {}).get("arxiv") or "",
             best_oa_location=best_oa,
             is_review=(item.get("type") or "") == "review",
         )
@@ -229,7 +280,9 @@ class OpenAlexClient:
             title=paper.title,
             year=paper.year,
             doi=paper.doi,
-            read_version="published" if paper.doi else "preprint",
+            locations=paper.locations,
+            author_details=paper.author_details,
+            source_ids=paper.source_ids,
             url=item.get("id") or "",
             open_access_pdf=paper.open_access_pdf,
             best_oa_location=paper.best_oa_location,

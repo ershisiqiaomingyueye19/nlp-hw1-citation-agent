@@ -24,6 +24,10 @@ class Budget:
     def elapsed_seconds(self) -> float:
         return time.monotonic() - self.started_at
 
+    def halve(self) -> None:
+        """减半实验保持原先未启用的额度为零。"""
+        self.limits = {key: max(1, value // 2) if value else 0 for key, value in self.limits.items()}
+
     def remaining(self, kind: str) -> int:
         return int(self.limits.get(kind, 10**9)) - self.used.get(kind, 0)
 

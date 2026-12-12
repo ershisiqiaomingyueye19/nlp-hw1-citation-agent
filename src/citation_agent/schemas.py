@@ -49,7 +49,7 @@ class ScholarProfile:
     )
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ScholarProfile":
+    def from_dict(cls, data: dict[str, Any]) -> ScholarProfile:
         require_fields(data, cls.REQUIRED, "ScholarProfile")
         known = {f.name for f in cls.__dataclass_fields__.values()}
         return cls(**{k: v for k, v in data.items() if k in known})
@@ -82,11 +82,16 @@ class PaperRecord:
     is_review: bool = False
     venue_tier: float = 0.0
     focus_match: float = 0.0
+    dedup_key: str = ""
+    source_ids: dict[str, list[str]] = field(default_factory=dict)
+    citation_counts: dict[str, int] = field(default_factory=dict)
+    author_details: list[dict] = field(default_factory=list)
+    locations: list[dict] = field(default_factory=list)
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("paper_id", "title", "year")
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "PaperRecord":
+    def from_dict(cls, data: dict[str, Any]) -> PaperRecord:
         require_fields(data, cls.REQUIRED, "PaperRecord")
         known = {f.name for f in cls.__dataclass_fields__.values()}
         return cls(**{k: v for k, v in data.items() if k in known})
@@ -111,7 +116,7 @@ class RepresentativePaper:
 
 @dataclass
 class CitationSource:
-    """一条被引来源（已去重、已确定所读版本）。"""
+    """去重后的施引来源。所读版本在获取全文后确定。"""
 
     source_id: str
     title: str
@@ -129,11 +134,15 @@ class CitationSource:
     openalex_id: str = ""
     authors: list[str] = field(default_factory=list)
     venue: str = ""
+    author_details: list[dict] = field(default_factory=list)
+    locations: list[dict] = field(default_factory=list)
+    observed_in: list[str] = field(default_factory=list)
+    source_ids: dict[str, list[str]] = field(default_factory=dict)
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("source_id", "title", "year")
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "CitationSource":
+    def from_dict(cls, data: dict[str, Any]) -> CitationSource:
         require_fields(data, cls.REQUIRED, "CitationSource")
         known = {f.name for f in cls.__dataclass_fields__.values()}
         return cls(**{k: v for k, v in data.items() if k in known})

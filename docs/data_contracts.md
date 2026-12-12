@@ -9,10 +9,10 @@
 | `name` | str | 是 | 目标学者姓名 |
 | `homepage` | str | 是 | 个人主页（核验后填写） |
 | `affiliation` | str | 是 | 机构 |
-| `year_from` / `year_to` | int | 是 | 调查时间区间 |
+| `year_from` / `year_to` | int | 是 | 候选论文发表年份，含两端。施引年份由 `collection.citation_year_from` 和 `collection.citation_year_to` 指定，缺省沿用此区间 |
 | `orcid` | str | 否 | 有则作为最强锚点 |
 | `name_variants` | list[str] | 否 | 姓名转写变体 |
-| `whitelist_titles` | list[str] | 否 | 个人主页论文标题白名单 |
+| `whitelist_titles` | list[str] | 在线必填 | 有公开来源的已核验题名，用于身份核对。代表作另行打分 |
 | `collaborators` | list[str] | 否 | 已知合作者，用于消歧 |
 | `focus` | str | 否 | 关注方向，影响排序不影响判定 |
 | `budget` | dict | 否 | 覆盖默认预算 |
@@ -34,7 +34,11 @@
 | `is_review` | bool | 否 | 是否综述 |
 | `venue_tier` | float | 否 | 0~1 |
 | `focus_match` | float | 否 | 0~1 |
-| `is_whitelist` | bool | 否 | 是否命中主页白名单 |
+| `is_whitelist` | bool | 否 | 是否命中核验清单、主页、DBLP 或 ORCID 题名 |
+| `dedup_key` | str | A 交接必填 | 跨版本统一键 |
+| `source_ids` | dict[str, list[str]] | 否 | 各库的原始标识集合。OA 使用 W 开头的短 ID |
+| `citation_counts` | dict[str, int] | 否 | 按 OA、S2 分列被引量。缺失库省略，计数为零则保留 |
+| `author_details` / `locations` | list[dict] | 否 | 各库署名及机构、候选版本链接及来源 |
 
 ## 3. 代表作 `RepresentativePaper`
 
@@ -43,7 +47,7 @@
 | `paper` | `PaperRecord` |
 | `score` | 基准权重下的总分 |
 | `components` | 各分项得分 |
-| `stability` | 进入 top-k 的扰动场景比例 |
+| `stability` | 分库计算进入 top-k 的场景比例，真实采集取可用库的最低值。某篇缺其中一个有效库的计数时该库比例按零处理 |
 | `selected` | 是否通过稳定性阈值 |
 
 ## 4. 被引来源 `CitationSource`
@@ -54,13 +58,17 @@
 | `title` | 是 | 标题 |
 | `year` | 是 | 年份 |
 | `doi` | 否 | DOI |
-| `dedup_key` | 否 | DOI 优先，否则归一化标题+年份 |
-| `read_version` | 否 | `published` / `preprint` |
+| `dedup_key` | A 交接必填 | 优先 DOI，再用 arXiv，缺失时采用归一化题名、年份和可用的第一作者 |
+| `read_version` | 否 | 交接时为空。下载成功后按实际 URL 及版本元数据记录 `published` / `preprint` / `accepted` / `submitted` / `unknown` |
 | `alt_versions` | 否 | 备选版本 |
 | `url` / `open_access_pdf` / `best_oa_location` / `arxiv_url` / `homepage` | 否 | 全文候选 |
 | `s2_id` / `openalex_id` | 否 | 双源 ID |
 | `authors` | 否 | 作者列表（身份核验用） |
 | `venue` | 否 | 发表 venue |
+| `source_ids` / `author_details` / `locations` | 否 | 同 PaperRecord，保留多库版本信息 |
+| `observed_in` | 真实采集必填 | 实际报告该条引用关系的库，取 OA、S2 或两者 |
+
+真实采集的 `citing_papers.json` 是按代表作分组的数组。每组含 `target`（PaperRecord）和 `sources`（CitationSource 数组）。同一篇施引论文可对应多篇代表作。跨组共用文件名安全的 `source_id`，逐对保留 `observed_in`。新增字段提供默认值，原有 demo 数据仍可加载。可用 `scripts/check_collection.py` 核对落盘结果。
 
 ## 5. 引用点与语境包
 

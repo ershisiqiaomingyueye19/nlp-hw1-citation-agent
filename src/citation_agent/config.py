@@ -111,4 +111,7 @@ def load_config(path: str | Path | None = None) -> Config:
         if not isinstance(loaded, dict):
             raise ValueError(f"配置文件必须是 YAML 对象: {path}")
         override = loaded
-    return Config(data=_deep_merge(DEFAULT_CONFIG, override), path=Path(path) if path else None)
+    data = _deep_merge(DEFAULT_CONFIG, override)
+    # 学者档案中的预算覆盖全局默认值，采集、全文和判定共用一套限额。
+    data["budget"] = _deep_merge(data["budget"], data.get("scholar", {}).get("budget", {}))
+    return Config(data=data, path=Path(path) if path else None)
