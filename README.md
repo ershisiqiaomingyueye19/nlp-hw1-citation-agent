@@ -33,7 +33,7 @@
 assignment1-citation-agent/
 ├── configs/
 │   ├── demo.yaml                 # 离线 smoke test 配置（合成数据，指向 demo registry）
-│   └── chenlu.yaml               # 真实运行输入示例（指向 production registry；主页/白名单/ORCID 需替换）
+│   └── chenlu.yaml               # 上海交通大学陈露，2015–2026
 ├── docs/
 │   ├── architecture.md           # 阶段机、决策规则、失败路径
 │   ├── data_contracts.md         # A/B/C 交接字段与必填校验
@@ -120,15 +120,14 @@ pytest
 scholar:
   name: 陈露
   name_variants: [Lu Chen, Chen Lu, L. Chen]
-  homepage: https://example.org/replace-with-verified-homepage
-  affiliation: 北京邮电大学
-  orcid: ""
+  homepage: https://coai-sjtu.github.io/
+  affiliation: Shanghai Jiao Tong University
+  orcid: "0000-0001-8687-4806"
   year_from: 2015
   year_to: 2026
   whitelist_titles:
     - "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"
     - "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"
-    - "ChemDFM: Dialogue Foundation Model for Chemistry"
   budget:
     max_searches: 200
     max_downloads: 80
@@ -139,16 +138,21 @@ scholar:
 关键约束：
 
 - **不要用 authorId 当入口**。S2 的 author 记录会串号；本实现以标题集合 + 白名单为主键，姓名只作弱信号。
-- `homepage` 与 `whitelist_titles` 必须人工核验后填写；仓库中的示例地址是占位符。
+- 更换学者时应重新核对主页、题名、合作者、ORCID、DBLP 档案和锚点 DOI。
 - 预算不是形式字段：任一额度用尽即停止，并在覆盖统计中注明中断位置。
 
 ## 6. 真实运行
 
-```bash
-cp .env.example .env
-# 填入 LLM_API_KEY / S2_API_KEY / OPENALEX_MAILTO（至少配 S2）
+只执行 A 采集与范围时，使用下面两条命令。第二条会检查交接字段，并用相同原始响应分别按完整和减半预算重放。详见 [A 模块说明](docs/a_ingestion.md)。
 
-export S2_API_KEY=...            # Windows PowerShell: $env:S2_API_KEY="..."
+```bash
+citation-agent collect --config configs/chenlu.yaml --out outputs/chenlu-2015-2026
+python scripts/check_collection.py outputs/chenlu-2015-2026
+```
+
+完整运行可通过环境变量设置 S2_API_KEY、OPENALEX_API_KEY 和 LLM_API_KEY。已有采集快照时，在下面的命令末尾追加 `--replay outputs/chenlu-2015-2026` 即可复用 A 的结果，B、C 仍按配置执行。
+
+```bash
 citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
 ```
 
@@ -220,7 +224,7 @@ unclear        = 证据不足 / 短引校验失败
 |---|---|---|---|
 | 消歧 | 白名单内正确率 | ≥95% | 单测覆盖三态，真实集待人工抽检 |
 | 代表作 | 扰动后名单稳定率 | ≥2/3 篇稳定 | 已实现 |
-| 采集 | 去重后召回 | ≥90% | 双源框架已留 |
+| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集 |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
 | 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 用例通过，真实 PDF 待接 GROBID |
 | 判定 | macro-F1 | 60–75 正常 | 100 条 seed 集关键词基线 0.7454，95% CI [0.6470, 0.8211]；接 LLM 或替换 SciCite/ACL-ARC 子集后重跑 |
@@ -262,7 +266,7 @@ citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out
 1. B：接入 GROBID，产出 TEI；用 `<pb>` 回填页码与坐标。
 2. B：补 ACL Anthology / OpenReview / PMLR 的定向检索；区间引用展开接入真实解析。
 3. C：接 NLI 复核与三跑投票；身份核验接入官方名单页并保存页面片段。
-4. A：双源合并的召回比对脚本；预算减半的稳定性重跑。
+4. A：由 C 独立核对消歧抽样表，保留复核理由。
 5. 全员：自标 100–200 条测试集，报 macro-F1、每类 P/R 与混淆矩阵。
 6. 可选：证据表单页 HTML、代表作-引用者二分图。
 

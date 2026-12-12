@@ -1,0 +1,230 @@
+"""真实元数据调查及 A → B 交接文件。"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+from collections import Counter
+
+from ..utils.text import normalize_title
+from .disambiguation import check_pending, disambiguate, three_state_table
+from .discovery import discover, enrich, match_missing_counts
+from .incoming import compare_recall
+from .representative import fill_features, select_across_sources
+from .snapshots import save_json
+from .versions import merge_papers
+
+
+def prepare(client, profile, config, record):
+    options = config.get("collection", {})
+    start = options.get("citation_year_from", profile.year_from)
+    end = options.get("citation_year_to", profile.year_to)
+    if profile.year_from > profile.year_to or start > end:
+        raise ValueError("起始年份不得晚于截止年份")
+    if not 1 <= options.get("page_size", 100) <= 100 or options.get("max_pages", 20) < 1:
+        raise ValueError("每页条数应在 1–100 之间，最大页数至少为 1")
+    rows, listed = discover(client, profile, options, record)
+
+    def classify(items):
+        papers = merge_papers(items)
+        for p in papers:
+            p.is_whitelist = normalize_title(p.title) in listed
+            fill_features(p, options)
+        return disambiguate(profile, papers)
+
+    preliminary = classify(rows)
+    candidates = [d.paper for d in preliminary if d.state == "confirmed" or d.score > 2.5]
+    extra = enrich(client, candidates, options)
+    rows.extend(p for p in extra if profile.year_from <= p.year <= profile.year_to)
+    decisions = classify(rows)
+    check_pending(client, profile, decisions, options.get("crossref_checks", 10), record)
+    confirmed = [d.paper for d in decisions if d.state == "confirmed"]
+    match_missing_counts(client, confirmed, profile, options.get("title_lookups", 10), record)
+    reps, audit = select_across_sources(confirmed, config)
+    record(
+        trigger="代表作稳定性核验",
+        observation=f"确认 {len(confirmed)} 篇，各库计数可用 {audit['scored']}",
+        action="分库重排，逐项扰动，对照前 k 名",
+        before=f"候选 {len(decisions)} 篇",
+        after=f"稳定入选 {len(audit['selected'])} 篇",
+        phase="select",
+    )
+    return decisions, reps, audit
+
+
+def _review_sheet(out, decisions):
+    path = out / "review_sample.csv"
+    # 人工复核结果与程序原始输出分开，重跑不覆盖同学已经填写的表。
+    if path.exists():
+        path = out / "review_sample.generated.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["论文", "年份", "统一键", "系统判定", "判定依据", "来源", "独立复核", "修正理由"])
+        for d in sorted(decisions, key=lambda d: hashlib.sha256(d.paper.dedup_key.encode()).digest())[:20]:
+            p = d.paper
+            links = [loc["landing_page_url"] for loc in p.locations if loc.get("landing_page_url")]
+            w.writerow(
+                [
+                    p.title,
+                    p.year,
+                    p.dedup_key,
+                    d.state,
+                    " / ".join(d.reasons),
+                    "\n".join(dict.fromkeys(links)),
+                    "",
+                    "",
+                ]
+            )
+
+
+def write_collection(out, profile, config, client, decisions, reps, audit, pairs, coverage, record):
+    options = config.get("collection", {})
+    recall = compare_recall(client, pairs, options, profile)
+    if client.stopped:
+        record(
+            trigger="采集预算耗尽",
+            observation=client.stopped,
+            action="停止新请求，保留已采集的页面和失败记录",
+            before="继续采集",
+            after="覆盖受限",
+            phase="stop",
+        )
+    failures = [r for r in client.manifest.values() if r.get("error")]
+    for trace in client.traces:
+        if trace["stop"] != "end":
+            record(
+                trigger="查询未能翻至末页",
+                observation=f"{trace['source']} {trace['query']} {trace['stop']}",
+                action="保留已获取的结果与停止页",
+                before="继续翻页",
+                after="覆盖受限",
+                phase="collect",
+            )
+    selected = [r for r in reps if r.selected]
+    handoff = [
+        {"target": target.to_dict(), "sources": [s.to_dict() for s in sources]} for target, sources in pairs
+    ]
+    matched = sum(len(x.get("matched", [])) for x in recall)
+    total = sum(len(x.get("baseline_dois", [])) for x in recall)
+    summary = {
+        "scholar": profile.name,
+        "publication_years": [profile.year_from, profile.year_to],
+        "citation_years": [
+            options.get("citation_year_from", profile.year_from),
+            options.get("citation_year_to", profile.year_to),
+        ],
+        "candidate_years": dict(sorted(Counter(d.paper.year for d in decisions).items())),
+        "confirmed_years": dict(
+            sorted(Counter(d.paper.year for d in decisions if d.state == "confirmed").items())
+        ),
+        "candidates": len(decisions),
+        "states": dict(Counter(d.state for d in decisions)),
+        "selected": [r.paper.title for r in selected],
+        "raw": coverage["candidate_total"],
+        "pairs": coverage["after_dedup"],
+        "unique_sources": coverage["unique_sources"],
+        "reference_matched": matched,
+        "reference_total": total,
+        "relative_recall": matched / total if total else None,
+        "targets_with_reference": sum(bool(x.get("baseline_dois")) for x in recall),
+        "incomplete_queries": [t["query"] + "/" + t["source"] for t in client.traces if t["stop"] != "end"],
+        "failed_queries": len(failures),
+        "budget_stop": client.stopped,
+        "network_calls": client.network_calls,
+        "replay": client.replay,
+        "budget": client.budget.snapshot(),
+    }
+    save_json(
+        out / "scope.json",
+        {
+            **summary,
+            "profile": profile.to_dict(),
+            "options": options,
+            "targets": client.scope,
+            "pagination": client.traces,
+            "failures": failures,
+        },
+    )
+    save_json(out / "disambiguation.json", three_state_table(decisions))
+    save_json(out / "whitelist.json", [d.paper.to_dict() for d in decisions if d.state == "confirmed"])
+    save_json(out / "ranking.json", audit)
+    save_json(out / "representatives.json", [r.to_dict() for r in selected])
+    save_json(out / "citing_papers.json", handoff)
+    save_json(out / "recall.json", recall)
+    save_json(out / "source_snapshot.json", list(client.manifest.values()))
+    with (out / "ranking.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(
+            [
+                "论文",
+                "年份",
+                "作者位次",
+                "会议项",
+                "方向项",
+                "综述",
+                "OA 被引",
+                "S2 被引",
+                "基准分",
+                "稳定率",
+                "是否入选",
+            ]
+        )
+        for r in reps:
+            p = r.paper
+            w.writerow(
+                [
+                    p.title,
+                    p.year,
+                    p.author_position,
+                    p.venue_tier,
+                    p.focus_match,
+                    p.is_review,
+                    p.citation_counts.get("OA", ""),
+                    p.citation_counts.get("S2", ""),
+                    r.score,
+                    r.stability,
+                    r.selected,
+                ]
+            )
+    with (out / "handoff.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(
+            [
+                "代表作",
+                "代表作键",
+                "施引论文",
+                "年份",
+                "作者",
+                "施引论文键",
+                "来源ID",
+                "关系来源",
+                "DOI",
+                "文献链接",
+                "S2 PDF",
+                "OA PDF",
+                "arXiv",
+                "所读版本",
+            ]
+        )
+        for target, sources in pairs:
+            for s in sources:
+                w.writerow(
+                    [
+                        target.title,
+                        target.dedup_key,
+                        s.title,
+                        s.year,
+                        ", ".join(s.authors),
+                        s.dedup_key,
+                        s.source_id,
+                        "+".join(s.observed_in),
+                        s.doi,
+                        s.url,
+                        s.open_access_pdf,
+                        s.best_oa_location,
+                        s.arxiv_url,
+                        s.read_version,
+                    ]
+                )
+    _review_sheet(out, decisions)
+    return summary

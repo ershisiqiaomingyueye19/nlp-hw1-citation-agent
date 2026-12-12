@@ -1,24 +1,29 @@
 schema_version: "0.1.0"
 
-# 说明：homepage 与 whitelist_titles 必须替换为经过人工核验的内容。
-# 本文件是真实运行的输入示例，不要直接拿未核验的主页地址跑正式报告。
+# 学者主页只列精选论文。下列论文可在 https://dblp.org/pid/69/157-2.html 核对。
 scholar:
   name: 陈露
   name_variants:
     - Lu Chen
     - Chen Lu
     - L. Chen
-  homepage: https://example.org/replace-with-verified-homepage
-  affiliation: 北京邮电大学
-  orcid: ""
+  homepage: https://coai-sjtu.github.io/
+  affiliation: Shanghai Jiao Tong University
+  orcid: "0000-0001-8687-4806"
   year_from: 2015
   year_to: 2026
   focus: 方法采用优先
-  collaborators: []
+  # LGESQL 及主页精选论文中的共同署名
+  collaborators: [Kai Yu, Su Zhu, Zhi Chen, Yanbin Zhao, Ruisheng Cao, Liangtai Sun,
+                  Hongshen Xu, Da Ma, Zihan Zhao, Zichen Zhu, Senyu Han, Danyang Zhang]
   whitelist_titles:
     - "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"
     - "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"
-    - "ChemDFM: Dialogue Foundation Model for Chemistry"
+    # DBLP 同一作者档案与 ACL Anthology 交叉核对的历史题名
+    # https://aclanthology.org/D18-1299/
+    - "Towards Universal Dialogue State Tracking"
+    # https://aclanthology.org/2024.lrec-main.816/
+    - "Is LLM a Reliable Reviewer? A Comprehensive Evaluation of LLM on Automatic Paper Reviewing Tasks"
   budget:
     max_searches: 200
     max_downloads: 80
@@ -26,10 +31,31 @@ scholar:
     max_llm_calls: 2000
     max_wall_seconds: 1800
 
+http:
+  max_retries: 3
+  backoff_base: 2
+  timeout: 20
+
+collection:
+  # 第一篇的论文首页可核对作者和机构。作者 ID 仅供扩展检索。
+  anchor_doi: "10.18653/v1/2021.acl-long.198"
+  anchor_evidence: https://aclanthology.org/2021.acl-long.198.pdf#page=1
+  dblp_pid: "69/157-2"
+  citation_year_from: 2015
+  citation_year_to: 2026
+  page_size: 100
+  max_pages: 20
+  crossref_checks: 200
+  title_lookups: 10
+  venue_terms: [ACL, EMNLP, NAACL, COLING, LREC, NeurIPS, ICASSP, INTERSPEECH, AAAI, IJCAI,
+                ICLR, ICML, "Association for Computational Linguistics", "Acoustics, Speech and Signal Processing"]
+  focus_terms: [language, LLM, LLMs, dialogue, dialog, conversation, semantic, SQL, reading comprehension,
+                speech, text, reasoning, agent, retrieval, question answering, generation]
+
 selection:
   top_k: 3
   perturbation: 0.2
-  scenarios: 7
+  scenarios: 13
   stability_threshold: 0.66
   weights:
     citations: 1.0
@@ -51,4 +77,4 @@ identity:
 
 report:
   template: src/citation_agent/report/template.md
-  title: 陈露教授代表作引用影响力调研报告
+  title: 上海交通大学陈露代表作引用影响力调研报告
