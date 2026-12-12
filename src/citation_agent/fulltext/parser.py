@@ -6,15 +6,32 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..utils.text import split_sentences
 
+logger = logging.getLogger(__name__)
+
 TEI_NS = "http://www.tei-c.org/ns/1.0"
 XML_NS = "http://www.w3.org/XML/1998/namespace"
 NS = {"tei": TEI_NS}
+
+# GROBID 0.6 之后把正文引用的 @type 从 "biblio" 改成了 "bibr"。
+# 真实输出只认前者会让锚定链路整体失效（且合成样本用的正是旧标签，测不出来），
+# 因此这里同时接受两种取值。
+BIBLIO_REF_TYPES = frozenset({"biblio", "bibr"})
+
+PDF_MAGIC = b"%PDF"
+
+
+def is_pdf_payload(content: bytes) -> bool:
+    """按魔数判断是否 PDF。PyMuPDF 对 HTML 也会"成功打开"并抽出垃圾文本，
+    所以下载与解析两处都必须先过这一关。"""
+    return content.lstrip()[: len(PDF_MAGIC)] == PDF_MAGIC
 
 
 @dataclass
@@ -51,6 +68,13 @@ class ParsedDocument:
     references: dict[str, RefEntry]
     structured: bool
     text: str
+    # 非空表示"拿到了文件但解析不出来"。作业要求不可解析必须明确标注，
+    # 不能静默当成"读过正文但没引用"，也不能让异常掀掉整个 run。
+    parse_error: str = ""
+
+    @property
+    def unparseable(self) -> bool:
+        return bool(self.parse_error)
 
     def sentence_by_id(self, sentence_id: int) -> SpanSentence | None:
         for sentence in self.sentences:
@@ -166,7 +190,7 @@ def parse_grobid_tei(xml_text: str, source_id: str = "unknown") -> ParsedDocumen
             sentence_id += 1
             refs: list[RefAnchor] = []
             for ref in candidate.findall(".//tei:ref", NS):
-                if ref.get("type") != "biblio":
+                if ref.get("type") not in BIBLIO_REF_TYPES:
                     continue
                 target = (ref.get("target") or "").lstrip("#")
                 if target:
@@ -203,10 +227,23 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
     except ImportError as exc:  # pragma: no cover - 依赖缺失时给出明确提示
         raise RuntimeError("需要安装 PyMuPDF 才能使用纯文本兜底解析") from exc
 
+    try:
+        head = Path(path).read_bytes()[:64]
+    except OSError as exc:
+        return _unparseable_document(Path(path), source_id, f"pdf_unreadable: {exc}")
+    if not is_pdf_payload(head):
+        # 落地页/JSON/纯文本：PyMuPDF 可能照样"打开"，但那只是垃圾文本
+        return _unparseable_document(Path(path), source_id, "not_a_pdf")
+
     sentences: list[SpanSentence] = []
     sentence_id = 0
     cursor = 0
-    with fitz.open(path) as pdf:
+    try:
+        pdf_handle = fitz.open(path)
+    except (RuntimeError, OSError, ValueError) as exc:
+        # PyMuPDF 的 FileDataError / EmptyFileError 均继承 RuntimeError
+        return _unparseable_document(Path(path), source_id, f"pdf_open_failed: {exc}")
+    with pdf_handle as pdf:
         for page_index, page in enumerate(pdf, start=1):
             for text in split_sentences(page.get_text()):
                 sentence_id += 1
@@ -231,8 +268,59 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
     )
 
 
-def load_document(path: str | Path, source_id: str) -> ParsedDocument:
+def _record_parse_failure(path: Path, source_id: str, error: str) -> None:
+    """把"不可解析"写进下载目录下的 parse_failures.jsonl，供 B 线统计引用。"""
+    record = {"source_id": source_id, "file": path.name, "error": error}
+    try:
+        with (path.parent / "parse_failures.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError as exc:  # 留痕失败不能影响主流程
+        logger.warning("写解析失败记录失败: %s", exc)
+
+
+def _unparseable_document(path: Path, source_id: str, error: str) -> ParsedDocument:
+    logger.warning("文档不可解析，按「用途未知」处理（%s）：%s", path.name, error)
+    _record_parse_failure(path, source_id, error)
+    return ParsedDocument(
+        source_id=source_id,
+        sentences=[],
+        references={},
+        structured=False,
+        text="",
+        parse_error=error,
+    )
+
+
+def _backfill_from_sibling_pdf(document: ParsedDocument, tei_path: Path) -> None:
+    """TEI 旁边的同名 PDF 存在时，用它反查页码（GROBID 8.x 不输出 ``<pb>``）。
+
+    延迟导入 ``paginate``：它在模块层导入本文件，避免循环依赖。
+    """
+    pdf_path = tei_path.with_suffix(".pdf")
+    if not pdf_path.exists():
+        return
+    from .paginate import backfill_pages
+
+    stats = backfill_pages(document, pdf_path)
+    if stats.error:
+        logger.warning("页码回填未执行（%s）：%s", pdf_path.name, stats.error)
+    elif stats.missed:
+        logger.info(
+            "页码回填：%s/%s 命中，%s 条未命中", stats.filled, stats.filled + stats.missed, stats.missed
+        )
+
+
+def load_document(path: str | Path, source_id: str, *, backfill_pages: bool = True) -> ParsedDocument:
+    """按后缀分流解析；TEI 分支在有同名 PDF 时自动回填页码。"""
     path = Path(path)
     if path.suffix.lower() in {".xml", ".tei"}:
-        return parse_grobid_tei(path.read_text(encoding="utf-8"), source_id=source_id)
+        try:
+            document = parse_grobid_tei(path.read_text(encoding="utf-8"), source_id=source_id)
+        except (ET.ParseError, OSError, ValueError) as exc:
+            return _unparseable_document(path, source_id, f"tei_parse_failed: {exc}")
+        if document.sentences and backfill_pages:
+            _backfill_from_sibling_pdf(document, path)
+        if not document.sentences:
+            return _unparseable_document(path, source_id, "tei_has_no_sentences")
+        return document
     return parse_pdf_fallback(path, source_id=source_id)
