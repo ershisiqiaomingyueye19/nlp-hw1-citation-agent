@@ -17,7 +17,10 @@ from ..fulltext.resolver import FulltextResolver
 from ..ingestion.budget import Budget, BudgetExceeded
 from ..ingestion.clients import OpenAlexClient, SemanticScholarClient
 from ..ingestion.disambiguation import disambiguate
+from ..ingestion.pipeline import prepare, write_collection
 from ..ingestion.representative import select_representatives
+from ..ingestion.snapshots import SnapshotClient
+from ..ingestion.versions import mark_read_version
 from ..judgment.classifier import POSITIVE_CATEGORIES
 from ..judgment.identity import ExternalAuthor, load_title_registry
 from ..judgment.policy import DecisionLog, PolicyEngine
@@ -29,7 +32,6 @@ from ..schemas import (
 from ..utils.cache import DiskCache
 from ..utils.http import HttpClient
 from ..utils.logging import setup_logging
-from ..utils.text import normalize_title
 from .stages.aggregate import (
     stage_aggregate,
     stage_final_stop_check,
@@ -91,28 +93,9 @@ class CitationAgent:
 
     # ---------- 学者与代表作 ----------
 
-    def _load_papers(self, profile: ScholarProfile) -> list[PaperRecord]:
-        if self.offline:
-            import json as _json
-            path = DEMO_DIR / "papers.json"
-            return [PaperRecord.from_dict(row) for row in _json.loads(path.read_text(encoding="utf-8"))]
-
-        assert self.s2 is not None and self.openalex is not None
-        collected: dict[str, PaperRecord] = {}
-        queries = [profile.name, *profile.whitelist_titles]
-        for query in queries:
-            for paper in self.s2.search_papers(query, limit=20):
-                collected[normalize_title(paper.title)] = paper
-        try:
-            for paper in self.openalex.search_papers(profile.name, limit=20):
-                collected.setdefault(normalize_title(paper.title), paper)
-        except Exception:  # OpenAlex 是备份源，失败不阻塞主流程
-            pass
-        for title in profile.whitelist_titles:
-            for paper in collected.values():
-                if normalize_title(paper.title) == normalize_title(title):
-                    paper.is_whitelist = True
-        return list(collected.values())
+    def _load_demo_papers(self) -> list[PaperRecord]:
+        rows = json.loads((DEMO_DIR / "papers.json").read_text(encoding="utf-8"))
+        return [PaperRecord.from_dict(row) for row in rows]
 
     def _fixture_map(self) -> dict[str, str]:
         import json as _json
@@ -183,7 +166,9 @@ class CitationAgent:
                 phase="preflight",
             )
 
-    def run(self) -> dict[str, Any]:
+    def run(self, *, collect_only: bool = False, replay: str | Path | None = None) -> dict[str, Any]:
+        if self.offline and (collect_only or replay):
+            raise ValueError("合成 demo 与真实元数据采集或重放不能混用")
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
         self._preflight(profile)
@@ -209,45 +194,36 @@ class CitationAgent:
             "quote_failed": 0,
         }
 
-        papers = self._load_papers(profile)
-        decisions = disambiguate(profile, papers)
-        confirmed = [d.paper for d in decisions if d.state == "confirmed"]
-        pending = [d for d in decisions if d.state == "pending"]
+        client = None
+        if self.offline:
+            decisions = disambiguate(profile, self._load_demo_papers())
+            confirmed = [d.paper for d in decisions if d.state == "confirmed"]
+            representatives = select_representatives(confirmed, **self.config.get("selection"))
+        else:
+            cache = (Path(replay) if replay else self.output_dir) / "cache"
+            client = SnapshotClient(self.http, self.budget, cache, replay=bool(replay))
+            decisions, representatives, audit = prepare(client, profile, self.config, self._record)
+        pending = sum(d.state == "pending" for d in decisions)
         if pending:
             self._record(
                 trigger="同名候选无法自动判定",
-                observation=f"{len(pending)} 篇候选处于待定",
+                observation=f"{pending} 篇候选处于待定",
                 action="入选三态表附录，不进入代表作打分",
-                before="候选集",
-                after="待定/人工复核",
-                phase="disambiguate",
+                before="候选集", after="待定/人工复核", phase="disambiguate",
             )
-        if not confirmed:
-            raise RuntimeError(
-                "没有确认的候选论文。请补充 scholar.whitelist_titles / 合作者 / 机构等消歧锚点，"
-                "不要直接使用 authorId 结果。"
-            )
-        representatives = select_representatives(
-            confirmed,
-            top_k=int(self.config.get("selection.top_k", 3)),
-            perturbation=float(self.config.get("selection.perturbation", 0.2)),
-            scenarios=int(self.config.get("selection.scenarios", 7)),
-            stability_threshold=float(self.config.get("selection.stability_threshold", 0.66)),
-            weights=self.config.get("selection.weights"),
-        )
         selected = [r for r in representatives if r.selected]
-        if not selected:
-            raise RuntimeError("没有通过扰动稳定性检验的代表作：请放宽 top_k 或补充候选论文")
-
-        # Stage 1 采集：返回 (代表作 × 来源列表) 成对结构
         pairs, budget_interrupted = stage_collect(
-            selected, profile, coverage,
-            offline=self.offline,
-            s2=self.s2,
-            budget=self.budget,
-            config=self.config,
-            record_fn=self._record,
+            selected, profile, coverage, offline=self.offline, client=client,
+            config=self.config, record_fn=self._record,
         )
+        if client is not None:
+            summary = write_collection(self.output_dir, profile, self.config, client, decisions,
+                                       representatives, audit, pairs, coverage, self._record)
+            budget_interrupted = bool(client.stopped)
+            if collect_only:
+                return summary
+        if not selected:
+            raise RuntimeError("没有稳定入选的代表作，请检查消歧表、排名和检索预算")
 
         # Stage 2+3 定位 + 判定：按 (target, sources) 成对迭代
         evidence: list[EvidenceItem] = []
@@ -299,6 +275,9 @@ class CitationAgent:
                     )
                 else:
                     coverage["fulltext_success"] += 1
+                    successful_url = next((a.url for a in result.attempts if a.status == "success"), "")
+                    if not self.offline:
+                        mark_read_version(source, successful_url)
                     document = load_document(result.path, source.source_id)
                     points = stage_locate(
                         document, target, coverage,

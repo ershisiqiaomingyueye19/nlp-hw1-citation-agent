@@ -17,7 +17,7 @@ from .schemas import EvidenceItem
 
 def _cmd_run(args: argparse.Namespace) -> int:
     agent = CitationAgent(args.config, offline=args.offline, output_dir=args.out or None)
-    meta = agent.run()
+    meta = agent.run(replay=args.replay)
     print(json.dumps(
         {
             "output_dir": str(agent.output_dir),
@@ -30,6 +30,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
         indent=2,
     ))
     return 0
+
+
+def _cmd_collect(args: argparse.Namespace) -> int:
+    agent = CitationAgent(args.config, output_dir=args.out)
+    if args.half_budget:
+        agent.budget.halve()
+    summary = agent.run(collect_only=True, replay=args.replay)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0 if summary["pairs"] and not summary["budget_stop"] and not summary["incomplete_queries"] else 1
 
 
 def _cmd_evaluate(args: argparse.Namespace) -> int:
@@ -78,7 +87,15 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--config", default="configs/chenlu.yaml")
     run_parser.add_argument("--offline", action="store_true", help="使用 examples/demo 的合成数据")
     run_parser.add_argument("--out", default="", help="输出目录")
+    run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
     run_parser.set_defaults(func=_cmd_run)
+
+    collect_parser = sub.add_parser("collect", help="只跑 A，生成可供全文模块使用的真实元数据")
+    collect_parser.add_argument("--config", default="configs/chenlu.yaml")
+    collect_parser.add_argument("--out", default="outputs/a")
+    collect_parser.add_argument("--replay", help="指定有 cache/ 的调查目录，全程不联网")
+    collect_parser.add_argument("--half-budget", action="store_true", help="预算减半实验")
+    collect_parser.set_defaults(func=_cmd_collect)
 
     validate_parser = sub.add_parser("validate", help="校验报告与证据表一致性")
     validate_parser.add_argument("--evidence", required=True)
