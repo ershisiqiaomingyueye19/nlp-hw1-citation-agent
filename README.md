@@ -181,13 +181,14 @@ citation-agent run --config configs/chenlu.yaml --corpus manual --out outputs/ma
 # 在线实时采集
 cp .env.example .env
 # 填入 LLM_API_KEY / S2_API_KEY / OPENALEX_MAILTO（至少配 S2）
-export S2_API_KEY=...            # Windows PowerShell: $env:S2_API_KEY="..."
-citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
+# .env 会被 CLI 与编排层自动读取（src/citation_agent/utils/env.py），不用再手动 export；
+# 若 shell 里也设了同名变量，以 shell 的为准。
+citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/chenlu
 ```
 
+在线线第一跳是 dblp（取学者作品列表）。dblp 对脚本常返 202 反爬挑战页，此时命令会在十秒内直接报错并提示改用 `--corpus manual`，不会跑满预算再交白卷。
+
 已有采集快照时，在 run/collect 命令末尾追加 `--replay outputs/chenlu-2015-2026` 即可复用 A 的结果，B、C 仍按配置执行。
-citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
-```
 
 `--corpus manual` 的装配口径：
 
@@ -217,7 +218,7 @@ docker run -d --name grobid -p 8070:8070 \
 curl -s http://localhost:8070/api/isalive
 ```
 
-`configs/chenlu.yaml` 里 `fulltext.grobid_url` 默认指向 `http://localhost:8070`。不希望用 GROBID 时把它置空即可：此时全部 PDF 走 PyMuPDF 纯文本兜底，`is_approx` 全为 True，报告会如实声明“无 ref 锚点”。
+`configs/chenlu.yaml` 里 `fulltext.grobid_url` **当前置空**：本机没起 GROBID，manual 语料也用不到 TEI，显式走 PyMuPDF 纯文本兜底（`is_approx` 全为 True，报告会如实声明“无 ref 锚点”）。要拿到 `ref` 锚点，按上面两步起服务后把该行改回 `"http://localhost:8070"`，代码不用改。
 
 无论成功还是降级，每个来源的取全文轨迹都写在 `data/fulltext/attempts.jsonl`（`grobid_unavailable` / `no_biblio_anchors` 等信号在成功路径上不会进 `decisions.jsonl`，所以 B 线单独留痕）。
 

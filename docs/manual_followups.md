@@ -48,7 +48,7 @@
 - 结果：13 篇全部修复（0 失败），`pdf_corrupt` 由 13 归零，语料从 59 篇变成 **72 篇可读**。
 - 顺带暴露并修掉一个真 bug：manual 模式下"连续 25 篇无新增正向就停手"的规则把清单后半段整段丢掉了，run15 只跑了 44/72 篇、定位数反而下降。现在 manual 模式一跑到底。
 - 由此新增的 12 篇引用文献缺作者表，已用 Crossref（题名相似度 ≥0.85 才采纳）补 3 篇、按 PDF 首页署名逐字补 9 篇，身份 unverified 保持 0。
-- 最新运行：`outputs/manual_run18`（72 篇 / 定位 39 / 证据 49，IEEE 名单已并入）。
+- 最新运行：`outputs/manual_run19`（72 篇 / 定位 39 / 证据 48；装了 PyMuPDF 后句子切分变化，比 pypdf 版少 1 条，见 `docs/sources/verified_sources.md` §18）。
 
 ## 6. 语料取舍口径
 

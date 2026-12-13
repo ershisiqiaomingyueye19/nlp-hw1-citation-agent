@@ -527,3 +527,26 @@ IEEE 的 Fellow 目录站（`services27.ieee.org/fellowsdirectory/`）与 `ieee.
 - 新增 3 条「同名待核」决策，均因首页未见名单机构而不计入高影响力：D11 Jun Zhu（AAAI 2024）、D12 Bin Li（IEEE 2026）、D13 Jing Liu（IEEE 2027）。
 
 **仍缺**：2015–2025 各届公告 PDF。程序侧取不到（WAF 挑战在 TLS/JS 层，Python 拿不到 body；浏览器能渲染但下载通道拿不到字节），已把逐年链接写进 `docs/manual_followups.md` 第 1 项，需在真实浏览器里手动另存到 `examples/identity/raw/`。这批文件到位后要适配 2022–2025 的单行版式（"姓名 单位 城市 国家" 一行 + `for ...` 一行），再重跑合并与管线。
+
+### 18. PDF 后端差异：PyMuPDF 与 pypdf 会改证据数（canonical = run19）
+
+装上 `requirements.txt` 里声明的 PyMuPDF 之后，同一套代码、同一批 72 篇语料重跑（`outputs/manual_run19`），证据从 49 条变成 **48 条**，其余三项计数不变：定位 39、判定 39、unverified 0、pdf_corrupt 0、quote_failed 0。
+
+逐条比对后差异只有三处，全部落在 `chemdfm-15` 附近：
+
+- `chemdfm-15` 少 1 条证据（4 → 3），消失的那条原本判为 `negative`；
+- 另有 2 条改了类别：`lgesql` 一篇的 `data_reuse → background`、`websrc` 一篇的 `method_adopt → background`。
+
+**原因不在判定逻辑**：`fulltext/parser.py` 的纯文本兜底"优先 PyMuPDF，缺依赖时退到 pypdf"，两个库对同一页的行/段切分不同，句子边界随之偏移，判定窗口（默认 1 句，阶梯到段落）取到的句子集合就不同，于是有的证据换了类别、有的整条不再成立。装上 PyMuPDF 之前那些 run（run17 = 49 条、run18 = 49 条）实际跑的是 pypdf 兜底路径。
+
+**口径**：以 `requirements.txt` 声明的依赖为准，**canonical 结果为 run19（72 篇 / 定位 39 / 证据 48）**。类别分布：method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1。头衔命中与高影响力结论完全不变（Jimmy Lin、Mohit Bansal、Qingsong Wen、Ming Zhou、Yixin Chen、`chemdfm-07` 共同署名）。
+
+复现：
+
+```
+cd D:\homework\自然语言处理\assignment1-citation-agent
+$env:PYTHONPATH='src'
+py -m citation_agent.cli run --config configs/chenlu.yaml --corpus manual --out outputs/manual_run19
+```
+
+**给报告的一句话**：证据总数对 PDF 解析后端敏感（±1 条、2 条类别漂移），因此所有数字都标注了运行目录与解析后端，不把 49 与 48 混用。
