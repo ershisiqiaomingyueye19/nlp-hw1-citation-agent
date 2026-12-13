@@ -103,7 +103,71 @@ class Config:
         return Path(self.get("paths.cache_dir", ".cache/citation_agent"))
 
 
-def load_config(path: str | Path | None = None) -> Config:
+SCHOLAR_OVERRIDE_FIELDS: tuple[str, ...] = (
+    "name",
+    "homepage",
+    "affiliation",
+    "orcid",
+    "focus",
+    "year_from",
+    "year_to",
+)
+MANUAL_OVERRIDE_FIELDS: tuple[str, ...] = ("citlist", "fulltext_dir", "authors_csv", "health")
+
+
+def apply_overrides(config: Config, overrides: dict[str, Any] | None) -> list[str]:
+    """把命令行传入的学者/语料字段写进配置，空值忽略。
+
+    默认配置仍是陈露（configs/chenlu.yaml），这里只是允许在不改 yaml 的前提下换人：
+    `--scholar 张伟 --homepage ... --affiliation ...`。返回实际生效的键，便于日志与测试。
+    """
+    applied: list[str] = []
+    if not overrides:
+        return applied
+    scholar = config.data.setdefault("scholar", {})
+    new_name = str(overrides.get("name") or "").strip()
+    old_name = str(scholar.get("name") or "").strip()
+    if new_name and new_name != old_name:
+        # 换人时旧学者的署名词形、代表作白名单、合作者与 ORCID 全部作废，
+        # 否则陈露的四篇代表作会给新学者的记录凭空加 5 分。
+        scholar["name_variants"] = []
+        scholar["whitelist_titles"] = []
+        scholar["collaborators"] = []
+        scholar["orcid"] = ""
+        scholar["focus"] = ""
+        applied.append("scholar.reset_for_new_name")
+        # 报告标题里写死了旧学者姓名，不改就出现"陈露的报告 + 王小明的内容"；
+        # 新学者的职称未知，标题只保留姓名，避免继承"副教授"。
+        if str(config.get("report.title") or ""):
+            config.data.setdefault("report", {})["title"] = f"{new_name}代表作引用影响力调研报告"
+            applied.append("report.title")
+    for key in SCHOLAR_OVERRIDE_FIELDS:
+        value = overrides.get(key)
+        if value in (None, ""):
+            continue
+        config.data.setdefault("scholar", {})[key] = value
+        applied.append(f"scholar.{key}")
+    variants = [v for v in (overrides.get("variants") or []) if v]
+    if variants:
+        scholar = config.data.setdefault("scholar", {})
+        merged = list(scholar.get("name_variants") or [])
+        merged.extend(v for v in variants if v not in merged)
+        scholar["name_variants"] = merged
+        applied.append("scholar.name_variants")
+    titles = [t for t in (overrides.get("whitelist_titles") or []) if t]
+    if titles:
+        config.data.setdefault("scholar", {})["whitelist_titles"] = titles
+        applied.append("scholar.whitelist_titles")
+    for key in MANUAL_OVERRIDE_FIELDS:
+        value = overrides.get(key)
+        if value in (None, ""):
+            continue
+        config.data.setdefault("manual", {})[key] = value
+        applied.append(f"manual.{key}")
+    return applied
+
+
+def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None = None) -> Config:
     override: dict[str, Any] = {}
     if path:
         with open(path, encoding="utf-8") as handle:
@@ -114,4 +178,6 @@ def load_config(path: str | Path | None = None) -> Config:
     data = _deep_merge(DEFAULT_CONFIG, override)
     # 学者档案中的预算覆盖全局默认值，采集、全文和判定共用一套限额。
     data["budget"] = _deep_merge(data["budget"], data.get("scholar", {}).get("budget", {}))
-    return Config(data=data, path=Path(path) if path else None)
+    config = Config(data=data, path=Path(path) if path else None)
+    apply_overrides(config, overrides)
+    return config

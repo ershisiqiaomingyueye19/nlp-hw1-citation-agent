@@ -157,6 +157,33 @@ scholar:
 - 更换学者时应重新核对主页、题名、合作者、ORCID、DBLP 档案和锚点 DOI。
 - 预算不是形式字段：任一额度用尽即停止，并在覆盖统计中注明中断位置。
 
+### 5.1 换一位学者（默认仍是陈露）
+
+不带任何参数时跑的就是 `configs/chenlu.yaml` 里的陈露。要检索别人，有两条路，都不用改默认配置：
+
+```bash
+# 路子一：命令行临时覆盖，换人不换文件
+citation-agent run --config configs/chenlu.yaml --corpus manual \
+  --scholar 张伟 --affiliation 清华大学 --orcid 0000-0002-1825-0097 \
+  --homepage https://www.tsinghua.edu.cn/zhangwei \
+  --variant "Wei Zhang" --whitelist-file zhangwei_titles.txt \
+  --citlist examples/scholars/zhangwei/citlist/downloads.csv \
+  --fulltext-dir examples/scholars/zhangwei/fulltext \
+  --out outputs/zhangwei
+
+# 路子二：生成独立配置，之后只改 yaml
+citation-agent new-scholar --scholar 张伟 --affiliation 清华大学 \
+  --homepage https://www.tsinghua.edu.cn/zhangwei --orcid 0000-0002-1825-0097
+# 生成 configs/张伟.yaml（已存在则要求 --force）
+```
+
+换人时程序会自动作废旧学者的 `name_variants`、`whitelist_titles`、`collaborators`、`orcid` 与报告标题——否则陈露那四篇代表作会给新学者的每条记录凭空加 5 分。
+
+两条语料线对输入的要求不一样：
+
+- `--corpus manual`：只认本地清单，`manual.representatives` 必须显式列出代表作（清单 `downloads.csv` 的 `rep` 列与之对应），不需要主页和白名单。
+- `--corpus online`：首跳是学者主页的作品列表，`--homepage` 必填；`--whitelist-file` 可不给，但缺了代表作锚点，消歧只剩姓名+机构，代表作打分稳定性下降（会在 `decisions.jsonl` 里留一条 preflight 告警）。在线线还建议补 `collection.anchor_doi` 与 `dblp_pid`。
+
 ## 6. 真实运行
 
 只执行 A 采集与范围时，使用下面两条命令。第二条会检查交接字段，并用相同原始响应分别按完整和减半预算重放。详见 [A 模块说明](docs/a_ingestion.md)。

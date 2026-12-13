@@ -54,8 +54,9 @@ class CitationAgent:
         offline: bool = False,
         output_dir: str | Path | None = None,
         corpus: str = "auto",
+        overrides: dict[str, Any] | None = None,
     ) -> None:
-        self.config: Config = load_config(config_path)
+        self.config: Config = load_config(config_path, overrides=overrides)
         load_env()  # 直接以脚本/库方式调用时也认 .env，不只 CLI 入口
         self.offline = offline
         # corpus: auto / demo / manual / online
@@ -165,22 +166,44 @@ class CitationAgent:
     # ---------- 编排 ----------
 
     def _preflight(self, profile: ScholarProfile) -> None:
-        """真实运行前的输入体检：占位地址直接失败，ORCID 缺失给出降级告警。"""
+        """真实运行前的输入体检：占位地址直接失败，ORCID 缺失给出降级告警。
+
+        换学者时要求不同：manual 语料只认本地清单，不需要主页与白名单；
+        在线线的首跳是主页作品列表，主页必须有，缺了直接失败。
+        """
         if self.offline:
             return
         problems: list[str] = []
-        homepage = profile.homepage or ""
-        if not homepage or "example.org" in homepage or "replace-with" in homepage:
-            problems.append("scholar.homepage 仍是占位地址")
-        if not profile.whitelist_titles:
-            problems.append("scholar.whitelist_titles 为空，代表作筛选无法稳定")
         if not profile.name:
             problems.append("scholar.name 为空")
+        if self.corpus == "manual":
+            if not (self.config.get("manual.representatives") or {}):
+                problems.append("manual.representatives 为空（manual 语料必须显式列出代表作）")
+            if problems:
+                raise RuntimeError(
+                    "人工语料输入未就绪："
+                    + "；".join(problems)
+                    + "。请补齐配置或改走 --corpus online。"
+                )
+            return
+        homepage = profile.homepage or ""
+        if not homepage or "example.org" in homepage or "replace-with" in homepage:
+            problems.append("scholar.homepage 仍是占位地址，在线线首跳要读主页作品列表")
         if problems:
             raise RuntimeError(
                 "真实运行输入未就绪："
                 + "；".join(problems)
-                + "。请先补齐学者主页/代表作清单；流程自检可用 configs/demo.yaml --offline。"
+                + "。可用 --scholar NAME --homepage URL 等参数覆盖配置，"
+                "或改走 --corpus manual；流程自检可用 configs/demo.yaml --offline。"
+            )
+        if not profile.whitelist_titles:
+            self._record(
+                trigger="输入配置告警",
+                observation="目标学者代表作白名单为空",
+                action="继续运行，消歧只依赖姓名/机构/DBLP，代表作打分稳定性下降",
+                before="白名单锚定",
+                after="仅姓名与机构锚定",
+                phase="preflight",
             )
         if not profile.orcid:
             self._record(

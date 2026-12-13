@@ -69,7 +69,7 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
     anchor = normalize_doi(options.get("anchor_doi"))
     records = []
     checked = set()
-    homepage = client.get(profile.homepage, plain=True) or ""
+    homepage = (client.get(profile.homepage, plain=True) if profile.homepage else None) or ""
     titles = re.findall(
         r"<li>\s*<p>\s*<b>(.*?)</b>",
         re.sub(r"<!--.*?-->", "", homepage, flags=re.DOTALL),

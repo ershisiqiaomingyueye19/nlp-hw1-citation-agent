@@ -1,12 +1,12 @@
 # 需要你（或组内同学）手动做的事
 
-自动能做的部分已推进到 `outputs/manual_run14`。下面每项都写了：为什么必须你来做、具体怎么做、你交付后我接手做什么。
+自动能做的部分已推进到 `outputs/manual_run19`。下面每项都写了：为什么必须你来做、具体怎么做、你交付后我接手做什么。
 
-## 1. IEEE Fellow 名单
+## 1. IEEE Fellow 2015–2025（按你的决定：放弃，不再列为待办）
 
-- **已解决的部分**：官方公告 PDF 是逐年发布的，我把 2026、2027 两届的 `.pdf` 解析并入注册表，共 **719 条**（2026 届 350 人、2027 届 369 人），注册表变成 3327 条 / 4910 个姓名键。所以"按年收公告、逐年累积"这条路是通的，不需要你去翻目录站。
-- **还缺的部分**：2015–2025 各年的公告 PDF。我这边全部取不到——`ieee.org` 返回 AWS WAF 挑战（202，程序拿不到 body），`readdevops.com` 这类同路径镜像同样被挑战，`web.archive.org` 与 `services27.ieee.org` 一个连不通、一个也是挑战页。
-- **要你做的（大概 5 分钟）**：用你自己的 Chrome 打开下面链接，页面上直接 `Ctrl+S` 或点右上角下载图标，文件名保持原样，存到 `D:\homework\自然语言处理\assignment1-citation-agent\examples\identity\raw\`。浏览器能过 WAF，程序不能。
+- **已解决的部分**：官方公告 PDF 是逐年发布的，我把 2026、2027 两届的 `.pdf` 解析并入注册表，共 **719 条**（2026 届 350 人、2027 届 369 人），注册表变成 3327 条 / 4910 个姓名键。
+- **取不到的部分**：2015–2025 各年的公告 PDF。`ieee.org` 全站 AWS WAF 挑战（202，程序拿不到 body），`readdevops.com` 镜像同样被 Cloudflare 挑战，`web.archive.org` 与 `services27.ieee.org` 一个连不通、一个也是挑战页；`cn.ieee.org` 只发当年新晋名单，历史年份的正文仍指向 `ieee.org/dam` 旧路径，取不到字节。**按你的结论，这条路不追了**，缺的年份只会让"未命中"更保守，不影响已有结论。
+- **如果以后想补**（可选，非待办）：用自己的 Chrome 打开下面链接手动另存到 `examples/identity/raw/`，我再用 `scripts/build_ieee_fellows.py` 适配版式。
 
   | 届次 | 链接 |
   | --- | --- |
@@ -14,9 +14,7 @@
   | 2024 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2024-fellow-class.pdf` |
   | 2023 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2023-newly-elevated-fellows.pdf` |
   | 2022 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2022-newly-elevated-fellows.pdf` |
-  | 2021 及更早 | 同目录下按 `<年份>-newly-elevated-fellows.pdf` 或 `<年份>-fellow-class.pdf` 试；打不开就跳过，不必勉强 |
-
-- **我接手**：文件放进去后我改 `build_ieee_fellows.py` 适配这套版式（单行"姓名+单位+城市+国家"后跟一行 `for ...`，与 2026/2027 的三行块不同），跑通后合并注册表，再重跑整条管线看新增命中。缺的年份不影响已有结论，只会让"未命中"更保守。
+  | 2021 及更早 | 同目录下按 `<年份>-newly-elevated-fellows.pdf` 或 `<年份>-fellow-class.pdf` 试；打不开就跳过 |
 
 ## 2. 34 条 gold 的人工复核
 
@@ -50,10 +48,15 @@
 - 由此新增的 12 篇引用文献缺作者表，已用 Crossref（题名相似度 ≥0.85 才采纳）补 3 篇、按 PDF 首页署名逐字补 9 篇，身份 unverified 保持 0。
 - 最新运行：`outputs/manual_run19`（72 篇 / 定位 39 / 证据 48；装了 PyMuPDF 后句子切分变化，比 pypdf 版少 1 条，见 `docs/sources/verified_sources.md` §18）。
 
-## 6. 语料取舍口径
+## 6. 语料取舍口径（数字先对清楚）
 
-- **为什么**：语料从 45 篇先扩到 63 篇（14 篇按名单反查补的"高影响力引用者"文献，`group=NOTABLE`），再因 13 篇截断修复扩到 **72 篇**，这个口径你还没明确表态。
-- **怎么做**：说一句"就用 72 篇"或"只保留原 45、NOTABLE 与修复件单独统计"即可。
+- **45 / 63 / 59 / 72 各是什么**（都能在文件里复核）：
+  - **63** = `examples/manual/citlist/downloads.bak.csv` 的**行数**（60 条 CITED + 3 条 REP），是加 NOTABLE 之前的清单状态，**不是语料篇数**。原稿写"从 45 扩到 63"把行数当成了篇数，已更正。
+  - **45** = run1–run7 的 `coverage.after_dedup`：当时 63 行清单里，可读 PDF 58 条减去 13 篇截断件（`pdf_corrupt`），实际进入定位判定的篇数。
+  - **59** = run8–run14：45 + 14 篇 NOTABLE（名单反查补的"高影响力引用者"文献），13 篇仍是截断件。
+  - **72** = 现在：`downloads.csv` 77 行 → 去掉 2 条 `fail`、3 条 REP（代表作本身不算引用文献）→ 58 条 CITED + 14 条 NOTABLE，截断件清零。`candidate_total=77 / after_dedup=72` 就是这个口径。
+- **为什么还要你表态**：72 篇里 14 篇是"按名单反查补样"，抽样方式与原 58 篇不同，报告里要不要分列统计（原语料 / 补样 / 合计）会影响覆盖率分母与结论措辞。
+- **怎么做**：说一句"就用 72 篇"或"只保留原 58、NOTABLE 单列"即可。
 - **我接手**：按口径调整报告里的样本描述与覆盖率分母。
 
 ## 7. 7 条同名 conflict 的人工判定
@@ -61,6 +64,17 @@
 - **为什么**：`examples/manual/citlist/citer_affiliation_check.csv` 里 7 条是"名单上有同名的人、但引用文献首页的机构对不上"。其中 Min Zhang 已实证是两个人（名单里哈工大深圳 vs 文献里苏州大学 `minzhang@suda.edu.cn`），其余 6 条需要人看一眼。
 - **怎么做**：打开 CSV，对每条看首页机构块是否与名单机构属于同一单位（改名/合并/异地校区都算同一人）。
 - **我接手**：把确认结果写成 `affiliation_overrides.csv`，管线里优先于自动比对。
+
+## 8. 换学者（默认陈露，现在支持命令行换人）
+
+程序侧已改完：`--scholar / --homepage / --affiliation / --orcid / --variant / --year-from / --year-to / --whitelist-file / --citlist / --fulltext-dir / --authors-csv` 都能覆盖配置，`new-scholar` 子命令能生成独立档案。换人时旧学者的白名单、署名词形、合作者、ORCID 与报告标题会自动作废，不会串到新学者身上（`tests/test_scholar_override.py`）。
+
+- **你只需决定一件事**：换谁、走哪条语料线。走 `--corpus online` 需要能访问 dblp（当前 202）+ 有 S2 key；走 `--corpus manual` 则要自己准备三样：
+  1. `downloads.csv`：列名照 `examples/manual/citlist/downloads.csv` 抄，`rep` 列写代表作短名，`idx`、`title`、`year`、`pdfUrl`、`status=ok`、`file` 指向本地 PDF 文件名；
+  2. `fulltext/` 目录放 PDF，文件名与 `file` 列一致；
+  3. 配置里 `manual.representatives` 按 `rep` 短名填题名、年份、会议、DOI、作者表（作者表决定 (Cao et al., 2021) 这类作者-年份引用能不能定位）。
+- **可选**：`authors.csv`（`rep,idx,authors,authors_from` 侧表）——不填则施引作者名留空、身份记未核验，报告里会体现。
+- **我接手**：清单和 PDF 到位后跑第一轮，看候选数、定位率、身份核验命中，再决定要不要补代表作或调年份区间。
 
 ## 结论性发现（不是待办，写报告时别拔高）
 
