@@ -95,6 +95,9 @@ judgment:
 
 identity:
   titles_registry: examples/identity/titles_registry_production.json
+  # 人工核验过的同名判定：名单里写的是当选时单位，换过单位就会被自动比对误判。
+  # same_person 直接采信头衔；different_person 一律不采信（详见文件内 evidence 列）。
+  affiliation_overrides: examples/manual/citlist/affiliation_overrides.csv
 
 # B 线：全文获取与结构化解析
 fulltext:

@@ -4,6 +4,14 @@
 - context / sentence 均为 PDF 正文抽取文本，逐字照抄未改写；页码是 PDF 物理页
 - 规则基线（未接 LLM）在本集 macro-F1 = 0.1333，逐条一致 5/34
 
+## 怎么复核（约 40 分钟）
+
+1. **看哪两栏**：只看 `原文短引`（第 46 行起，与表格同 ID）和 `category`。`object / function / stance` 是导出八类时的中间字段，改 category 时若三维也要改，一并写在备注里。
+2. **判什么**：这句话是不是"在评价/使用这篇代表作"，而不是"这句话本身说得对不对"。只有明确采用（method_adopt / method_extend）、复用数据（data_reuse）、复述其正面结果（result_positive）才算正向；并列举例、related work 综述、结果表里当基线 → background / comparison。
+3. **改哪里**：直接改 `examples/eval/gold_pdf_contexts.jsonl` 里对应 `id` 的 `category`（可选 `object/function/stance`），`label_basis` 补一句你的理由，`id` 不要动。`meta.json` 是同一批数据的可读版，改不改都不影响评测。
+4. **改完怎么验**：`python -m citation_agent.cli evaluate --gold examples/eval/gold_pdf_contexts.jsonl --heuristic --out outputs/eval_pdf_gold`，macro-F1、逐类 P/R/F1 与混淆矩阵会重新生成；与 `examples/eval/eval_pdf_gold/eval_report.json` 对比就知道你的改动让哪几条翻了。
+5. **两类容易吵的**：`G030`（把 ChemDFM 当被诊断对象，看着像负向，实为工具性使用）、`G025`（先褒后贬，只截前半句会误判正向）。这两条建议组内三人各自先判、再对答案。
+
 ## 逐条清单
 
 | ID | 论文 | 页 | object / function / stance | category | 规则基线 | 判定依据 | 备注 |

@@ -161,7 +161,7 @@ def _high_impact_citers(items: list[EvidenceItem]) -> str:
 
     def notable(info: dict[str, Any]) -> bool:
         """头衔必须能与引用文献首页的机构对上，或者有 ORCID/共同作者这类强锚点。"""
-        if info.get("titles") and info.get("titles_match") == "confirmed":
+        if info.get("titles") and info.get("titles_match") in {"confirmed", "confirmed_manual"}:
             return True
         return str(info.get("anchor", "")).startswith(strong)
 
@@ -184,7 +184,9 @@ def _high_impact_citers(items: list[EvidenceItem]) -> str:
     suspect = {
         n: i
         for n, i in seen.items()
-        if i.get("titles") and not notable(i)
+        if i.get("titles")
+        and not notable(i)
+        and i.get("titles_match") != "different_person"
     }
     if suspect:
         detail = "、".join(
@@ -197,11 +199,19 @@ def _high_impact_citers(items: list[EvidenceItem]) -> str:
     unlisted = {
         n: i
         for n, i in seen.items()
-        if i["relation"] in {"individual_positive", "team_work"} and not notable(i)
+        if i["relation"] in {"individual_positive", "team_work"}
+        and not notable(i)
+        and i.get("titles_match") != "different_person"
     }
     if unlisted:
         names = "、".join(sorted(unlisted))
         lines.append(f"身份已核验但未命中头衔名单（不计入高影响力）：{names}")
+
+    # 人工核过是重名：这类作者会命中头衔名单，但结论必须是"不采信"，不能写成漏检。
+    rejected = {n: i for n, i in seen.items() if i.get("titles_match") == "different_person"}
+    if rejected:
+        names = "、".join(sorted(rejected))
+        lines.append(f"同名不同人（已人工核验排除，不计入高影响力）：{names}")
 
     coauthor = {n: i for n, i in seen.items() if i["relation"] == "coauthor_only"}
     if coauthor:
@@ -212,7 +222,7 @@ def _high_impact_citers(items: list[EvidenceItem]) -> str:
     if members:
         detail = "、".join(
             f"{name}（{'/'.join(str(t) for t in info['titles'])}，第 {info['position']} 作者"
-            f"{'；机构已核对' if info.get('titles_match') == 'confirmed' else '；同名待核'}"
+            f"{'；机构已核对' if info.get('titles_match') in {'confirmed', 'confirmed_manual'} else '；同名待核'}"
             if info.get("position")
             else f"{name}（{'/'.join(str(t) for t in info['titles'])}）"
             for name, info in sorted(members.items())

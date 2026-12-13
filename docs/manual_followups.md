@@ -19,7 +19,7 @@
 ## 2. 34 条 gold 的人工复核
 
 - **为什么**：这是评测的唯一真标注，我按 PDF 正文逐字产出（`examples/eval/gold_pdf_contexts.jsonl` + `review.md`），逐字回查 21 条 exact、13 条换行断字，无一条臆造。但"这句话算不算该引用语境"是判断题，需要人确认。
-- **怎么做**：重点看两类——9 条落在表格/参考文献附近的语境（是否该拆成干净子集）、2 条跨页语境。每条的 `sentence`/`context`/`page` 都在 md 里，旁边给了 PDF 文件名。
+- **怎么做**：打开 `examples/eval/gold_pdf_contexts.review.md`，抬头新增的"怎么复核（约 40 分钟）"写了具体步骤：只看 `原文短引` 与 `category`，直接把改动写回 `gold_pdf_contexts.jsonl` 对应 `id`，再跑 `evaluate --gold examples/eval/gold_pdf_contexts.jsonl --heuristic`。重点看两类——9 条落在表格/参考文献附近的语境（是否该拆成干净子集）、2 条跨页语境；另外 `G030`、`G025` 是两条容易判反的边界样本。
 - **我接手**：改标后重跑 `outputs/eval_pdf_gold/eval_report.json`，macro-F1 与三类子指标一起更新。
 
 ## 3. 陈露的 ORCID —— 已查清，不需要你再找了
@@ -59,11 +59,14 @@
 - **怎么做**：说一句"就用 72 篇"或"只保留原 58、NOTABLE 单列"即可。
 - **我接手**：按口径调整报告里的样本描述与覆盖率分母。
 
-## 7. 7 条同名 conflict 的人工判定
+## 7. 同名冲突 —— 已由我逐条查证结案（不需要你再判）
 
-- **为什么**：`examples/manual/citlist/citer_affiliation_check.csv` 里 7 条是"名单上有同名的人、但引用文献首页的机构对不上"。其中 Min Zhang 已实证是两个人（名单里哈工大深圳 vs 文献里苏州大学 `minzhang@suda.edu.cn`），其余 6 条需要人看一眼。
-- **怎么做**：打开 CSV，对每条看首页机构块是否与名单机构属于同一单位（改名/合并/异地校区都算同一人）。
-- **我接手**：把确认结果写成 `affiliation_overrides.csv`，管线里优先于自动比对。
+- 结论写进 `examples/manual/citlist/affiliation_overrides.csv`（11 条：4 条不同人、7 条同一人），管线已优先采信人工判定，`configs/chenlu.yaml` 的 `identity.affiliation_overrides` 指过去就能生效。
+- **改判的**：Min Zhang 原判"同名两人"是错的——张民同时是哈工大（深圳）特聘校长助理与苏州大学未来科学与工程学院院长（个人主页 `https://zhangmin-nlp-ai.github.io/`），SeSQL 那篇的 `minzhang@suda.edu.cn` 就是他本人，现在按 ACL Fellow 2024 计入个人评价。
+- **确认不同人的**：Jun Zhu（清华 TSAIL vs 北京 AI-Finance）、Bin Li（天大 vs 微软 Mage）、Jing Liu（西电 vs 百度）、Young Lee（Okanagan 统计教师 vs 中科院外籍院士李永熙/Young Hee Lee）、Hang Li（清华 AIR+字节 vs 小米 MiLM）。
+- **确认同一人的**：Dan Roth（换到 Oracle AI）、Ming Zhou（Langboat Technology = Langboat Ltd.）、Kam-Fai Wong（CUHK）、Haifeng Wang（Baidu）、Heng Ji（UIUC）。
+- 顺手修掉注册表一个别名 bug：外籍院士"李永熙 Young Hee Lee"曾被自动切成 `Young Lee` 这个别名，导致任何同名统计教师都能命中。
+- 复跑结果：`outputs/manual_run20` 与 run19 同为 72 篇 / 定位 39 / 证据 48，"同名待核"由 4 条降为 0，Min Zhang 与 Ming Zhou 改为机构已核。
 
 ## 8. 换学者（默认陈露，现在支持命令行换人）
 

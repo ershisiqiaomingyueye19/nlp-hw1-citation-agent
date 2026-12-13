@@ -26,6 +26,7 @@ FULLTEXT = ROOT / "examples" / "manual" / "fulltext"
 NOTABLE = CITLIST / "notable_citers.csv"
 DOWNLOADS = CITLIST / "downloads.csv"
 REGISTRY = ROOT / "examples" / "identity" / "titles_registry_production.json"
+OVERRIDES = CITLIST / "affiliation_overrides.csv"
 OUT = CITLIST / "citer_affiliation_check.csv"
 
 # 常见机构名 → 归一化词根，用于比对 PDF 首页文本
@@ -41,6 +42,14 @@ KEYWORDS = {
     "baidu": ["baidu"],
     "microsoft research": ["microsoft research", "microsoft"],
     "langboat": ["langboat"],
+    "langboat ltd.": ["langboat"],
+    "tianjin university": ["tianjin university", "tju.edu.cn"],
+    "xidian university": ["xidian university", "xidian.edu.cn"],
+    "oracle ai": ["oracle"],
+    "chinese university of hong kong": ["chinese university of hong kong", "cuhk"],
+    "huawei": ["huawei"],
+    "xiaomi": ["xiaomi"],
+    "westlake university": ["westlake university"],
 }
 
 
@@ -72,6 +81,13 @@ def main() -> int:
             registry.setdefault(" ".join(str(alias).lower().split()), []).append(record)
 
     notable = list(csv.DictReader(NOTABLE.open(encoding="utf-8-sig")))
+    # 人工判定表优先：自动比对只看当选时机构，换单位/双聘会误判
+    overrides: dict[str, dict[str, str]] = {}
+    if OVERRIDES.exists():
+        for row in csv.DictReader(OVERRIDES.open(encoding="utf-8-sig")):
+            key = " ".join(str(row.get("citer", "")).lower().split())
+            if key:
+                overrides[key] = row
     out: list[dict] = []
     for row in notable:
         sid = f"{row['rep']}-{row['idx']}"
@@ -90,6 +106,10 @@ def main() -> int:
             # 无机构字段：抽取首页里出现的已知机构名，供人工判断
             found = [canonical for canonical, needles in KEYWORDS.items() if any(n in page for n in needles)]
             detail = "PDF 首页机构：" + ("、".join(found) if found else "未识别")
+        manual = overrides.get(" ".join(row["citer"].lower().split()))
+        if manual:
+            verdict = f"manual_{manual['verdict']}"
+            detail = f"人工结案（{manual.get('evidence_url', '')}）：{manual.get('evidence', '')}"[:200]
         out.append(
             {
                 "source_id": sid,

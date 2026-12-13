@@ -123,6 +123,7 @@ def _verify_identity_cached(
     registry: dict[str, list[dict[str, str]]] | None = None,
     record_fn: Any = None,
     first_page_text: str = "",
+    affiliation_overrides: dict[str, dict[str, str]] | None = None,
 ) -> IdentityResult:
     """身份核验：第一作者 + 末位作者都查，取锚点最强的一条。
 
@@ -176,6 +177,7 @@ def _verify_identity_cached(
             authors_from_metadata=metadata_anchor,
             authors_source_label=f"bib:{source.doi or source.title}" if metadata_anchor else "",
             citer_page_text=first_page_text,
+            affiliation_overrides=affiliation_overrides,
         )
         # 先看有没有头衔命中，再看关系强弱：有头衔的中间作者也比无名的第一作者有用
         key = (
@@ -210,6 +212,7 @@ def stage_judge_point(
     registry: dict[str, list[dict[str, str]]] | None = None,
     identity_result: Any = None,
     record_fn: Any = None,
+    affiliation_overrides: dict[str, dict[str, str]] | None = None,
 ) -> EvidenceItem:
     """对单个引用语境做三维判定，带 unclear 扩窗回退与四类证据复核。
 
@@ -259,6 +262,7 @@ def stage_judge_point(
             external_lookup=external_lookup,
             registry=registry,
             record_fn=record_fn,
+            affiliation_overrides=affiliation_overrides,
         )
 
     return EvidenceItem(

@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 from dataclasses import dataclass, field
@@ -262,6 +263,33 @@ def affiliation_confirmed(
     return "unconfirmed"
 
 
+def load_affiliation_overrides(path: str | Path | None) -> dict[str, dict[str, str]]:
+    """人工核过的同名判定：citer,verdict,resolved_affiliation,evidence_url,evidence。
+
+    verdict ∈ {same_person, different_person}。键是姓名的归一化形式，
+    因为同一篇论文里只出现姓名，不出现机构 ID。
+    """
+    if not path:
+        return {}
+    target = Path(path)
+    if not target.exists():
+        return {}
+    table: dict[str, dict[str, str]] = {}
+    with open(target, encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            name = str(row.get("citer", "") or "").strip()
+            verdict = str(row.get("verdict", "") or "").strip()
+            if not name or verdict not in {"same_person", "different_person"}:
+                continue
+            table[_norm(name)] = {
+                "verdict": verdict,
+                "resolved_affiliation": str(row.get("resolved_affiliation", "") or "").strip(),
+                "evidence": str(row.get("evidence", "") or "").strip(),
+                "evidence_url": str(row.get("evidence_url", "") or "").strip(),
+            }
+    return table
+
+
 def verify_identity(
     name: str,
     citer_authors: list[str],
@@ -275,6 +303,7 @@ def verify_identity(
     authors_from_metadata: bool = False,
     authors_source_label: str = "",
     citer_page_text: str = "",
+    affiliation_overrides: dict[str, dict[str, str]] | None = None,
 ) -> IdentityResult:
     externals = externals or []
     registry = registry if registry is not None else {}
@@ -381,6 +410,22 @@ def verify_identity(
         deduped.setdefault(title, label)
 
     position = citer_authors.index(name)
+    override = (affiliation_overrides or {}).get(_norm(name))
+    if override and override.get("verdict") == "different_person":
+        # 人工核过的同名不同人：姓名命中头衔名单纯属重名，头衔一律不采信，
+        # 否则“IEEE Fellow 2026 Bin Li”会被安到微软 Mage 团队的 Bin Li 头上。
+        reason = override.get("evidence") or "名录机构与文献首页不符"
+        return IdentityResult(
+            name=name,
+            sources=source_labels,
+            confidence=confidence,
+            anchor=anchor,
+            name_rarity=rarity,
+            relation="team_work",
+            position=position + 1,
+            evidence_quote=f"人工核定为同名不同人（{reason}），不采信该头衔",
+            titles_match="different_person",
+        )
     # 作业明确：知名学者出现在共同作者名单中只说明其参与，不等于其个人评价。
     # 因此第一/末位作者记为个人层面；命中头衔但只排在中间位置的，单独记“仅参与”，
     # 不许计入高影响力证据。
@@ -391,6 +436,17 @@ def verify_identity(
     else:
         relation = "team_work"
     affiliation = next((ext.affiliation for ext in externals if ext.affiliation), "")
+    page_match = (
+        affiliation_confirmed(name, [ext.display_name for ext in externals], registry, citer_page_text)
+        if deduped and citer_page_text
+        else ("name_only" if deduped else "")
+    )
+    if deduped and override and override.get("verdict") == "same_person":
+        # 人工核过是本人（含换单位/双聘）：机构比对可能因为名单写的是旧单位而失败，
+        # 这里以人工结论为准，并在证据里留下依据。
+        page_match = "confirmed_manual"
+        if override.get("resolved_affiliation"):
+            affiliation = override["resolved_affiliation"]
     return IdentityResult(
         name=name,
         affiliation=affiliation,
@@ -401,15 +457,16 @@ def verify_identity(
             f"锚点={anchor}（confidence={confidence}），{name} 是引用文献第 {position + 1} 作者"
             + ("；作者名单取自书目元数据" if anchor == "paper_author_list" else "")
             + ("；未命中静态头衔名单" if not deduped else "")
+            + (
+                f"；同名判定经人工核验：{override.get('evidence', '')}"
+                if deduped and override and override.get("verdict") == "same_person"
+                else ""
+            )
         ),
         titles_verified=bool(deduped),
         confidence=confidence,
         anchor=anchor,
         name_rarity=rarity,
         position=position + 1,
-        titles_match=(
-            affiliation_confirmed(name, [ext.display_name for ext in externals], registry, citer_page_text)
-            if deduped and citer_page_text
-            else ("name_only" if deduped else "")
-        ),
+        titles_match=page_match,
     )

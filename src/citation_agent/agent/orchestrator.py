@@ -23,7 +23,11 @@ from ..ingestion.representative import select_representatives
 from ..ingestion.snapshots import SnapshotClient
 from ..ingestion.versions import mark_read_version
 from ..judgment.classifier import POSITIVE_CATEGORIES
-from ..judgment.identity import ExternalAuthor, load_title_registry
+from ..judgment.identity import (
+    ExternalAuthor,
+    load_affiliation_overrides,
+    load_title_registry,
+)
 from ..judgment.policy import DecisionLog, PolicyEngine
 from ..schemas import (
     EvidenceItem,
@@ -328,6 +332,21 @@ class CitationAgent:
         if registry_path and not Path(registry_path).is_absolute():
             registry_path = PROJECT_ROOT / registry_path
         title_registry = load_title_registry(registry_path)
+        # 人工核过的同名判定（same_person / different_person）：优先于自动机构比对，
+        # 名单里写的是当选时单位，学者换过单位就会误判成"同名不同人"。
+        overrides_path = self.config.get("identity.affiliation_overrides")
+        if overrides_path and not Path(overrides_path).is_absolute():
+            overrides_path = PROJECT_ROOT / overrides_path
+        affiliation_overrides = load_affiliation_overrides(overrides_path)
+        if affiliation_overrides:
+            self._record(
+                trigger="引用者同名判定",
+                observation=f"人工核验表载入 {len(affiliation_overrides)} 条判定",
+                action="same_person 直接采信头衔，different_person 一律不采信头衔",
+                before="仅按文献首页机构自动比对",
+                after="人工结论优先",
+                phase="identity",
+            )
         min_similarity = float(self.config.get("anchor.min_title_similarity", 0.85))
         year_tolerance = int(self.config.get("anchor.year_tolerance", 1))
         max_streak = int(self.config.get("judgment.max_consecutive_no_new", 10))
@@ -405,6 +424,7 @@ class CitationAgent:
                             registry=title_registry,
                             record_fn=self._record,
                             first_page_text=first_page,
+                            affiliation_overrides=affiliation_overrides,
                         )
                         identity_cache[cache_key] = identity
                         if identity.relation == "unverified":
@@ -444,6 +464,7 @@ class CitationAgent:
                                 registry=title_registry,
                                 identity_result=identity_cache[cache_key],
                                 record_fn=self._record,
+                                affiliation_overrides=affiliation_overrides,
                             )
                             item.note = f"target={target.title}; " + item.note
                             evidence.append(item)

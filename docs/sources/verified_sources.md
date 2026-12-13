@@ -550,3 +550,27 @@ py -m citation_agent.cli run --config configs/chenlu.yaml --corpus manual --out 
 ```
 
 **给报告的一句话**：证据总数对 PDF 解析后端敏感（±1 条、2 条类别漂移），因此所有数字都标注了运行目录与解析后端，不把 49 与 48 混用。
+
+### 19. 引用者同名判定：11 条人工结案（2026-12-13，`outputs/manual_run20`）
+
+自动比对只能拿"名单上的当选机构"去文献首页找字符串。学者换过单位、双聘、或公司名写法不同（Langboat Ltd. vs Langboat Technology），都会被误判成"同名不同人"；反之，像 `Young Lee` 这种被自动截短的别名，会把毫无关系的统计教师命中成中科院外籍院士。为此新增人工判定表 `examples/manual/citlist/affiliation_overrides.csv`（`citer,verdict,resolved_affiliation,evidence_url,evidence`），配置项 `identity.affiliation_overrides`；`same_person` 直接采信头衔并写 `confirmed_manual`，`different_person` 一律不采信头衔并写 `different_person`。
+
+判定依据（均可在表内 evidence_url 回查）：
+
+| 引用者 | 判定 | 依据 |
+|---|---|---|
+| Min Zhang | 同一人（改判） | 张民个人主页同时列哈工大（深圳）特聘校长助理与苏州大学未来科学与工程学院院长；SeSQL 首页为 Soochow、`minzhang@suda.edu.cn` |
+| Dan Roth | 同一人 | SQL2NL 论文单位 Oracle AI、`dan.roth@oracle.com`；ACL 2012 / AAAI 2009 为 UIUC 时期头衔 |
+| Ming Zhou | 同一人 | AGENT-NEXUS 单位 Langboat Technology，与名单 Langboat Ltd. 同一公司 |
+| Kam-Fai Wong | 同一人 | ViTLP 首页 `kfwong@se.cuhk.edu.hk`，CUHK |
+| Haifeng Wang | 同一人 | DuReader_vis 首页 `wanghaifeng@baidu.com`，Baidu |
+| Heng Ji | 同一人 | 三篇首页均 UIUC（Siebel School / `illinois.edu`） |
+| Jun Zhu | 不同人 | CodeS 的 Jun Zhu 属北京 AI-Finance；AAAI 2024 Fellow 朱军为清华 TSAIL |
+| Bin Li | 不同人 | Mage-VL 属 Microsoft Mage Team；IEEE 2026 名单记天津大学 |
+| Jing Liu | 不同人 | DuReader_vis 属百度；IEEE 2027 名单记西安电子科技大学 |
+| Young Lee | 不同人 | 名单条目实为李永熙 Young Hee Lee；该文作者为 Okanagan College 统计教师 |
+| Hang Li | 不同人 | Q-Mask 属小米 MiLM Plus；ACL 2019 李航主页列清华 AIR + 字节顾问 |
+
+同时修掉注册表一个别名 bug：`李永熙 / Young Hee Lee` 的 `names` 里混进了一个由截断产生的 `Young Lee`，已删除（注册表条目仍 3327 条）。
+
+**run20 与 run19 对比**：72 篇 / 定位 39 / 证据 48 / 类别分布逐项相同（method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1）；"引用者身份同名待核"决策由 4 条降为 0，Min Zhang 与 Ming Zhou 转为机构已核，Min Zhang 作为 SeSQL 末位作者计入个人明确评价（ACL Fellow 2024）。
