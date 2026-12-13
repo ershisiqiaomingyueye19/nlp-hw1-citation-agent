@@ -61,12 +61,12 @@
 
 ## 7. 同名冲突 —— 已由我逐条查证结案（不需要你再判）
 
-- 结论写进 `examples/manual/citlist/affiliation_overrides.csv`（11 条：4 条不同人、7 条同一人），管线已优先采信人工判定，`configs/chenlu.yaml` 的 `identity.affiliation_overrides` 指过去就能生效。
+- 结论写进 `examples/manual/citlist/affiliation_overrides.csv`（11 条：6 条同一人、5 条不同人），管线已优先采信人工判定，`configs/chenlu.yaml` 的 `identity.affiliation_overrides` 指过去就能生效。
 - **改判的**：Min Zhang 原判"同名两人"是错的——张民同时是哈工大（深圳）特聘校长助理与苏州大学未来科学与工程学院院长（个人主页 `https://zhangmin-nlp-ai.github.io/`），SeSQL 那篇的 `minzhang@suda.edu.cn` 就是他本人，现在按 ACL Fellow 2024 计入个人评价。
 - **确认不同人的**：Jun Zhu（清华 TSAIL vs 北京 AI-Finance）、Bin Li（天大 vs 微软 Mage）、Jing Liu（西电 vs 百度）、Young Lee（Okanagan 统计教师 vs 中科院外籍院士李永熙/Young Hee Lee）、Hang Li（清华 AIR+字节 vs 小米 MiLM）。
 - **确认同一人的**：Dan Roth（换到 Oracle AI）、Ming Zhou（Langboat Technology = Langboat Ltd.）、Kam-Fai Wong（CUHK）、Haifeng Wang（Baidu）、Heng Ji（UIUC）。
 - 顺手修掉注册表一个别名 bug：外籍院士"李永熙 Young Hee Lee"曾被自动切成 `Young Lee` 这个别名，导致任何同名统计教师都能命中。
-- 复跑结果：`outputs/manual_run20` 与 run19 同为 72 篇 / 定位 39 / 证据 48，"同名待核"由 4 条降为 0，Min Zhang 与 Ming Zhou 改为机构已核。
+- 复跑结果：`outputs/manual_run20` 与 run19 同为 72 篇 / 定位 39 / 证据 48，"同名待核"由 5 条降为 0；Min Zhang 作为 SeSQL 末位作者转为"个人明确评价（ACL Fellow 2024）"，与 Jimmy Lin、Mohit Bansal 并列为本轮三个"个人层面"高影响力。
 
 ## 8. 换学者（默认陈露，现在支持命令行换人）
 

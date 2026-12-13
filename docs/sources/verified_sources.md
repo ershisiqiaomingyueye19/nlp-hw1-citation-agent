@@ -573,4 +573,5 @@ py -m citation_agent.cli run --config configs/chenlu.yaml --corpus manual --out 
 
 同时修掉注册表一个别名 bug：`李永熙 / Young Hee Lee` 的 `names` 里混进了一个由截断产生的 `Young Lee`，已删除（注册表条目仍 3327 条）。
 
-**run20 与 run19 对比**：72 篇 / 定位 39 / 证据 48 / 类别分布逐项相同（method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1）；"引用者身份同名待核"决策由 4 条降为 0，Min Zhang 与 Ming Zhou 转为机构已核，Min Zhang 作为 SeSQL 末位作者计入个人明确评价（ACL Fellow 2024）。
+**run20 与 run19 对比**：72 篇 / 定位 39 / 证据 48 / 类别分布逐项相同（method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1）；"引用者身份同名待核"决策由 5 条降为 0，Min Zhang 与 Ming Zhou 转为机构已核，Min Zhang 作为 SeSQL 末位作者计入个人明确评价（ACL Fellow 2024）。
+
