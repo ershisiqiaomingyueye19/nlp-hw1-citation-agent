@@ -21,6 +21,7 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 6. 只说“相关工作/近年来/已有研究”而没有具体采用或比较 → object=none, function=background（background）。
 7. 只写“见 [x]/详见/参考文献”而无实质内容 → stance=unclear（unclear）。
 8. 正面评价被引论文的结果/效果，但未采用其方法 → object=result, stance=positive（result_positive）。
+9. 只是客观介绍被引数据集/模型的构成、目的（如“该数据集把网页截图与 HTML 配对”），既没采用也没比较 → object=data, function=background, stance=neutral（background），不要给 unclear。
 
 示例：
 - “We adopt their encoder as the backbone.” → {"object":"method","function":"use","stance":"neutral"}

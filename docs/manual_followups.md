@@ -1,6 +1,6 @@
 # 需要你（或组内同学）手动做的事
 
-自动能做的部分已推进到 `outputs/manual_run19`。下面每项都写了：为什么必须你来做、具体怎么做、你交付后我接手做什么。
+自动能做的部分已推进到 `outputs/manual_run24`（接交大 LLM，72 篇 / 39 单元 / 48 证据，`validation_ok=true`）。下面每项都写了：为什么必须你来做、具体怎么做、你交付后我接手做什么。
 
 ## 1. IEEE Fellow 2015–2025（按你的决定：放弃，不再列为待办）
 
@@ -16,11 +16,16 @@
   | 2022 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2022-newly-elevated-fellows.pdf` |
   | 2021 及更早 | 同目录下按 `<年份>-newly-elevated-fellows.pdf` 或 `<年份>-fellow-class.pdf` 试；打不开就跳过 |
 
-## 2. 34 条 gold 的人工复核
+## 2. 34 条 gold 的复核 —— 我已逐条复查并修了 4 条句界，你那次翻看没有发现反例
 
-- **为什么**：这是评测的唯一真标注，我按 PDF 正文逐字产出（`examples/eval/gold_pdf_contexts.jsonl` + `review.md`），逐字回查 21 条 exact、13 条换行断字，无一条臆造。但"这句话算不算该引用语境"是判断题，需要人确认。
-- **怎么做**：打开 `examples/eval/gold_pdf_contexts.review.md`，抬头新增的"怎么复核（约 40 分钟）"写了具体步骤：只看 `原文短引` 与 `category`，直接把改动写回 `gold_pdf_contexts.jsonl` 对应 `id`，再跑 `evaluate --gold examples/eval/gold_pdf_contexts.jsonl --heuristic`。重点看两类——9 条落在表格/参考文献附近的语境（是否该拆成干净子集）、2 条跨页语境；另外 `G030`、`G025` 是两条容易判反的边界样本。
-- **我接手**：改标后重跑 `outputs/eval_pdf_gold/eval_report.json`，macro-F1 与三类子指标一起更新。
+- **为什么**：这是评测的唯一真标注，我按 PDF 正文逐字产出（`examples/eval/gold_pdf_contexts.jsonl` + `review.md`），逐字回查 21 条 exact、13 条换行断字，无一条臆造。
+- **我这轮复查的结论**：34 条 category 一条未改（你先看了一遍，也没找出反例）。但 4 条的 `sentence` 截得不对，已修：
+  - `G010`（LGESQL 正向）：原句只截"further improve"，正向措辞"above 75% … confirming the advantage"在下一句，两句已合并；
+  - `G026`（ChemDFM 正向）：原句以 `It` 开头，评价对象在上一句，已把点名 ChemDFM 的那句并入；
+  - `G019`（WebSRC 数据复用）：原锚在 p.4 的四类基准概述，那句根本没出现 WebSRC，已改锚到 **p.14** 真正点名 WebSRC 的实验设置句；
+  - `G030`（ChemDFM 对比）：原句跨双栏误拼进右栏残句（"tural representations such as SMILES…"），已裁到单句。
+- **代价**：关键词基线的 data_reuse 少命中 1 条（G019 新句子不含 heuristic 依赖的词），macro-F1 由 0.1333 降到 **0.1143**（CI [0.0400, 0.2083]）。这是按真实引用句计分的结果，没有为了分数留旧句。
+- **你若要再看**：`review.md` 抬头的"怎么复核（约 40 分钟）"仍可用；改完跑 `evaluate --gold examples/eval/gold_pdf_contexts.jsonl --heuristic` 即可重算。
 
 ## 3. 陈露的 ORCID —— 已查清，不需要你再找了
 
@@ -35,18 +40,24 @@
 
 你唯一还需要确认的一句话：ChemDFM 这篇引用文献里的 "Lu Chen" 就是她本人（不是那位做 HarsanyiNet、对抗扰动的 SJTU 博士生）。首页机构是 Suzhou Laboratory / Shanghai AI Lab / 上海交大，作者表里同时有 Kai Yu、Xin Chen，判断为同一人。
 
-## 4. LLM 是否接入
+## 4. LLM 接入 —— 已接交大模型服务，不需要你再给 key
 
-- **为什么**：`chenlu.yaml` 没有 `llm:` 段，34 条判定全是 heuristic；摘要里"正向支持 0"就是这样来的（另有 17 个关键词降级正向被单列、不计入）。接 LLM 才能让三维判定真正跑起来。
-- **怎么做**：给一个可用的 base_url + model + key（或明确说不接，维持 heuristic 口径）。
-- **我接手**：加 `llm:` 段、跑 run15，与 heuristic 版做逐条差异对照，而不是直接替换。
+- **key 放哪**：仓库根 `.env`（已被 `.gitignore` 忽略，不会提交）：
+  ```
+  LLM_API_KEY=sk-...（你给的那串）
+  LLM_BASE_URL=https://models.sjtu.edu.cn/api/v1
+  LLM_MODEL=deepseek-chat
+  ```
+  `configs/chenlu.yaml` 的 `llm:` 段写同样的 base_url 与 model（yaml 优先于环境变量），`timeout: 120`。
+- **两个模型都能用**：`deepseek-chat` 约 1.2 秒/次、`deepseek-reasoner` 约 35 秒/次（后者慢 30 倍，跑全量要 40 分钟以上，默认用 chat）。两者都支持 `response_format=json_object`，返回合法 JSON。
+- **一个操作上的坑（已写进 README）**：`.env` 一旦有 key，`run` 子命令就自动走 LLM，**包括你想跑规则基线的时候**。要复现 heuristic 口径，得把 `LLM_API_KEY` 置空再跑，不能用 `--heuristic`（那是 `evaluate` 的参数）。
 
 ## 5. 13 篇截断 PDF —— 已全部重下成功，不需要你动手
 
 - 结果：13 篇全部修复（0 失败），`pdf_corrupt` 由 13 归零，语料从 59 篇变成 **72 篇可读**。
 - 顺带暴露并修掉一个真 bug：manual 模式下"连续 25 篇无新增正向就停手"的规则把清单后半段整段丢掉了，run15 只跑了 44/72 篇、定位数反而下降。现在 manual 模式一跑到底。
 - 由此新增的 12 篇引用文献缺作者表，已用 Crossref（题名相似度 ≥0.85 才采纳）补 3 篇、按 PDF 首页署名逐字补 9 篇，身份 unverified 保持 0。
-- 最新运行：`outputs/manual_run19`（72 篇 / 定位 39 / 证据 48；装了 PyMuPDF 后句子切分变化，比 pypdf 版少 1 条，见 `docs/sources/verified_sources.md` §18）。
+- 最新运行：`outputs/manual_run24`（72 篇 / 定位 39 / 证据 48，`validation_ok=true`；接交大 LLM 的 canonical 口径，见 `docs/sources/verified_sources.md` §20）。规则基线的对照快照是 `outputs/manual`（同 §18）。
 
 ## 6. 语料取舍口径（数字先对清楚）
 
@@ -81,6 +92,7 @@
 
 ## 结论性发现（不是待办，写报告时别拔高）
 
+- 接 LLM 之后类别分布明显偏保守：48 条证据里 background 34、unclear 5、comparison 4、method_adopt 3、method_extend 2，data_reuse / result_positive / negative 都是 0（详见 `docs/sources/verified_sources.md` §20）。`websrc-07`、`websrc-08` 那两句 "We evaluate on … WebSRC" 本该是 data_reuse，被判成了 unclear（LLM 两次输出都没过校验，走了兜底）。要改的话是在 `agent/prompts.py` 里加一条"把该数据集当评测/训练资源使用 → data_reuse"，代价是重跑 gold 评测（约 1 分钟）与全量运行（约 10 分钟），口径会变，所以留到定稿前一次性做。
 - 补样的 4 篇"知名学者引用"里，引用性质是 **data_reuse 与 negative**，没有一篇是"高影响力 + 正向采用"。这是真实结果，不是失败。
 - `chemdfm-07`（MatVerse）有陈露本人署名，现在如实记为"仅共同署名，不计入高影响力"——她团队的论文不能当成第三方对她的评价。
 - 高影响力个人层面只确认两位：Jimmy Lin（ACL Fellow 2024，websrc-71）、Mohit Bansal（AAAI 2025 / ACL 2025 / IEEE Fellow 2027，websrc-117），两者的机构都在引用文献首页核对过。IEEE 名单并入后，Bansal 的头衔多了 2027 这一条，结论不变。

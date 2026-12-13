@@ -45,7 +45,11 @@ def validate_report(
     issues: list[str] = []
     index = {item.evidence_id: item for item in evidence}
 
-    for evidence_id in sorted(set(_EVIDENCE_ID.findall(report_text))):
+    # 决策记录（| D01 | ... |）里会写到被剔除证据的编号，那不是正文引用，
+    # 扫编号前先删掉这些行，否则"剔除 E43 后重渲染"会把校验自己顶回去。
+    scan_text = re.sub(r"(?m)^\|\s*D\d+\s*\|.*$", "", report_text)
+
+    for evidence_id in sorted(set(_EVIDENCE_ID.findall(scan_text))):
         if evidence_id not in index:
             issues.append(f"报告引用了不存在的证据编号: {evidence_id}")
 
@@ -55,10 +59,10 @@ def validate_report(
         issues.append(f"证据编号不连续: {sorted(index)} != {expected}")
 
     # 正文/附录双向核对：逐篇正文出现的编号集合必须等于附录证据总表
-    anchor = report_text.find("证据总表（附录）")
+    anchor = scan_text.find("证据总表（附录）")
     if anchor != -1:
-        body_ids = set(_EVIDENCE_ID.findall(report_text[:anchor]))
-        appendix_ids = set(_EVIDENCE_ID.findall(report_text[anchor:]))
+        body_ids = set(_EVIDENCE_ID.findall(scan_text[:anchor]))
+        appendix_ids = set(_EVIDENCE_ID.findall(scan_text[anchor:]))
         if body_ids != appendix_ids:
             missing_in_body = sorted(appendix_ids - body_ids)
             missing_in_appendix = sorted(body_ids - appendix_ids)

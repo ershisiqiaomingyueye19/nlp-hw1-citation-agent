@@ -350,7 +350,9 @@ websrc_01, websrc_10, websrc_12, websrc_13, websrc_14, websrc_17, websrc_18
 | 标注集 | n | macro-F1 | function 准确率 |
 |---|---|---|---|
 | 模板自造 `examples/eval/gold_labels.jsonl` | 100 | 0.7454 | — |
-| PDF 真实语境（本表） | 34 | **0.1333** | **0.206** |
+| PDF 真实语境（本表） | 34 | **0.1143** | **0.206** |
+
+> 0.1333 是 2026-12-11 初版 gold 的数字；2026-12-13 修了 G010/G019/G026/G030 四条句界（详见 `examples/eval/gold_pdf_contexts.review.md` 顶部说明，category 未改），重跑后为 0.1143，CI [0.0400, 0.2083]，逐条一致 5/34。消融：no_window 0.1323、no_section 0.1143。
 
 逐条只对 5/34。规则基线把 background 几乎全判成 method_extend / method_adopt / unclear（background 仅预测 1 条，support 15）。结论：**模板集上的 0.7454 是自造的虚高数字**，此前"评测节"引用它站不住；真实语境下不接 LLM 不可用。
 
@@ -539,7 +541,9 @@ IEEE 的 Fellow 目录站（`services27.ieee.org/fellowsdirectory/`）与 `ieee.
 
 **原因不在判定逻辑**：`fulltext/parser.py` 的纯文本兜底"优先 PyMuPDF，缺依赖时退到 pypdf"，两个库对同一页的行/段切分不同，句子边界随之偏移，判定窗口（默认 1 句，阶梯到段落）取到的句子集合就不同，于是有的证据换了类别、有的整条不再成立。装上 PyMuPDF 之前那些 run（run17 = 49 条、run18 = 49 条）实际跑的是 pypdf 兜底路径。
 
-**口径**：以 `requirements.txt` 声明的依赖为准，**canonical 结果为 run19（72 篇 / 定位 39 / 证据 48）**。类别分布：method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1。头衔命中与高影响力结论完全不变（Jimmy Lin、Mohit Bansal、Qingsong Wen、Ming Zhou、Yixin Chen、`chemdfm-07` 共同署名）。
+**口径**：以 `requirements.txt` 声明的依赖为准，**规则模式的基准结果是 run19（72 篇 / 定位 39 / 证据 48）**。类别分布：method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1。头衔命中与高影响力结论完全不变（Jimmy Lin、Mohit Bansal、Qingsong Wen、Ming Zhou、Yixin Chen、`chemdfm-07` 共同署名）。
+
+> 2026-12-13 修订：run19 / run20 的输出目录已被清理，规则口径由 `outputs/manual`（同日 01:22 的 72 篇 / 39 单元 / 48 证据快照，`heuristic_judged=39`）代表，逐项计数与 run19 相同。**两者的定位已降为对照基线，canonical 是接 LLM 的 `outputs/manual_run24`，见 §20**；本节保留的是规则基线口径，不要与 §20 的数字混用。
 
 复现：
 
@@ -574,4 +578,37 @@ py -m citation_agent.cli run --config configs/chenlu.yaml --corpus manual --out 
 同时修掉注册表一个别名 bug：`李永熙 / Young Hee Lee` 的 `names` 里混进了一个由截断产生的 `Young Lee`，已删除（注册表条目仍 3327 条）。
 
 **run20 与 run19 对比**：72 篇 / 定位 39 / 证据 48 / 类别分布逐项相同（method_extend 13、background 9、data_reuse 9、method_adopt 7、negative 4、result_positive 3、comparison 2、unclear 1）；"引用者身份同名待核"决策由 5 条降为 0，Min Zhang 与 Ming Zhou 转为机构已核，Min Zhang 作为 SeSQL 末位作者计入个人明确评价（ACL Fellow 2024）。
+
+### 20. canonical 运行口径：接交大模型的 `outputs/manual_run24`（2026-12-13 23:54）
+
+**为什么由本节定口径**：作业要求的是"用 LLM 完成判定"的智能体，规则基线（§18/§19）只是对照。`.env` 里有 `LLM_API_KEY` 时 `run` 自动走 LLM，因此提交版结果以本轮为准。
+
+**配置**：`configs/chenlu.yaml` 的 `llm:` 段指向 `https://models.sjtu.edu.cn/api/v1`，模型 `deepseek-chat`，`temperature=0.0`，`timeout=120`。本轮实耗 76 次 LLM 调用、577 秒（约 15 s/次判定），预算上限 `max_llm_calls 2000`、`max_wall_seconds 1800`，未触发收口。
+
+**结果**：候选 77 → 去重 72 → 全文 72/72 成功 → 定位 39 个支持单元 → 全部 39 个判定 → **48 条证据**，`validation_ok: true`，`validation_issues: []`，`unverified_identity 0`、`quote_failed 0`、`pdf_corrupt 0`。单元数、证据数与规则基线（39/48）逐项一致，差别只在判定来源与类别。
+
+**类别分布**（48 条证据）：background 34、unclear 5、comparison 4、method_adopt 3、method_extend 2；data_reuse、result_positive、negative 均为 0。
+
+**四项必读的局限**（不是 bug，是当前 LLM 口径的真实边界）：
+
+1. `data_reuse` 与 `negative` 在真实语料上被 LLM 判成 0。72 篇引用者里绝大多数是在相关工作或基准清单里罗列 LGESQL / WebSRC / ChemDFM，属于背景引用；但这明显偏保守——`websrc-07` 的 "We evaluate AXE on two primary benchmarks: SWDE and WebSRC"、`websrc-08` 的 "We evaluate on five vision–language benchmarks…" 都是典型的把数据集当评测资源使用，却被判成 unclear。
+2. 这 5 条 unclear 全部来自"LLM 两次输出都没通过校验 → 退回 unclear"的兜底路径（`classifier.classify` 末尾）。兜底现在保留原句并做回查，所以证据不会丢、编号不会断，但类别信息是空的。
+3. 参考文献表命中未剔除：`lgesql-10`、`lgesql-01` 这类证据的短引是文末条目或标题行。曾在 `fulltext/anchor.py` 加过参考文献章节过滤，会把定位单元从 39 掉到 30、证据从 48 掉到 36，口径变动过大，已回滚，记为已知局限。
+4. gold 上的 LLM 表现仍是 0.4597（`examples/eval/eval_pdf_gold/eval_report_llm.json`），background / data_reuse / comparison 三类撑起主要分数，method_extend 与 negative 召回偏低。真实语料上的 0 值与此一致，不矛盾。
+
+**本轮为此修的三处代码**（都影响"能否完整跑通"）：
+
+- `classifier.py` 兜底短引：`quote` 用语境原句并真做 `verify_quote`，不再硬写 `quote_verified=False`。这直接消掉了 run22/run23 唯一残留的"缺 E43"。
+- `aggregate.py`：剔除问题证据后就地重排 `E01..E0n`，并让决策记录只写条数和来源、不写旧编号，避免重渲染后又出现断号。
+- `orchestrator.py`：demo 语料不实例化 `LLMClient`，`.env` 有 key 时自检不再被 LLM 超时拖死。
+
+**复现命令**：
+
+```
+cd D:\homework\自然语言处理\assignment1-citation-agent
+$env:PYTHONPATH='src'
+& 'C:\Users\10581\AppData\Local\Programs\Python\Python312\python.exe' -m citation_agent.cli run --config configs/chenlu.yaml --corpus manual --out outputs/manual_run24
+```
+
+规则基线对照请清空 `LLM_API_KEY` 后重跑，或直接读 `outputs/manual`。
 

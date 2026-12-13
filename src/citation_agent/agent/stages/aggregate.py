@@ -208,12 +208,20 @@ def write_and_validate(
         removed = [e for e in evidence if e.evidence_id in bad_ids]
         if not removed:
             break
-        evidence = [e for e in evidence if e.evidence_id not in bad_ids]
+        # 就地过滤：rebind 会让调用方仍拿着旧列表，run_meta 的 evidence_count
+        # 与 run22 的 coverage 就会比实际落盘多 1 条。
+        evidence[:] = [e for e in evidence if e.evidence_id not in bad_ids]
+        # 剔除后重排编号，保证 E01..E0n 连续；否则校验会因为跳号一直不过。
+        for number, item in enumerate(evidence, start=1):
+            item.evidence_id = f"E{number:02d}"
         if record_fn:
             record_fn(
                 trigger="报告一致性校验失败",
-                observation="; ".join(issues),
-                action=f"剔除 {len(removed)} 条无法回查的证据后重渲染",
+                observation=(
+                    f"短引未通过原文回查（{len(removed)} 条，来源 "
+                    f"{'、'.join(sorted({e.source_id for e in removed}))}）"
+                ),
+                action=f"剔除 {len(removed)} 条无法回查的证据、重排编号后重渲染",
                 before="含问题证据",
                 after="剔除后重渲染",
                 phase="report",

@@ -226,6 +226,8 @@ citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/ch
 
 没有 LLM 密钥时会自动降级为关键词基线，报告仍可生成，但判定质量有限；证据的 `judge_method`（`llm` / `heuristic`）会写入 JSON/CSV，关键词判出的“正向”单列 `heuristic_positive`，不计入正向支持单元。
 
+**注意**：`.env` 里有 `LLM_API_KEY` 时，`run` 会**自动**走 LLM 判定，不需要额外开关；想复现规则基线要先把 `LLM_API_KEY` 置空（`run` 没有 `--heuristic`，那是 `evaluate` 的参数）。`--corpus demo` 例外，它固定不调 LLM——早先 `.env` 配好 key 后，demo 自检会因为连接超时耗光 120 秒墙钟预算，5 条证据掉成 1 条，已改掉。
+
 真实运行前会做输入体检：`scholar.homepage` 仍是 `example.org` 占位、`whitelist_titles` 为空会直接报错并提示补齐；ORCID 缺失只记“输入配置告警”，不阻塞流程。
 
 ### 6.1 起 GROBID（B 线，拿到 ref 锚点必须）
@@ -337,13 +339,14 @@ unclear        = 证据不足 / 短引校验失败
 | 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集；manual 语料 63 行 → 45 条可用（13 篇截断单列 `pdf_corrupt`） |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
 | 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 通过；真实 PDF 走关键词降级，**未人工抽检 30 条**，不能声称达标 |
-| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）关键词基线 **0.1333**，CI [0.0571, 0.2250]；模板自造集 0.7454 仅作管线自检，不代表真实质量 |
-| 判定 | 计入类精确率 | ≥80% | 短引校验 + 校验器兜底；真实集上 method_adopt/negative 支持为 0，无从计算 |
+| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）：接交大 `deepseek-chat` **0.4597**，CI [0.3486, 0.7437]，短引忠实度 1.0；同一 batch 的关键词基线 0.1143，CI [0.0400, 0.2083]。模板自造集 0.7454 仅作管线自检，不代表真实质量 |
+| 判定 | 计入类精确率 | ≥80% | LLM 模式：data_reuse P=1.000、comparison P=1.000、background P=0.737；method_adopt/negative 在真实集支持为 0，无从计算 |
 
 评测数据说明：
 
 - `examples/eval/gold_pdf_contexts.jsonl`（34 条，**真实 PDF 语境**，主集）：从 44 篇可读被引文献正文定位得到，类别分布 background 15 / data_reuse 9 / comparison 7 / result_positive 2 / method_extend 1，method_adopt、negative、unclear 为 0。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
+- canonical 全量运行：`outputs/manual_run24`（接交大 `deepseek-chat`，72 篇 / 定位 39 / 证据 48，`validation_ok=true`）；规则基线对照为 `outputs/manual`。真实语料上类别偏保守（48 条里 background 34、data_reuse 0），原因与后续改法见 `docs/sources/verified_sources.md` §20。
 
 ```bash
 # 主集评测 + 消融
@@ -352,8 +355,10 @@ citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outpu
 citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out outputs/eval_scicite
 ```
 
-已跑出的消融（真实主集，关键词模式）：baseline 0.1333 / no_window 0.1543 / no_section 0.1333。
+已跑出的消融（真实主集，关键词模式，均在修订后 gold 上重跑）：baseline 0.1143 / no_window 0.1323 / no_section 0.1143。
 `no_section` 与 baseline 相同是数据性质导致的——真实集 34 条的 `section_title` 全为空，章节脚手架在这份 gold 上无从消融；要测这一项必须先回填章节标题（接 GROBID 或人工补标）。
+
+> 2026-12-13 修了四条 gold 的句界（G010/G026 补上评价对象与结果句、G019 改锚到 p.14 真正点名 WebSRC 的实验设置、G030 裁掉跨双栏残句），category 一条未改。修完关键词基线的 data_reuse 命中从 6 条降到 5 条（G019 的新句子不含 heuristic 依赖的 "dataset/webpage" 词），macro-F1 因此从 0.1333 落到 0.1143。这是按真实引用句计分的结果，不再回到旧值。
 
 ## 10. 三人纵切分工
 

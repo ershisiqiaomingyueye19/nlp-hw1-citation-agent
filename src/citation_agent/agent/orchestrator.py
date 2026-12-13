@@ -114,12 +114,18 @@ class CitationAgent:
             self.budget,
             download_dir=self.config.get("fulltext.download_dir", "data/fulltext"),
         )
-        self.llm = LLMClient(
-            base_url=self.config.get("llm.base_url"),
-            model=self.config.get("llm.model"),
-            timeout=int(self.config.get("llm.timeout", 60)),
-            temperature=float(self.config.get("llm.temperature", 0.0)),
-            budget_spend=self.budget.spend,
+        # demo 语料是管线自检，不调用 LLM：否则 .env 里配了 key 之后，
+        # 一次网络抖动就会把 120 秒的墙钟预算耗在连接超时上（曾出现 5 条证据掉成 1 条）。
+        self.llm = (
+            None
+            if self.corpus == "demo"
+            else LLMClient(
+                base_url=self.config.get("llm.base_url"),
+                model=self.config.get("llm.model"),
+                timeout=int(self.config.get("llm.timeout", 60)),
+                temperature=float(self.config.get("llm.temperature", 0.0)),
+                budget_spend=self.budget.spend,
+            )
         )
 
     # ---------- 学者与代表作 ----------

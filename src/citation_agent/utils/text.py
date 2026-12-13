@@ -73,12 +73,29 @@ def split_sentences(text: str) -> list[str]:
     return [p for p in parts if p]
 
 
+_HYPHEN_BREAK = re.compile(r"(?<=[A-Za-z])-\s*(?=[A-Za-z])")
+
+
+def _dehyphen(text: str) -> str:
+    """去掉字母之间的连字符与空白，用来吸收 PDF 跨行断字（`OCR-\\nBench`）。"""
+    return _HYPHEN_BREAK.sub("", text)
+
+
 def verify_quote(quote: str, source_text: str) -> bool:
-    """短引校验：空白归一化、大小写无关后必须是原文的子串，改一个字即失败。"""
+    """短引校验：空白归一化、大小写无关后必须是原文的子串，改一个字即失败。
+
+    先做严格比对；不中时再按"还原跨行断字"重试一次——PDF 文本层会把
+    `OCR-Bench` 拆成 `OCR-\nBench`，模型照原文抄下来也会因此被判失败。
+    两次都只做空白与连字符的归一，不放松到模糊匹配。
+    """
     q, s = normalize_ws(quote).casefold(), normalize_ws(source_text).casefold()
     if not q or not s:
         return False
-    return q in s
+    if q in s:
+        return True
+    q2 = normalize_ws(_dehyphen(quote)).casefold()
+    s2 = normalize_ws(_dehyphen(source_text)).casefold()
+    return bool(q2) and q2 in s2
 
 
 def truncate(text: str, limit: int = 400) -> str:

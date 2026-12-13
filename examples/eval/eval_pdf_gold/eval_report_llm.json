@@ -1,0 +1,335 @@
+{
+  "n": 34,
+  "mode": "llm",
+  "macro_f1": 0.4597,
+  "macro_f1_ci95": [
+    0.3486,
+    0.7437
+  ],
+  "quote_fidelity": 1.0,
+  "per_class": [
+    {
+      "label": "method_adopt",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0,
+      "predicted": 3
+    },
+    {
+      "label": "method_extend",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 1,
+      "predicted": 1
+    },
+    {
+      "label": "result_positive",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 2,
+      "predicted": 1
+    },
+    {
+      "label": "data_reuse",
+      "precision": 1.0,
+      "recall": 0.7778,
+      "f1": 0.875,
+      "support": 9,
+      "predicted": 7
+    },
+    {
+      "label": "comparison",
+      "precision": 1.0,
+      "recall": 0.4286,
+      "f1": 0.6,
+      "support": 7,
+      "predicted": 3
+    },
+    {
+      "label": "background",
+      "precision": 0.7368,
+      "recall": 0.9333,
+      "f1": 0.8235,
+      "support": 15,
+      "predicted": 19
+    },
+    {
+      "label": "negative",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0,
+      "predicted": 0
+    },
+    {
+      "label": "unclear",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0,
+      "predicted": 0
+    }
+  ],
+  "label_accuracy": {
+    "object": 0.6176,
+    "function": 0.7059,
+    "stance": 0.9412
+  },
+  "confusion_matrix": {
+    "method_adopt": {
+      "method_adopt": 0,
+      "method_extend": 0,
+      "result_positive": 0,
+      "data_reuse": 0,
+      "comparison": 0,
+      "background": 0,
+      "negative": 0,
+      "unclear": 0
+    },
+    "method_extend": {
+      "method_adopt": 1,
+      "method_extend": 0,
+      "result_positive": 0,
+      "data_reuse": 0,
+      "comparison": 0,
+      "background": 0,
+      "negative": 0,
+      "unclear": 0
+    },
+    "result_positive": {
+      "method_adopt": 0,
+      "method_extend": 1,
+      "result_positive": 0,
+      "data_reuse": 0,
+      "comparison": 0,
+      "background": 1,
+      "negative": 0,
+      "unclear": 0
+    },
+    "data_reuse": {
+      "method_adopt": 0,
+      "method_extend": 0,
+      "result_positive": 0,
+      "data_reuse": 7,
+      "comparison": 0,
+      "background": 2,
+      "negative": 0,
+      "unclear": 0
+    },
+    "comparison": {
+      "method_adopt": 1,
+      "method_extend": 0,
+      "result_positive": 1,
+      "data_reuse": 0,
+      "comparison": 3,
+      "background": 2,
+      "negative": 0,
+      "unclear": 0
+    },
+    "background": {
+      "method_adopt": 1,
+      "method_extend": 0,
+      "result_positive": 0,
+      "data_reuse": 0,
+      "comparison": 0,
+      "background": 14,
+      "negative": 0,
+      "unclear": 0
+    },
+    "negative": {
+      "method_adopt": 0,
+      "method_extend": 0,
+      "result_positive": 0,
+      "data_reuse": 0,
+      "comparison": 0,
+      "background": 0,
+      "negative": 0,
+      "unclear": 0
+    },
+    "unclear": {
+      "method_adopt": 0,
+      "method_extend": 0,
+      "result_positive": 0,
+      "data_reuse": 0,
+      "comparison": 0,
+      "background": 0,
+      "negative": 0,
+      "unclear": 0
+    }
+  },
+  "errors": [
+    {
+      "id": "G010",
+      "gold_category": "result_positive",
+      "pred_category": "method_extend",
+      "gold_labels": {
+        "object": "result",
+        "function": "use",
+        "stance": "positive"
+      },
+      "pred_labels": {
+        "object": "method",
+        "function": "extend",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "The sentence explicitly states that LGESQL and SADGA improve upon the previous approach (RAT-SQL) by applying graph neural networks, indicating an extension of the method. The positive stance is supported by the phrase 'further improve' and the subsequent mention of high accuracy."
+    },
+    {
+      "id": "G011",
+      "gold_category": "data_reuse",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "data",
+        "function": "background",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "仅客观介绍HTML数据来源（WebSRC），未采用或比较，属于背景介绍。"
+    },
+    {
+      "id": "G019",
+      "gold_category": "data_reuse",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "data",
+        "function": "background",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "仅客观介绍这些数据集及其用途，未表明采用或比较，属于背景介绍。"
+    },
+    {
+      "id": "G022",
+      "gold_category": "comparison",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "background",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "该引用句为实验结果表格，列出多个基线模型（GPT-5.2、Gemini-3.1-Pro、Reactron等）的性能数据，属于客观呈现已有模型结果，未表明采用、扩展或比较意图，故判定为背景介绍。"
+    },
+    {
+      "id": "G026",
+      "gold_category": "result_positive",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "result",
+        "function": "use",
+        "stance": "positive"
+      },
+      "pred_labels": {
+        "object": "result",
+        "function": "background",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "引用句正面评价了ChemDFM的性能（超越通用LLM），但未表明采用其方法或数据，属于对结果的正面介绍。"
+    },
+    {
+      "id": "G029",
+      "gold_category": "comparison",
+      "pred_category": "method_adopt",
+      "gold_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "method",
+        "function": "use",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "明确采用被引的ASL方法，未提及改进，且评价其有效，故为method_use且stance为positive。"
+    },
+    {
+      "id": "G030",
+      "gold_category": "comparison",
+      "pred_category": "result_positive",
+      "gold_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "result",
+        "function": "use",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "引用句仅提及展示某模型的结果，未采用其方法或数据，也未进行比较，属于正面展示结果。"
+    },
+    {
+      "id": "G031",
+      "gold_category": "method_extend",
+      "pred_category": "method_adopt",
+      "gold_labels": {
+        "object": "method",
+        "function": "extend",
+        "stance": "positive"
+      },
+      "pred_labels": {
+        "object": "method",
+        "function": "use",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "明确采用被引论文的模型作为基础模型，属于方法采用；同时正面评价其性能，stance为positive。"
+    },
+    {
+      "id": "G032",
+      "gold_category": "background",
+      "pred_category": "method_adopt",
+      "gold_labels": {
+        "object": "method",
+        "function": "background",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "method",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "引用句明确说明ChemDFM采用了LLaMA-13B架构，属于采用被引方法，未提及改进或扩展，因此object=method, function=use, stance=neutral。"
+    },
+    {
+      "id": "G034",
+      "gold_category": "comparison",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "background",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "该句为表格标题，仅客观介绍评估的模型家族，未涉及具体引用或比较，属于背景描述。"
+    }
+  ]
+}

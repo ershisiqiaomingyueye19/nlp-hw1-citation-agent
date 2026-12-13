@@ -3,6 +3,7 @@
 - 规模：34 条，覆盖 34 篇被引文献
 - context / sentence 均为 PDF 正文抽取文本，逐字照抄未改写；页码是 PDF 物理页
 - 规则基线（未接 LLM）在本集 macro-F1 = 0.1333，逐条一致 5/34
+- 2026-12-13 复查：G010 / G026 的 sentence 从单句扩到含评价对象与结果的两句（原句以 It 指代、正向措辞在下一句）；G019 改锚到 p.14 真正点名 WebSRC 的实验设置句（原 p.4 概述句未出现 WebSRC）；G030 裁掉跨双栏误拼的右栏残句。所有 category 未改，34 条仍全部逐字回查命中（exact 21 / dehyphen 13）。
 
 ## 怎么复核（约 40 分钟）
 
@@ -25,7 +26,7 @@
 | G007 | lgesql_14_text2ql-multi-target-natural-langu | p.2 | method / background / neutral | **background** | method_adopt（不一致） | 一句技术谱系描述。 |  |
 | G008 | lgesql_16_chs-sql-a-text-to.pdf | p.4 | method / background / neutral | **background** | unclear（不一致） | “类似工作包括”，最弱的背景提及。 |  |
 | G009 | lgesql_17_a-review-of-schema-representation. | p.1 | method / compare / neutral | **comparison** | unclear（不一致） | 综述把 LGESQL 的公开报告结果并入横向对比，未复现、无褒贬。 | 对比对象是报告数值，不是同一实验 |
-| G010 | lgesql_19_generating-sql-queries-in-the.pdf | p.2 | result / use / positive | **result_positive** | unclear（不一致） | 明确称其“进一步改进”并引用“Spider 上准确率超过 75%”作为该方法优势的佐证。 | 评价针对报告结果 |
+| G010 | lgesql_19_generating-sql-queries-in-the.pdf | p.2 | result / use / positive | **result_positive** | unclear（不一致） | “进一步改进”+“Spider 上超过 75%”+“confirming the advantage”连读，是正面引用报告结果。 | 原句只截前半，已并入结果句 |
 | G011 | websrc_02_treeagent-structure-aware-memory-a | p.5 | data / use / neutral | **data_reuse** | data_reuse（一致） | 把 WebSRC 的网页与 DOM 记录当作自建数据集的数据来源。 |  |
 | G012 | websrc_03_toward-skill-native-llms-skill.pdf | p.4 | data / use / neutral | **data_reuse** | data_reuse（一致） | 把 WebSRC 作为种子数据集构造新基准。 | 语境为表格行 |
 | G013 | websrc_04_hierarchical-compression-of-vision | p.18 | data / use / neutral | **data_reuse** | unclear（不一致） | 在基准清单里收录 WebSRC 作为网页理解评测集。 | 语境为表格行 |
@@ -34,18 +35,18 @@
 | G016 | websrc_08_traceicl-thread-resolved-demonstra | p.6 | data / use / neutral | **data_reuse** | data_reuse（一致） | 五个评测基准之一，只用到数据。 |  |
 | G017 | websrc_11_pix2evidence-a-multimodal-rag-syst | p.2 | data / background / neutral | **background** | method_adopt（不一致） | 介绍该数据集是什么，作为领域背景，未使用。 | 描述对象是数据集 |
 | G018 | websrc_15_exbind-a-controlled-diagnostic-ben | p.4 | data / background / neutral | **background** | unclear（不一致） | 同为背景介绍，与 Pix2Struct 并列。 |  |
-| G019 | websrc_16_scaling-law-for-multimodal-large.p | p.4 | data / use / neutral | **data_reuse** | data_reuse（一致） | 把 WebSRC 归入 OCR 类评测任务并在实验中评估。 |  |
+| G019 | websrc_16_scaling-law-for-multimodal-large.p | p.14 | data / use / neutral | **data_reuse** | data_reuse（一致） | p.14 实验设置把 WebSRC 列入 OCR 类评测基准（与 OCRBench、TextVQA 并列）。 | 原锚点 p.4 概述句未出现 WebSRC，已改锚 |
 | G020 | websrc_19_a-multimodal-cross-modal-explainab | p.1 | data / use / neutral | **data_reuse** | comparison（不一致） | 四个评测基准之一。 |  |
 | G021 | websrc_20_unitoken-harmonizing-multimodal-un | p.4 | data / use / neutral | **data_reuse** | data_reuse（一致） | 把 WebSRC 数据并入预训练语料。 | 语境为表格行 |
 | G022 | chemdfm_01_enhancing-multi-step-chemical-mec | p.6 | method / compare / neutral | **comparison** | method_adopt（不一致） | 作为领域专用基线参加同一张表的横向比较，得分低但未作文字评价。 | 语境为结果表 |
 | G023 | chemdfm_03_science-edge-evaluation-see-the.p | p.3 | method / background / neutral | **background** | method_extend（不一致） | 把 ChemDFM 列入科学大模型综述式枚举。 |  |
 | G024 | chemdfm_04_matter-to-mechanism-a-benchmark.p | p.5 | method / compare / neutral | **comparison** | method_extend（不一致） | 明确作为领域专用基线纳入评测，属方法对比而非采用。 |  |
 | G025 | chemdfm_05_a-dual-mode-large-language.pdf | p.2 | method / background / neutral | **background** | result_positive（不一致） | 先说“展现了越来越强的能力”，紧接着指出其在表面化学场景不适配，属混合态背景，不计正向。 | 先褒后贬，不能只截前半句 |
-| G026 | chemdfm_06_chemprompt-a-genetic-algorithm-ba | p.3 | result / use / positive | **result_positive** | method_adopt（不一致） | 复述其“在分子表示、反应解释、实验问答上优于通用 LLM”的结果，属正面评价引用。 |  |
+| G026 | chemdfm_06_chemprompt-a-genetic-algorithm-ba | p.3 | result / use / positive | **result_positive** | method_adopt（不一致） | 复述其“在分子表示、反应解释、实验问答上优于通用 LLM”。 | 原句以 It 指代，已并入前一句 |
 | G027 | chemdfm_07_matverse-a-foundation-model-for.p | p.2 | method / background / neutral | **background** | result_positive（不一致） | 按模型类型分类时的举例。 |  |
 | G028 | chemdfm_08_fine-tuning-deepseek-ocr-2.pdf | p.2 | method / background / neutral | **background** | negative（不一致） | 与 ChemLLM、BatGPT-Chem 并列举例。 |  |
 | G029 | chemdfm_09_scentgen-hierarchical-multimodal- | p.6 | method / compare / neutral | **comparison** | method_extend（不一致） | 作为基线出现在结果表中（该任务上表现很差），无文字评价。 | 语境为结果表 |
-| G030 | chemdfm_12_same-molecule-different-knowledge | p.2 | method / compare / neutral | **comparison** | result_positive（不一致） | 把 ChemDFM 当作被诊断对象展示跨标识符绑定失败现象；不是对原方法贡献的批评，故不记 negative。 | 边界案例：看着像负向，实为工具性使用 |
+| G030 | chemdfm_12_same-molecule-different-knowledge | p.2 | method / compare / neutral | **comparison** | result_positive（不一致） | 把 ChemDFM 当作被诊断对象展示跨标识符绑定失败现象；不是对原方法贡献的批评，故不记 negative。 | 边界案例；已裁掉跨栏残句 |
 | G031 | chemdfm_13_m-4olgen-multi-agent-multi.pdf | p.6 | method / extend / positive | **method_extend** | method_adopt（不一致） | 直接以 ChemDFM-v1.5-8B 为基础模型继续训练，并称其在 8B 以内化学生成任务上整体表现最好。 | 全语料中最强的一条正向证据 |
 | G032 | chemdfm_15_new-opportunities-for-the-integra | p.10 | method / background / neutral | **background** | method_extend（不一致） | 介绍其构建方式（基于 LLaMA-13B 两阶段训练），属背景。 |  |
 | G033 | chemdfm_16_molhop-scaffold-hopping-molecular | p.6 | method / compare / neutral | **comparison** | data_reuse（不一致） | 作为对比模型出现在表格中。 | 语境为表格行 |
@@ -91,7 +92,7 @@
 
 **G010**　lgesql_19_generating-sql-queries-in-the.pdf　p.2　→ result_positive
 
-> LGESQL and SADGA [6] further improve this approach by applying graph neural networks to model structural relationships between questions and schemas.
+> LGESQL and SADGA [6] further improve this approach by applying graph neural networks to model structural relationships between questions and schemas. This approach enables more precise understanding of complex relational structures, and both models achieve accuracy above 75% on the Spider dataset, confirming the advantage of this approach over sequential architectures.
 
 **G011**　websrc_02_treeagent-structure-aware-memory-agent.pdf　p.5　→ data_reuse
 
@@ -125,9 +126,9 @@
 
 > WebSRC evaluates structural reading comprehension using webpages with screenshots, HTML, and metadata, while Pix2Struct exploits the alignment between webpage screenshots and HTML as a general pretraining signal for visually situated language (Chen et al., 2021; Lee et al., 2023).
 
-**G019**　websrc_16_scaling-law-for-multimodal-large.pdf　p.4　→ data_reuse
+**G019**　websrc_16_scaling-law-for-multimodal-large.pdf　p.14　→ data_reuse
 
-> Performance is assessed through benchmarks grouped into four categories: General Capabilities, Real-World (High-Resolution Perception), Chart and Document Understanding Tasks, and Optical Character Recognition (OCR) Tasks.
+> Optical Character Recognition (OCR) Tasks: This includes OCRBench (Liu et al., 2023c), TextVQA (Singh et al., 2019), and WebSRC (Chen et al., 2021), focusing on extracting text information and reasoning over textual content.
 
 **G020**　websrc_19_a-multimodal-cross-modal-explainable.pdf　p.1　→ data_reuse
 
@@ -155,7 +156,7 @@
 
 **G026**　chemdfm_06_chemprompt-a-genetic-algorithm-based.pdf　p.3　→ result_positive
 
-> It demonstrated performance surpassing that of general LLMs in tasks such as molecular representation, reaction interpretation, and experimental question-answering.
+> For instance, ChemDFM, proposed by [34], was pre-trained on large-scale data collected from chemical literature and textbooks, followed by instruction tuning. It demonstrated performance surpassing that of general LLMs in tasks such as molecular representation, reaction interpretation, and experimental question-answering.
 
 **G027**　chemdfm_07_matverse-a-foundation-model-for.pdf　p.2　→ background
 
@@ -171,7 +172,7 @@
 
 **G030**　chemdfm_12_same-molecule-different-knowledge-cross.pdf　p.2　→ comparison
 
-> Representative results are shown for ChemDFM-v2.0-14B (Zhao et al., 2025). tural representations such as SMILES (G´omez-Bombarelli et al., 2018; Schwaller et al., 2019).
+> Representative results are shown for ChemDFM-v2.0-14B (Zhao et al., 2025).
 
 **G031**　chemdfm_13_m-4olgen-multi-agent-multi.pdf　p.6　→ method_extend
 

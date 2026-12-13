@@ -327,5 +327,11 @@ def classify(
         quote=bundle.point.sentence,
         reason="LLM 输出不合法或短引无法回原文，降级为 unclear",
         source="llm",
-        quote_verified=False,
+        # 退回来的短引就是语境原句，仍可回查；标 False 会让报告层把整条证据剔除，
+        # 反而丢掉一个真实存在的支持单元（run22 的 E43 就是这样没的）。
+        quote_verified=(
+            verify_quote(bundle.point.sentence, verify_text)
+            if verify_text is not None
+            else False
+        ),
     )

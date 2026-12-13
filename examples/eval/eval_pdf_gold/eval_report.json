@@ -1,10 +1,10 @@
 {
   "n": 34,
   "mode": "heuristic",
-  "macro_f1": 0.1333,
+  "macro_f1": 0.1143,
   "macro_f1_ci95": [
-    0.0571,
-    0.225
+    0.04,
+    0.2083
   ],
   "quote_fidelity": null,
   "per_class": [
@@ -34,11 +34,11 @@
     },
     {
       "label": "data_reuse",
-      "precision": 0.8333,
-      "recall": 0.5556,
-      "f1": 0.6667,
+      "precision": 0.8,
+      "recall": 0.4444,
+      "f1": 0.5714,
       "support": 9,
-      "predicted": 6
+      "predicted": 5
     },
     {
       "label": "comparison",
@@ -70,11 +70,11 @@
       "recall": 0.0,
       "f1": 0.0,
       "support": 0,
-      "predicted": 7
+      "predicted": 8
     }
   ],
   "label_accuracy": {
-    "object": 0.5882,
+    "object": 0.5588,
     "function": 0.2059,
     "stance": 0.5882
   },
@@ -113,11 +113,11 @@
       "method_adopt": 0,
       "method_extend": 0,
       "result_positive": 0,
-      "data_reuse": 5,
+      "data_reuse": 4,
       "comparison": 2,
       "background": 1,
       "negative": 0,
-      "unclear": 1
+      "unclear": 2
     },
     "comparison": {
       "method_adopt": 2,
@@ -406,6 +406,23 @@
       "gold_labels": {
         "object": "data",
         "function": "background",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "source": "heuristic",
+      "reason": "关键词基线判定（未使用 LLM）"
+    },
+    {
+      "id": "G019",
+      "gold_category": "data_reuse",
+      "pred_category": "unclear",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
         "stance": "neutral"
       },
       "pred_labels": {
