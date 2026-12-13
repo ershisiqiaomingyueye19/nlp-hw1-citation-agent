@@ -1,0 +1,3828 @@
+{
+ "note": "AAAI Elected Fellows 全量，由官方 Elected AAAI Fellows 页面解析；title/url 指向官方页面锚点。affiliation_at_election 为当选时单位（官方注明可能已变更）。In Memoriam 名单另页，未合入。",
+ "source_url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/",
+ "count": 378,
+ "per_year": {
+  "1990": 55,
+  "1991": 21,
+  "1992": 20,
+  "1993": 23,
+  "1994": 16,
+  "1995": 7,
+  "1996": 5,
+  "1997": 5,
+  "1998": 4,
+  "1999": 3,
+  "2000": 6,
+  "2001": 6,
+  "2002": 8,
+  "2003": 7,
+  "2004": 6,
+  "2005": 4,
+  "2006": 7,
+  "2007": 7,
+  "2008": 8,
+  "2009": 9,
+  "2010": 8,
+  "2011": 6,
+  "2012": 6,
+  "2013": 8,
+  "2014": 9,
+  "2015": 5,
+  "2016": 6,
+  "2017": 7,
+  "2018": 8,
+  "2019": 7,
+  "2020": 10,
+  "2021": 10,
+  "2022": 10,
+  "2023": 11,
+  "2024": 12,
+  "2025": 16,
+  "2026": 12
+ },
+ "people": [
+  {
+   "names": [
+    "Bo An"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Nanyang Technological University"
+  },
+  {
+   "names": [
+    "Elias Bareinboim"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Columbia University"
+  },
+  {
+   "names": [
+    "Roman Barták"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Charles University"
+  },
+  {
+   "names": [
+    "Tanya Berger-Wolf"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "The Ohio State University"
+  },
+  {
+   "names": [
+    "Sanmay Das"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Virginia Tech"
+  },
+  {
+   "names": [
+    "Alan Fern"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Oregon State University"
+  },
+  {
+   "names": [
+    "Irwin King"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "The Chinese University of Hong Kong"
+  },
+  {
+   "names": [
+    "Yan Liu"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Nathan Sturtevant"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "University of Alberta"
+  },
+  {
+   "names": [
+    "Qi Tian"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Guangming Laboratory"
+  },
+  {
+   "names": [
+    "Francesca Toni"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Imperial College London"
+  },
+  {
+   "names": [
+    "Ingmar Weber"
+   ],
+   "title": "AAAI Fellow 2026",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2026",
+   "year": 2026,
+   "affiliation_at_election": "Saarland University"
+  },
+  {
+   "names": [
+    "Maria-Florina (Nina) Balcan",
+    "Maria-Florina Balcan",
+    "Nina Balcan"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Mohit Bansal"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "University of North Carolina at Chapel Hill"
+  },
+  {
+   "names": [
+    "J. Christopher Beck"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Emma Brunskill"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Yixin Chen"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Washington University"
+  },
+  {
+   "names": [
+    "Ernest Davis"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "New York University"
+  },
+  {
+   "names": [
+    "Emilio Ferrara"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Yun Raymond Fu"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Northeastern University"
+  },
+  {
+   "names": [
+    "Gal Kaminka"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Bar Ilan University"
+  },
+  {
+   "names": [
+    "Kate Larson"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "University of Waterloo"
+  },
+  {
+   "names": [
+    "Karen Myers"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Sriraam Natarajan"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "University of Texas at Dallas"
+  },
+  {
+   "names": [
+    "Roberto Navigli"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Sapienza University of Rome"
+  },
+  {
+   "names": [
+    "Balaraman Ravindran"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Indian Institute of Technology Madras"
+  },
+  {
+   "names": [
+    "Hui Xiong"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "Hong Kong University of Science and Technology (Guangzhou)"
+  },
+  {
+   "names": [
+    "Ming-Hsuan Yang"
+   ],
+   "title": "AAAI Fellow 2025",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2025",
+   "year": 2025,
+   "affiliation_at_election": "University of California at Merced, Google DeepMind"
+  },
+  {
+   "names": [
+    "Anima Anandkumar"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Caltech and NVIDIA"
+  },
+  {
+   "names": [
+    "Claire Cardie"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Cornell University"
+  },
+  {
+   "names": [
+    "Nitesh Chawla"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "University of Notre Dame"
+  },
+  {
+   "names": [
+    "Cristina Conati"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "University of British Columbia"
+  },
+  {
+   "names": [
+    "Jennifer Dy"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Northeastern University"
+  },
+  {
+   "names": [
+    "Ariel Felner"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Ben-Gurion University of the Negev"
+  },
+  {
+   "names": [
+    "Kristian Kersting"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "TU Darmstadt"
+  },
+  {
+   "names": [
+    "Mausam"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Indian Institute of Technology"
+  },
+  {
+   "names": [
+    "Ariel Procaccia"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Harvard University"
+  },
+  {
+   "names": [
+    "Brian Scassellati"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Yale University"
+  },
+  {
+   "names": [
+    "Kilian Weinberger"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Cornell University"
+  },
+  {
+   "names": [
+    "Jun Zhu"
+   ],
+   "title": "AAAI Fellow 2024",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2024",
+   "year": 2024,
+   "affiliation_at_election": "Tsinghua University"
+  },
+  {
+   "names": [
+    "Kristian Hammond"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Northwestern University"
+  },
+  {
+   "names": [
+    "Vipin Kumar"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "University of Minnesota"
+  },
+  {
+   "names": [
+    "Xuelong Li"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Northwestern Polytechnical University"
+  },
+  {
+   "names": [
+    "Deborah McGuinness"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Rensselaer Polytechnic Institute"
+  },
+  {
+   "names": [
+    "Risto Miikkulainen"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "University of Texas, Austin"
+  },
+  {
+   "names": [
+    "Ana Paiva"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "University of Lisbon"
+  },
+  {
+   "names": [
+    "Ronald Parr"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Duke University"
+  },
+  {
+   "names": [
+    "Matthias Scheutz"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Tufts University"
+  },
+  {
+   "names": [
+    "Csaba Szepesvàri"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "University of Alberta"
+  },
+  {
+   "names": [
+    "Jie Tang"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Tsinghua University"
+  },
+  {
+   "names": [
+    "Kiri Wagstaff"
+   ],
+   "title": "AAAI Fellow 2023",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2023",
+   "year": 2023,
+   "affiliation_at_election": "Jet Propulsion Laboratory"
+  },
+  {
+   "names": [
+    "Innderjit Dhillon"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "University of Texas at Austin, US"
+  },
+  {
+   "names": [
+    "Pascale Fung"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "The Hong Kong University of Science & Technology, Hong Kong"
+  },
+  {
+   "names": [
+    "Kristina Lerman"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "University of Southern California, US"
+  },
+  {
+   "names": [
+    "Barry O’Sullivan"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "School of Computer Science & IT, University College Cork, Ireland"
+  },
+  {
+   "names": [
+    "Lynne E. Parker"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "University of Tennessee, US"
+  },
+  {
+   "names": [
+    "Cynthia Rudin"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "Duke University, US"
+  },
+  {
+   "names": [
+    "David Silver"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "DeepMind, UK"
+  },
+  {
+   "names": [
+    "Mary-Anne Williams"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "University of New South Wales and Stanford University"
+  },
+  {
+   "names": [
+    "Peter Wurman"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "Sony Corporation, US"
+  },
+  {
+   "names": [
+    "Shuicheng Yan"
+   ],
+   "title": "AAAI Fellow 2022",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2022",
+   "year": 2022,
+   "affiliation_at_election": "Sea Ltd., Singapore"
+  },
+  {
+   "names": [
+    "Michael Bowling"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "University of Alberta and DeepMind, Canada"
+  },
+  {
+   "names": [
+    "Ashok Goel"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "Georgia Institute of Technology, USA"
+  },
+  {
+   "names": [
+    "Malte Helmert"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "University of Basel, Switzerland"
+  },
+  {
+   "names": [
+    "Jörg Hoffmann"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "Saarland University, Germany"
+  },
+  {
+   "names": [
+    "Ayanna Howard"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "The Ohio State University, USA"
+  },
+  {
+   "names": [
+    "Odest Chadwicke Jenkins"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "University of Michigan, USA"
+  },
+  {
+   "names": [
+    "Hiroaki Kitano"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "Sony Corporation, Sony Computer Science Laboratories, Inc., Sony AI Inc. and Okinawa Institute of Science and Technology Graduate School, Japan"
+  },
+  {
+   "names": [
+    "Rada Mihalcea"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "University of Michigan, USA"
+  },
+  {
+   "names": [
+    "Antonio Torralba"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "Massachusetts Institute of Technology, USA"
+  },
+  {
+   "names": [
+    "Holly Yanco"
+   ],
+   "title": "AAAI Fellow 2021",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2021",
+   "year": 2021,
+   "affiliation_at_election": "University of Massachusetts Lowell, USA"
+  },
+  {
+   "names": [
+    "Yoshua Bengio"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "Université de Montréal, Canada"
+  },
+  {
+   "names": [
+    "Cynthia Breazeal"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "MIT Media Lab, USA"
+  },
+  {
+   "names": [
+    "William T. Freeman"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "Massachusetts Institute of Technology and Google Research, USA"
+  },
+  {
+   "names": [
+    "Yann LeCun"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "New York University, USA"
+  },
+  {
+   "names": [
+    "Radhika Nagpal"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "Harvard University, USA"
+  },
+  {
+   "names": [
+    "Natasha Noy"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "Google, USA"
+  },
+  {
+   "names": [
+    "Martha Palmer"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "University of Colorado Boulder, USA"
+  },
+  {
+   "names": [
+    "Dragomir Radev"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "Yale University, USA"
+  },
+  {
+   "names": [
+    "Thomas Schiex"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "Institut National de Recherche pour l’Agriculture, l’Alimentation et l’Environnement, France"
+  },
+  {
+   "names": [
+    "Sylvie Thiébaux"
+   ],
+   "title": "AAAI Fellow 2020",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2020",
+   "year": 2020,
+   "affiliation_at_election": "The Australian National University, Australia"
+  },
+  {
+   "names": [
+    "Vincent Conitzer"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "Duke University, USA"
+  },
+  {
+   "names": [
+    "Luc De Raedt"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "Katholieke Universiteit Leuven, Belgium"
+  },
+  {
+   "names": [
+    "Kristen Grauman"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "University of Texas at Austin and Facebook AI Research, USA"
+  },
+  {
+   "names": [
+    "Charles Isbell"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "Georgia Institute of Technology, USA"
+  },
+  {
+   "names": [
+    "Huan Liu"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "Arizona State University, USA"
+  },
+  {
+   "names": [
+    "Jiebo Luo"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "University of Rochester, USA"
+  },
+  {
+   "names": [
+    "Peter Stuckey"
+   ],
+   "title": "AAAI Fellow 2019",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2019",
+   "year": 2019,
+   "affiliation_at_election": "Monash University, Australia"
+  },
+  {
+   "names": [
+    "Nancy M. Amato"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "Texas A&M University, USA"
+  },
+  {
+   "names": [
+    "Regina Barzilay"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "Massachusetts Institute of Technology, USA"
+  },
+  {
+   "names": [
+    "Marie desJardins"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "University of Maryland, Baltimore County, USA"
+  },
+  {
+   "names": [
+    "Kevin Leyton-Brown"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "University of British Columbia, Canada"
+  },
+  {
+   "names": [
+    "Dinesh Manocha"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "University of Maryland at College Park, USA"
+  },
+  {
+   "names": [
+    "Joelle Pineau"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "McGill University, Canada"
+  },
+  {
+   "names": [
+    "Amit Sheth"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "Kno.e.sis, Wright State University, USA"
+  },
+  {
+   "names": [
+    "Gaurav S. Sukhatme"
+   ],
+   "title": "AAAI Fellow 2018",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2018",
+   "year": 2018,
+   "affiliation_at_election": "University of Southern California, USA"
+  },
+  {
+   "names": [
+    "Ronen I. Brafman"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "Ben-Gurion University, Israel"
+  },
+  {
+   "names": [
+    "Eduard H. Hovy"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "Carnegie Mellon University, USA"
+  },
+  {
+   "names": [
+    "Tommi S. Jaakkola"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "Massachusetts Institute of Technology, USA"
+  },
+  {
+   "names": [
+    "Maurizio Lenzerini"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "Università degli Studi di Roma “La Sapienza,” Italy"
+  },
+  {
+   "names": [
+    "Fangzhen Lin"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "Hong Kong University of Science and Technology, Hong Kong"
+  },
+  {
+   "names": [
+    "Dale Eric Schuurmans"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "University of Alberta, Canada"
+  },
+  {
+   "names": [
+    "Munindar P. Singh"
+   ],
+   "title": "AAAI Fellow 2017",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2017",
+   "year": 2017,
+   "affiliation_at_election": "North Carolina State University, USA"
+  },
+  {
+   "names": [
+    "Giuseppe De Giacomo"
+   ],
+   "title": "AAAI Fellow 2016",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2016",
+   "year": 2016,
+   "affiliation_at_election": "University of Rome La Sapienza"
+  },
+  {
+   "names": [
+    "Daniel D. Lee"
+   ],
+   "title": "AAAI Fellow 2016",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2016",
+   "year": 2016,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "Bing Liu"
+   ],
+   "title": "AAAI Fellow 2016",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2016",
+   "year": 2016,
+   "affiliation_at_election": "University of Illinois at Chicago (UIC)"
+  },
+  {
+   "names": [
+    "Maja J. Matarić"
+   ],
+   "title": "AAAI Fellow 2016",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2016",
+   "year": 2016,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Eric Poe Xing"
+   ],
+   "title": "AAAI Fellow 2016",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2016",
+   "year": 2016,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Zhi-Hua Zhou"
+   ],
+   "title": "AAAI Fellow 2016",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2016",
+   "year": 2016,
+   "affiliation_at_election": "Nanjing University"
+  },
+  {
+   "names": [
+    "Rama Chellappa"
+   ],
+   "title": "AAAI Fellow 2015",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2015",
+   "year": 2015,
+   "affiliation_at_election": "University of Maryland"
+  },
+  {
+   "names": [
+    "Marco Dorigo"
+   ],
+   "title": "AAAI Fellow 2015",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2015",
+   "year": 2015,
+   "affiliation_at_election": "Université Libre de Bruxelles"
+  },
+  {
+   "names": [
+    "Holger H. Hoos"
+   ],
+   "title": "AAAI Fellow 2015",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2015",
+   "year": 2015,
+   "affiliation_at_election": "University of British Columbia"
+  },
+  {
+   "names": [
+    "Adele E. Howe"
+   ],
+   "title": "AAAI Fellow 2015",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2015",
+   "year": 2015,
+   "affiliation_at_election": "(deceased)"
+  },
+  {
+   "names": [
+    "Thorsten Joachims"
+   ],
+   "title": "AAAI Fellow 2015",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2015",
+   "year": 2015,
+   "affiliation_at_election": "Cornell University"
+  },
+  {
+   "names": [
+    "Carla E. Brodley"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "Northeastern University"
+  },
+  {
+   "names": [
+    "Jonathan Gratch"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "USC Institute for Creative Technologies"
+  },
+  {
+   "names": [
+    "Michael N. Huhns"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "University of South Carolina"
+  },
+  {
+   "names": [
+    "Kevin Knight"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "Information Sciences Institute, University of Southern California"
+  },
+  {
+   "names": [
+    "James C. Lester"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "North Carolina State University"
+  },
+  {
+   "names": [
+    "Chih-Jen Lin"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "National Taiwan University"
+  },
+  {
+   "names": [
+    "Sridhar Mahadevan"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "University of Massachusetts Amherst"
+  },
+  {
+   "names": [
+    "Mark Maybury"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "MITRE Corporation"
+  },
+  {
+   "names": [
+    "David C. Parkes"
+   ],
+   "title": "AAAI Fellow 2014",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2014",
+   "year": 2014,
+   "affiliation_at_election": "Harvard University"
+  },
+  {
+   "names": [
+    "Bonnie Dorr"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "“Institute for Human and Machine Cognition, Emerita at University of Maryland"
+  },
+  {
+   "names": [
+    "Tim Finin"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "University of Maryland, Baltimore County"
+  },
+  {
+   "names": [
+    "Lise Getoor"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "University of Maryland"
+  },
+  {
+   "names": [
+    "Sven Koenig"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Lillian Lee"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "Cornell University"
+  },
+  {
+   "names": [
+    "Gerald J. Tesauro"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "IBM TJ Watson Research Center"
+  },
+  {
+   "names": [
+    "Miroslaw Truszczynski"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "University of Kentucky"
+  },
+  {
+   "names": [
+    "Qiang Yang"
+   ],
+   "title": "AAAI Fellow 2013",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2013",
+   "year": 2013,
+   "affiliation_at_election": "Hong Kong University of Science and Technology"
+  },
+  {
+   "names": [
+    "Murray S. Campbell"
+   ],
+   "title": "AAAI Fellow 2012",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2012",
+   "year": 2012,
+   "affiliation_at_election": "IBM T.J. Watson Research Center"
+  },
+  {
+   "names": [
+    "Boi V. Faltings"
+   ],
+   "title": "AAAI Fellow 2012",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2012",
+   "year": 2012,
+   "affiliation_at_election": "Swiss Federal Institute of Technology (EPFL)"
+  },
+  {
+   "names": [
+    "Yolanda Gil"
+   ],
+   "title": "AAAI Fellow 2012",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2012",
+   "year": 2012,
+   "affiliation_at_election": "USC/Information Sciences Institute"
+  },
+  {
+   "names": [
+    "Peter F. Patel-Schneider"
+   ],
+   "title": "AAAI Fellow 2012",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2012",
+   "year": 2012,
+   "affiliation_at_election": ""
+  },
+  {
+   "names": [
+    "Francesca Rossi"
+   ],
+   "title": "AAAI Fellow 2012",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2012",
+   "year": 2012,
+   "affiliation_at_election": "Università degli Studi di Padova"
+  },
+  {
+   "names": [
+    "Peter H. Stone"
+   ],
+   "title": "AAAI Fellow 2012",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2012",
+   "year": 2012,
+   "affiliation_at_election": "The University of Texas at Austin"
+  },
+  {
+   "names": [
+    "Dieter Fox"
+   ],
+   "title": "AAAI Fellow 2011",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2011",
+   "year": 2011,
+   "affiliation_at_election": "University of Washington"
+  },
+  {
+   "names": [
+    "Robert C. Holte"
+   ],
+   "title": "AAAI Fellow 2011",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2011",
+   "year": 2011,
+   "affiliation_at_election": "University of Alberta"
+  },
+  {
+   "names": [
+    "Sheila A. McIlraith"
+   ],
+   "title": "AAAI Fellow 2011",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2011",
+   "year": 2011,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Satinder Singh Baveja"
+   ],
+   "title": "AAAI Fellow 2011",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2011",
+   "year": 2011,
+   "affiliation_at_election": "University of Michigan"
+  },
+  {
+   "names": [
+    "Makoto Yokoo"
+   ],
+   "title": "AAAI Fellow 2011",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2011",
+   "year": 2011,
+   "affiliation_at_election": "Kyushu University"
+  },
+  {
+   "names": [
+    "Shlomo Zilberstein"
+   ],
+   "title": "AAAI Fellow 2011",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2011",
+   "year": 2011,
+   "affiliation_at_election": "University of Massachusetts Amherst"
+  },
+  {
+   "names": [
+    "Pedro Domingos"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "University of Washington"
+  },
+  {
+   "names": [
+    "Nicholas R. Jennings"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "University of Southampton"
+  },
+  {
+   "names": [
+    "Michael L. Littman"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "Rutgers University"
+  },
+  {
+   "names": [
+    "Christopher D. Manning, S"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "tanford University"
+  },
+  {
+   "names": [
+    "Bernhard Nebel"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "Albert-Ludwigs-Universitaet Freiburg"
+  },
+  {
+   "names": [
+    "Yoram Singer"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "Google"
+  },
+  {
+   "names": [
+    "Padhraic Smyth"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "University of California, Irvine"
+  },
+  {
+   "names": [
+    "Moshe Tennenholtz"
+   ],
+   "title": "AAAI Fellow 2010",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2010",
+   "year": 2010,
+   "affiliation_at_election": "Technion – Israel Institute of Technology"
+  },
+  {
+   "names": [
+    "Wolfram Burgard"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "Albert-Ludwigs-Universität Freiburg"
+  },
+  {
+   "names": [
+    "William W. Cohen"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Andrew K. McCallum"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "University of Massachusetts, Amherst"
+  },
+  {
+   "names": [
+    "Jeffrey S. Rosenschein"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "The Hebrew University of Jerusalem"
+  },
+  {
+   "names": [
+    "Dan Roth"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "University of Illinois at Urbana/Champaign"
+  },
+  {
+   "names": [
+    "Daniela Rus"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "MIT Computer Science and Artificial Intelligence Laboratory (CSAIL)"
+  },
+  {
+   "names": [
+    "Robert E. Schapire"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "Princeton University"
+  },
+  {
+   "names": [
+    "Venkatramanan Siva Subrahmanian"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "University of Maryland, College Park"
+  },
+  {
+   "names": [
+    "Pascal R. Van Hentenryck"
+   ],
+   "title": "AAAI Fellow 2009",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2009",
+   "year": 2009,
+   "affiliation_at_election": "Brown University"
+  },
+  {
+   "names": [
+    "Yoav S. Freund"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "University of California, San Diego"
+  },
+  {
+   "names": [
+    "Maria L. Gini"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "University of Minnesota"
+  },
+  {
+   "names": [
+    "Lydia E. Kavraki"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "Rice University"
+  },
+  {
+   "names": [
+    "Tuomas W. Sandholm"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Peter van Beek"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "University of Waterloo"
+  },
+  {
+   "names": [
+    "Toby Walsh"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "University of New South Wales"
+  },
+  {
+   "names": [
+    "Brian C. Williams"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Michael John Wooldridge"
+   ],
+   "title": "AAAI Fellow 2008",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2008",
+   "year": 2008,
+   "affiliation_at_election": "University of Liverpool"
+  },
+  {
+   "names": [
+    "Pierre F. Baldi"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "University of California, Irvine"
+  },
+  {
+   "names": [
+    "Adnan Y. Darwiche"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "University of California, Los Angeles"
+  },
+  {
+   "names": [
+    "Hector A Geffner"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "ICREA and Universitat Pompeu Fabra"
+  },
+  {
+   "names": [
+    "Carla P. Gomes"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "Cornell University"
+  },
+  {
+   "names": [
+    "Russell Greiner"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "University of Alberta"
+  },
+  {
+   "names": [
+    "Stephen F. Smith"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Milind Tambe"
+   ],
+   "title": "AAAI Fellow 2007",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2007",
+   "year": 2007,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Fahiem Bacchus"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Craig Boutilier"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Anthony G. Cohn"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "University of Leeds"
+  },
+  {
+   "names": [
+    "Gregory F. Cooper"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "University of Pittsburgh"
+  },
+  {
+   "names": [
+    "Jude W. Shavlik"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "University of Wisconsin"
+  },
+  {
+   "names": [
+    "Oliviero Stock"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "ITC-IRST"
+  },
+  {
+   "names": [
+    "Sebastian Thrun"
+   ],
+   "title": "AAAI Fellow 2006",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2006",
+   "year": 2006,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Usama M. Fayyad"
+   ],
+   "title": "AAAI Fellow 2005",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2005",
+   "year": 2005,
+   "affiliation_at_election": "Yahoo, Inc."
+  },
+  {
+   "names": [
+    "Raymond J. Mooney"
+   ],
+   "title": "AAAI Fellow 2005",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2005",
+   "year": 2005,
+   "affiliation_at_election": "University of Texas at Austin"
+  },
+  {
+   "names": [
+    "Andrew W. Moore"
+   ],
+   "title": "AAAI Fellow 2005",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2005",
+   "year": 2005,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "David E. Smith"
+   ],
+   "title": "AAAI Fellow 2005",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2005",
+   "year": 2005,
+   "affiliation_at_election": "NASA Ames Research Center"
+  },
+  {
+   "names": [
+    "Subbarao Kambhampati"
+   ],
+   "title": "AAAI Fellow 2004",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2004",
+   "year": 2004,
+   "affiliation_at_election": "Arizona State University"
+  },
+  {
+   "names": [
+    "Craig A. Knoblock"
+   ],
+   "title": "AAAI Fellow 2004",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2004",
+   "year": 2004,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Daphne Koller"
+   ],
+   "title": "AAAI Fellow 2004",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2004",
+   "year": 2004,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Gérard G. Medioni"
+   ],
+   "title": "AAAI Fellow 2004",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2004",
+   "year": 2004,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Stuart M. Shieber"
+   ],
+   "title": "AAAI Fellow 2004",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2004",
+   "year": 2004,
+   "affiliation_at_election": "Harvard University"
+  },
+  {
+   "names": [
+    "Moshe Y. Vardi"
+   ],
+   "title": "AAAI Fellow 2004",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2004",
+   "year": 2004,
+   "affiliation_at_election": "Rice University"
+  },
+  {
+   "names": [
+    "Oren Etzioni"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "University of Washington"
+  },
+  {
+   "names": [
+    "Scott E. Fahlman"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "Carnegie Mellon University and IBM Research"
+  },
+  {
+   "names": [
+    "Michael Kearns"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "Pradeep Khosla"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Michael Pazzani"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "University of California, Irvine"
+  },
+  {
+   "names": [
+    "Reid Simmons"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Manuela Veloso"
+   ],
+   "title": "AAAI Fellow 2003",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2003",
+   "year": 2003,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Kevin D. Ashley"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "University of Pittsburgh"
+  },
+  {
+   "names": [
+    "Michael Gelfond"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "Texas Tech University"
+  },
+  {
+   "names": [
+    "Eric Horvitz"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "Microsoft Research"
+  },
+  {
+   "names": [
+    "Henry E. Kyburg, Jr."
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "University of Rochester and Institute for Human and Machine Cognition"
+  },
+  {
+   "names": [
+    "Michael I. Jordan"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "University of California, Berkeley"
+  },
+  {
+   "names": [
+    "Sarit Kraus"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "Bar-Ilan University and University of Maryland"
+  },
+  {
+   "names": [
+    "Stephen H. Muggleton"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "Imperial College of Science, Technology and Medicine"
+  },
+  {
+   "names": [
+    "Katia P. Sycara"
+   ],
+   "title": "AAAI Fellow 2002",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2002",
+   "year": 2002,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Edmund H. Durfee"
+   ],
+   "title": "AAAI Fellow 2001",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2001",
+   "year": 2001,
+   "affiliation_at_election": "University of Michigan"
+  },
+  {
+   "names": [
+    "David Heckerman"
+   ],
+   "title": "AAAI Fellow 2001",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2001",
+   "year": 2001,
+   "affiliation_at_election": "Microsoft Research"
+  },
+  {
+   "names": [
+    "Peter Norvig"
+   ],
+   "title": "AAAI Fellow 2001",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2001",
+   "year": 2001,
+   "affiliation_at_election": "Google, Inc."
+  },
+  {
+   "names": [
+    "Reid G. Smith"
+   ],
+   "title": "AAAI Fellow 2001",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2001",
+   "year": 2001,
+   "affiliation_at_election": "Schlumberger Limited"
+  },
+  {
+   "names": [
+    "Richard S. Sutton"
+   ],
+   "title": "AAAI Fellow 2001",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2001",
+   "year": 2001,
+   "affiliation_at_election": "AT&T Research"
+  },
+  {
+   "names": [
+    "Michael Wellman"
+   ],
+   "title": "AAAI Fellow 2001",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2001",
+   "year": 2001,
+   "affiliation_at_election": "University of Michigan"
+  },
+  {
+   "names": [
+    "Kenneth Ford"
+   ],
+   "title": "AAAI Fellow 2000",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2000",
+   "year": 2000,
+   "affiliation_at_election": "Institute for Human & Machine Cognition"
+  },
+  {
+   "names": [
+    "W. Eric L. Grimson"
+   ],
+   "title": "AAAI Fellow 2000",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2000",
+   "year": 2000,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Leslie Pack Kaelbling"
+   ],
+   "title": "AAAI Fellow 2000",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2000",
+   "year": 2000,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "David Poole"
+   ],
+   "title": "AAAI Fellow 2000",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2000",
+   "year": 2000,
+   "affiliation_at_election": "University of British Columbia"
+  },
+  {
+   "names": [
+    "Jonathan Schaeffer"
+   ],
+   "title": "AAAI Fellow 2000",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2000",
+   "year": 2000,
+   "affiliation_at_election": "University of Alberta"
+  },
+  {
+   "names": [
+    "Bart Selman"
+   ],
+   "title": "AAAI Fellow 2000",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#2000",
+   "year": 2000,
+   "affiliation_at_election": "Cornell University"
+  },
+  {
+   "names": [
+    "Harry G. Barrow"
+   ],
+   "title": "AAAI Fellow 1999",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1999",
+   "year": 1999,
+   "affiliation_at_election": "Schlumberger Cambridge Research"
+  },
+  {
+   "names": [
+    "James A. Hendler"
+   ],
+   "title": "AAAI Fellow 1999",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1999",
+   "year": 1999,
+   "affiliation_at_election": "University of Maryland and DARPA/ISO"
+  },
+  {
+   "names": [
+    "Daniel S. Weld"
+   ],
+   "title": "AAAI Fellow 1999",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1999",
+   "year": 1999,
+   "affiliation_at_election": "University of Washington"
+  },
+  {
+   "names": [
+    "George A. Bekey"
+   ],
+   "title": "AAAI Fellow 1998",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1998",
+   "year": 1998,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Steven Minton"
+   ],
+   "title": "AAAI Fellow 1998",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1998",
+   "year": 1998,
+   "affiliation_at_election": "USC/Information Sciences Institute"
+  },
+  {
+   "names": [
+    "Yoav Shoham"
+   ],
+   "title": "AAAI Fellow 1998",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1998",
+   "year": 1998,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "David E. Wilkins"
+   ],
+   "title": "AAAI Fellow 1998",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1998",
+   "year": 1998,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Henry A. Kautz"
+   ],
+   "title": "AAAI Fellow 1997",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1997",
+   "year": 1997,
+   "affiliation_at_election": "University of Washington"
+  },
+  {
+   "names": [
+    "Pat Langley"
+   ],
+   "title": "AAAI Fellow 1997",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1997",
+   "year": 1997,
+   "affiliation_at_election": "Daimler-Benz Research and Technology Center and Institute for the Study of Learning and Expertise"
+  },
+  {
+   "names": [
+    "Robert M. MacGregor"
+   ],
+   "title": "AAAI Fellow 1997",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1997",
+   "year": 1997,
+   "affiliation_at_election": "USC/Information Sciences Institute"
+  },
+  {
+   "names": [
+    "David Allen McAllester"
+   ],
+   "title": "AAAI Fellow 1997",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1997",
+   "year": 1997,
+   "affiliation_at_election": "AT&T Laboratories-Research"
+  },
+  {
+   "names": [
+    "Stuart Russell"
+   ],
+   "title": "AAAI Fellow 1997",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1997",
+   "year": 1997,
+   "affiliation_at_election": "University of California at Berkeley"
+  },
+  {
+   "names": [
+    "Piero P. Bonissone"
+   ],
+   "title": "AAAI Fellow 1996",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1996",
+   "year": 1996,
+   "affiliation_at_election": "General Electric Corporation"
+  },
+  {
+   "names": [
+    "Dana S. Nau"
+   ],
+   "title": "AAAI Fellow 1996",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1996",
+   "year": 1996,
+   "affiliation_at_election": "University of Maryland"
+  },
+  {
+   "names": [
+    "Martha E. Pollack"
+   ],
+   "title": "AAAI Fellow 1996",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1996",
+   "year": 1996,
+   "affiliation_at_election": "University of Pittsburgh"
+  },
+  {
+   "names": [
+    "Charles E. Thorpe"
+   ],
+   "title": "AAAI Fellow 1996",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1996",
+   "year": 1996,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Beverly P. Woolf"
+   ],
+   "title": "AAAI Fellow 1996",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1996",
+   "year": 1996,
+   "affiliation_at_election": "University of Massachusetts"
+  },
+  {
+   "names": [
+    "Luigia Carlucci Aiello"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "Universitá di Roma"
+  },
+  {
+   "names": [
+    "Eugene C. Freuder"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "University of New Hampshire"
+  },
+  {
+   "names": [
+    "Michael P. Georgeff"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "Australian Artificial Intelligence Institute"
+  },
+  {
+   "names": [
+    "Matthew L. Ginsberg"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "University of Oregon"
+  },
+  {
+   "names": [
+    "Kurt Konolige"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "John E. Laird"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "University of Michigan"
+  },
+  {
+   "names": [
+    "Douglas R. Smith"
+   ],
+   "title": "AAAI Fellow 1995",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1995",
+   "year": 1995,
+   "affiliation_at_election": "Kestrel Institute"
+  },
+  {
+   "names": [
+    "Alan W. Biermann"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Duke University"
+  },
+  {
+   "names": [
+    "Thomas O. Binford"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Thomas L. Dean"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Brown University"
+  },
+  {
+   "names": [
+    "Rina Dechter"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "University of California, Irvine"
+  },
+  {
+   "names": [
+    "Daniel C. Dennett"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Tufts University"
+  },
+  {
+   "names": [
+    "Thomas Glen Dietterich"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Oregon State University"
+  },
+  {
+   "names": [
+    "John S. Gero"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "University of Sydney"
+  },
+  {
+   "names": [
+    "Julia B. Hirschberg"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "ATandT Bell Laboratories"
+  },
+  {
+   "names": [
+    "Jim Howe"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "University of Edinburgh"
+  },
+  {
+   "names": [
+    "Philip Klahr"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Inference Corporation"
+  },
+  {
+   "names": [
+    "Richard E. Korf"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "University of California, Los Angeles"
+  },
+  {
+   "names": [
+    "Kathleen R. McKeown"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Columbia University"
+  },
+  {
+   "names": [
+    "Jacques Pitrat"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "P. and M. Curie University"
+  },
+  {
+   "names": [
+    "Zenon W. Pylyshyn"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "Rutgers University"
+  },
+  {
+   "names": [
+    "Paul S. Rosenbloom"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Stuart C. Shapiro"
+   ],
+   "title": "AAAI Fellow 1994",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1994",
+   "year": 1994,
+   "affiliation_at_election": "State University of New York at Buffalo"
+  },
+  {
+   "names": [
+    "Judith B. Bachant"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Digital Equipment Corporation"
+  },
+  {
+   "names": [
+    "Robert Balzer"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Southern California Information Sciences Institute"
+  },
+  {
+   "names": [
+    "Margaret A. Boden"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Sussex"
+  },
+  {
+   "names": [
+    "Paul R. Cohen"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Massachusetts"
+  },
+  {
+   "names": [
+    "Peter Friedland"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "NASA Ames Research Center"
+  },
+  {
+   "names": [
+    "Cordell C. Green"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Kestrel Institute"
+  },
+  {
+   "names": [
+    "Joseph Y. Halpern"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "International Business Machines"
+  },
+  {
+   "names": [
+    "David Haussler"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of California, Santa Cruz"
+  },
+  {
+   "names": [
+    "Ellen Hildreth"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Wellesley College"
+  },
+  {
+   "names": [
+    "Ramesh Jain"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of California San Diego"
+  },
+  {
+   "names": [
+    "Jean-Claude Latombe"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Donald W. Loveland"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Duke University"
+  },
+  {
+   "names": [
+    "John Mylopoulos"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Ramesh Patil"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Southern California Information Sciences Institute"
+  },
+  {
+   "names": [
+    "Christopher K. Riesbeck"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Northwestern University"
+  },
+  {
+   "names": [
+    "Lenhart K. Schubert"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Rochester"
+  },
+  {
+   "names": [
+    "John F. Sowa"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "State University of New York at Binghamton"
+  },
+  {
+   "names": [
+    "Mark J. Steedman"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "Austin Tate"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Edinburgh"
+  },
+  {
+   "names": [
+    "Richmond H. Thomason"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "University of Pittsburgh"
+  },
+  {
+   "names": [
+    "Wolfgang Wahlster"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "German Research Center for AI (DFKI)"
+  },
+  {
+   "names": [
+    "Sholom M. Weiss"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Rutgers University"
+  },
+  {
+   "names": [
+    "William L. Whittaker"
+   ],
+   "title": "AAAI Fellow 1993",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1993",
+   "year": 1993,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Narendra Ahuja"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Illinois"
+  },
+  {
+   "names": [
+    "Michael Anthony Arbib"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "William J. Clancey"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Institute for Human & Machine Cognition and NASA/Ames Research Center"
+  },
+  {
+   "names": [
+    "Philip R. Cohen"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Gerald Francis DeJong III"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Illinois"
+  },
+  {
+   "names": [
+    "Lee D. Erman"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Cimflex Teknowledge Corporation"
+  },
+  {
+   "names": [
+    "Kenneth D. Forbus"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Northwestern University"
+  },
+  {
+   "names": [
+    "Frederick Hayes-Roth"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Cimflex Teknowledge Corporation"
+  },
+  {
+   "names": [
+    "Jerry Robert Hobbs"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Laveen N. Kanal"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Maryland and L. N. K. Corporation"
+  },
+  {
+   "names": [
+    "Janet L. Kolodner"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Georgia Institute of Technology"
+  },
+  {
+   "names": [
+    "Benjamin J. Kuipers"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Texas at Austin"
+  },
+  {
+   "names": [
+    "Mitchell P. Marcus"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "Matthew T. Mason"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Ramakant Nevatia"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Southern California"
+  },
+  {
+   "names": [
+    "Glenn R. Shafer"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Rutgers University"
+  },
+  {
+   "names": [
+    "Howard E. Shrobe"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "William R. Swartout"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "University of Southern California Information Sciences Institute"
+  },
+  {
+   "names": [
+    "Peter Szolovits"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Leslie G. Valiant"
+   ],
+   "title": "AAAI Fellow 1992",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1992",
+   "year": 1992,
+   "affiliation_at_election": "Harvard University"
+  },
+  {
+   "names": [
+    "Robert S. Boyer"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of Texas at Austin"
+  },
+  {
+   "names": [
+    "Jaime Carbonell"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "B. Chandrasekaran"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "The Ohio State University"
+  },
+  {
+   "names": [
+    "Jon Doyle"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Mark S. Fox"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Barbara Hayes-Roth"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Elaine Kant"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Schlumberger Laboratory for Computer Science"
+  },
+  {
+   "names": [
+    "Robert A. Kowalski"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Imperial College of Science and Technology"
+  },
+  {
+   "names": [
+    "Wendy G. Lehnert"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of Massachusetts"
+  },
+  {
+   "names": [
+    "Vladimir Lifschitz"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of Texas at Austin"
+  },
+  {
+   "names": [
+    "J. Strother Moore"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Computer Logic Incorporated"
+  },
+  {
+   "names": [
+    "Robert C. Moore"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Fernando C. N. Pereira"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "AT&T Bell Laboratories"
+  },
+  {
+   "names": [
+    "Elaine Rich"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Microelectronics Computer Consortium"
+  },
+  {
+   "names": [
+    "Edwina L. Rissland"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of Massachusetts"
+  },
+  {
+   "names": [
+    "Candace L. Sidner"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "Lotus Development Corporation"
+  },
+  {
+   "names": [
+    "Aaron Sloman"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "The University of Birmingham"
+  },
+  {
+   "names": [
+    "Richard J. Waldinger"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Robert Wilensky"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of California, Berkeley"
+  },
+  {
+   "names": [
+    "Yorick A. Wilks"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "“Institute for Human and Machine Cognition / New Mexico State University"
+  },
+  {
+   "names": [
+    "Lotfi A. Zadeh"
+   ],
+   "title": "AAAI Fellow 1991",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1991",
+   "year": 1991,
+   "affiliation_at_election": "University of California, Berkeley"
+  },
+  {
+   "names": [
+    "James F. Allen"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Rochester and Institute for Human and Machine Cognition"
+  },
+  {
+   "names": [
+    "Ruzena Bajcsy"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "Hans Berliner"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Wolfgang Bibel"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "FG Intellektik"
+  },
+  {
+   "names": [
+    "Ronald J. Brachman"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "AT&T Bell Laboratories"
+  },
+  {
+   "names": [
+    "J. Michael Brady"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Oxford University"
+  },
+  {
+   "names": [
+    "Rodney A. Brooks"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "John Seely Brown"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Xerox Palo Alto Research Center"
+  },
+  {
+   "names": [
+    "Bruce Buchanan"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Pittsburgh"
+  },
+  {
+   "names": [
+    "Alan Bundy"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Edinburgh"
+  },
+  {
+   "names": [
+    "Eugene Charniak"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Brown University"
+  },
+  {
+   "names": [
+    "Allan Collins"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Bolt, Beranek and Newman"
+  },
+  {
+   "names": [
+    "Randall Davis"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Johan De Kleer"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Xerox Palo Alto Research Center"
+  },
+  {
+   "names": [
+    "Richard Duda"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "San Jose State University"
+  },
+  {
+   "names": [
+    "Edward A. Feigenbaum"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Jerome Feldman"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "International Computer Science Institute"
+  },
+  {
+   "names": [
+    "Richard E. Fikes"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Michael Genesereth"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "Barbara J. Grosz"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Harvard University"
+  },
+  {
+   "names": [
+    "Peter Hart"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Ricoh Corporation"
+  },
+  {
+   "names": [
+    "Patrick J. Hayes"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Institute for Human & Machine Cognition"
+  },
+  {
+   "names": [
+    "Geoffrey E. Hinton"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Berthold K. P. Horn"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Aravind K. Joshi"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "Robert E. Kahn"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Corporation for National Research Initiatives"
+  },
+  {
+   "names": [
+    "Takeo Kanade"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Casimir A. Kulikowski"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Rutgers University"
+  },
+  {
+   "names": [
+    "Douglas B. Lenat"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Microelectronics Computer Consortium"
+  },
+  {
+   "names": [
+    "Victor R. Lesser"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Massachusetts"
+  },
+  {
+   "names": [
+    "Hector Levesque"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Toronto"
+  },
+  {
+   "names": [
+    "Tomas Lozano-Perez"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Alan K. Mackworth"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of British Columbia"
+  },
+  {
+   "names": [
+    "Drew McDermott"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Yale University"
+  },
+  {
+   "names": [
+    "John McDermott"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Digital Equipment Corporation"
+  },
+  {
+   "names": [
+    "Jack Minker"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Maryland"
+  },
+  {
+   "names": [
+    "Tom Mitchell"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Judea Pearl"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of California, Los Angeles"
+  },
+  {
+   "names": [
+    "C. Raymond Perrault"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "SRI International"
+  },
+  {
+   "names": [
+    "Tomaso Poggio"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "John Ross Quinlan"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Sydney"
+  },
+  {
+   "names": [
+    "Marc Raibert"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Raj Reddy"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Carnegie Mellon University"
+  },
+  {
+   "names": [
+    "Alan Robinson"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Syracuse University"
+  },
+  {
+   "names": [
+    "Stanley J. Rosenschein"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Teleos Research"
+  },
+  {
+   "names": [
+    "Erik J. Sandewall"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Linkoeping"
+  },
+  {
+   "names": [
+    "Roger Schank"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Northwestern University"
+  },
+  {
+   "names": [
+    "Edward H. Shortliffe"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Stanford University"
+  },
+  {
+   "names": [
+    "James R. Slagle"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Minnesota"
+  },
+  {
+   "names": [
+    "Guy L. Steele, Jr."
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Thinking Machines Corporation"
+  },
+  {
+   "names": [
+    "Mark J. Stefik"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Xerox Palo Alto Research Center"
+  },
+  {
+   "names": [
+    "Gerald Jay Sussman"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Massachusetts Institute of Technology"
+  },
+  {
+   "names": [
+    "Jay M. Tenenbaum"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Enterprise Integration Technologies Corporation"
+  },
+  {
+   "names": [
+    "Bonnie Lynn Webber"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "University of Pennsylvania"
+  },
+  {
+   "names": [
+    "William Woods"
+   ],
+   "title": "AAAI Fellow 1990",
+   "source": "aaai-fellows",
+   "url": "https://aaai.org/about-aaai/aaai-awards/the-aaai-fellows-program/elected-aaai-fellows/#1990",
+   "year": 1990,
+   "affiliation_at_election": "Sun Microsystems Laboratories"
+  }
+ ]
+}

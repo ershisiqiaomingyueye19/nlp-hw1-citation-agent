@@ -1,0 +1,2966 @@
+<?xml version="1.0"?>
+<dblpperson name="Lu Chen 0002" pid="69/157-2" n="158">
+<person key="homepages/69/157-2" mdate="2019-09-12">
+<author pid="69/157-2">Lu Chen 0002</author>
+<note type="affiliation">Shanghai Jiao Tong University, Department of Computer Science and Engineering, China</note>
+<url>https://orcid.org/0000-0001-8687-4806</url>
+</person>
+<homonyms n="10">
+<h f="c/Chen:Lu"><person publtype="disambiguation" key="homepages/69/157" mdate="2019-08-10">
+<author pid="69/157">Lu Chen</author>
+</person>
+</h>
+<h f="c/Chen_0001:Lu"><person key="homepages/69/157-1" mdate="2025-06-07">
+<author pid="69/157-1">Lu Chen 0001</author>
+<note type="affiliation">Zhejiang University, Hangzhou, China</note>
+<note label="former" type="affiliation">Aalborg University, Department of Computer Science, Denmark</note>
+<note label="PhD 2016" type="affiliation">Zhejiang University, College of Computer Science, Hangzhou, China</note>
+<url>http://people.cs.aau.dk/~luchen/</url>
+<url>https://scholar.google.com/citations?user=gLOpEaIAAAAJ</url>
+<url>https://orcid.org/0000-0002-5685-7017</url>
+<url>https://www.wikidata.org/entity/Q130803859</url>
+</person>
+</h>
+<h f="c/Chen_0003:Lu"><person key="homepages/69/157-3" mdate="2023-04-29">
+<author pid="69/157-3">Lu Chen 0003</author>
+<note type="affiliation">Shanxi University, Institute of Big Data Science and Industry, China</note>
+<note label="PhD 2019" type="affiliation">Northwestern Polytechnical University, National Key Laboratory of Aerospace Flight Dynamics, Xi'an, China</note>
+<url>https://orcid.org/0000-0002-2184-8268</url>
+</person>
+</h>
+<h f="c/Chen_0004:Lu"><person key="homepages/69/157-4" mdate="2019-09-12">
+<author pid="69/157-4">Lu Chen 0004</author>
+<note type="affiliation">Henan University, School of Computer and Information Engineering, China</note>
+<url>https://orcid.org/0000-0002-7330-9741</url>
+</person>
+</h>
+<h f="c/Chen_0005:Lu"><person key="homepages/69/157-5" mdate="2020-05-12">
+<author pid="69/157-5">Lu Chen 0005</author>
+<note type="affiliation">National University of Defense Technology, Electronic Countermeasures College, Hefei, China</note>
+<url>https://orcid.org/0000-0002-6845-0580</url>
+<url>https://www.wikidata.org/entity/Q92475123</url>
+</person>
+</h>
+<h f="c/Chen_0006:Lu"><person key="homepages/69/157-6" mdate="2019-09-12">
+<author pid="69/157-6">Lu Chen 0006</author>
+<note type="affiliation">Osaka University, Department of Information Science and Technology, Japan</note>
+<url>https://orcid.org/0000-0002-3840-7151</url>
+</person>
+</h>
+<h f="c/Chen_0007:Lu"><person key="homepages/69/157-7" mdate="2025-05-16">
+<author pid="69/157-7">Lu Chen 0007</author>
+<note type="affiliation">University of Massachusetts, Philosophy Department, Amherst, USA</note>
+<url>https://orcid.org/0000-0002-1222-5771</url>
+<url>https://www.wikidata.org/entity/Q132733162</url>
+</person>
+</h>
+<h f="c/Chen_0008:Lu"><person key="homepages/69/157-8" mdate="2022-08-17">
+<author pid="69/157-8">Lu Chen 0008</author>
+<note type="affiliation">Swinburne University of Technology, Melbourne, Australia</note>
+<url>https://scholar.google.com/citations?user=DtmlCMgAAAAJ</url>
+<url>https://dl.acm.org/profile/86158904157</url>
+<url>https://orcid.org/0000-0001-5135-9767</url>
+</person>
+</h>
+<h f="c/Chen_0009:Lu"><person key="homepages/69/157-9" mdate="2022-08-16">
+<author pid="69/157-9">Lu Chen 0009</author>
+<note type="affiliation">Xi'an University of Architecture and Technology, Xi'an, China</note>
+</person>
+</h>
+<h f="c/Chen_0010:Lu"><person key="homepages/69/157-10" mdate="2022-08-16">
+<author pid="69/157-10">Lu Chen 0010</author>
+<note type="affiliation">Ohio State University, Columbus, OH, USA</note>
+</person>
+</h>
+</homonyms>
+<r><inproceedings key="conf/emnlp/LyuLZYC26" mdate="2026-12-09">
+<author pid="198/6153">Xinyu Lyu</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="440/0722">Shenghan Zuo</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>Structural Fabric of Data Shapes the Geometry of LLM Training.</title>
+<booktitle>EMNLP (Findings)</booktitle>
+<year>2026</year>
+<pages>6312-6324</pages>
+<crossref>conf/emnlp/2026f</crossref>
+<ee type="oa">https://aclanthology.org/2026.findings-emnlp.298/</ee>
+<url>db/conf/emnlp/emnlp2026f.html#LyuLZYC26</url>
+<stream>streams/conf/emnlp</stream>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/YangZJTZWCY26" mdate="2026-12-09">
+<author pid="210/2967">Zixu Yang</author>
+<author pid="92/1606">Hang Zheng</author>
+<author pid="06/4489">Nan Jiang</author>
+<author pid="360/6452">Zhiyang Tang</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="249/8429">Xiaobao Wu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>No Action Without a NOD: A Heterogeneous Multi-Agent Architecture for Reliable Service Agents.</title>
+<booktitle>EMNLP (Findings)</booktitle>
+<year>2026</year>
+<pages>36892-36923</pages>
+<crossref>conf/emnlp/2026f</crossref>
+<ee type="oa">https://aclanthology.org/2026.findings-emnlp.1725/</ee>
+<url>db/conf/emnlp/emnlp2026f.html#YangZJTZWCY26</url>
+<stream>streams/conf/emnlp</stream>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/WangHCYZCC26" mdate="2026-12-10">
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="78/4081-7">Yang Han 0007</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="36/1469">Tong Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="89/5615">Bo Chen</author>
+<title>Aligning LLMs for Crystal Material Design: Test-Time Reinforcement Learning and Model Merging.</title>
+<booktitle>EMNLP (Findings)</booktitle>
+<year>2026</year>
+<pages>47898-47919</pages>
+<crossref>conf/emnlp/2026f</crossref>
+<ee type="oa">https://aclanthology.org/2026.findings-emnlp.2238/</ee>
+<url>db/conf/emnlp/emnlp2026f.html#WangHCYZCC26</url>
+<stream>streams/conf/emnlp</stream>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/iclr/HuangCZKWWLZQCY26" mdate="2026-11-25">
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="03/7346">Yuxin Zhang</author>
+<author pid="408/7275">Zhangyi Kang</author>
+<author pid="03/4540-17">Zijian Wang 0017</author>
+<author pid="376/6295">Chenrun Wang</author>
+<author pid="174/9710">Yijie Luo</author>
+<author pid="92/1606">Hang Zheng</author>
+<author pid="365/2902">Lirong Qian</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>AirQA: A Comprehensive QA Dataset for AI Research with Instance-Level Evaluation.</title>
+<year>2026</year>
+<booktitle>ICLR</booktitle>
+<ee>https://proceedings.iclr.cc/paper_files/paper/2026/hash/10d35352a92bb40943bb4ed096a407b6-Abstract-Conference.html</ee>
+<crossref>conf/iclr/2026</crossref>
+<url>db/conf/iclr/iclr2026.html#HuangCZKWWLZQCY26</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/iclr/MaYXFYC26" mdate="2026-09-28">
+<author pid="97/347">Da Ma</author>
+<author pid="200/2830">Ziyue Yang</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="160/0342">Haotian Fang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>Empowering LLM Tool Invocation with Tool-call Reward Model.</title>
+<year>2026</year>
+<booktitle>ICLR</booktitle>
+<ee>https://proceedings.iclr.cc/paper_files/paper/2026/hash/39dc3d2c1b10d6a518e689852609cdb0-Abstract-Conference.html</ee>
+<crossref>conf/iclr/2026</crossref>
+<url>db/conf/iclr/iclr2026.html#MaYXFYC26</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/iclr/ZhengXLFCY26" mdate="2026-10-08">
+<author pid="92/1606">Hang Zheng</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="420/2322">Yongkai Lin</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>DiSRouter: Distributed Self-Routing for LLM Selections.</title>
+<year>2026</year>
+<booktitle>ICLR</booktitle>
+<ee>https://proceedings.iclr.cc/paper_files/paper/2026/hash/e708577c4a0802320da036532281bc3b-Abstract-Conference.html</ee>
+<crossref>conf/iclr/2026</crossref>
+<url>db/conf/iclr/iclr2026.html#ZhengXLFCY26</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2601-12988" mdate="2026-11-25">
+<author pid="03/4540-17">Zijian Wang 0017</author>
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="97/347">Da Ma</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>PaperGuide: Making Small Language-Model Paper-Reading Agents More Efficient.</title>
+<year>2026</year>
+<month>January</month>
+<volume>abs/2601.12988</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2601.12988</ee>
+<url>db/journals/corr/corr2601.html#abs-2601-12988</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2602-01274" mdate="2026-03-24">
+<author pid="335/8386">Situo Zhang</author>
+<author pid="57/4707">Yifan Zhang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="367/5358">Hankun Wang</author>
+<author pid="97/347">Da Ma</author>
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>PACER: Blockwise Pre-verification for Speculative Decoding with Adaptive Length.</title>
+<year>2026</year>
+<month>February</month>
+<volume>abs/2602.01274</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2602.01274</ee>
+<url>db/journals/corr/corr2602.html#abs-2602-01274</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2604-02794" mdate="2026-06-03">
+<author pid="335/8386">Situo Zhang</author>
+<author pid="57/4707">Yifan Zhang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="97/347">Da Ma</author>
+<author pid="33/1366">Lei Pan</author>
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>CharTool: Tool-Integrated Visual Reasoning for Chart Understanding.</title>
+<year>2026</year>
+<month>April</month>
+<volume>abs/2604.02794</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2604.02794</ee>
+<url>db/journals/corr/corr2604.html#abs-2604-02794</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2605-29522" mdate="2026-11-25">
+<author pid="200/2830">Ziyue Yang</author>
+<author pid="97/347">Da Ma</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="03/4540-17">Zijian Wang 0017</author>
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="218/6669">Zijian Hu</author>
+<author pid="376/6295">Chenrun Wang</author>
+<author pid="01/10239">Yunzhe Zhang</author>
+<author pid="249/8429">Xiaobao Wu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>DeepSurvey: Enhancing Analytical Depth and Citation Reliability in Automated Survey Generation.</title>
+<year>2026</year>
+<month>May</month>
+<volume>abs/2605.29522</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2605.29522</ee>
+<url>db/journals/corr/corr2605.html#abs-2605-29522</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2606-08016" mdate="2026-07-06">
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="380/2401">Yuheng Sun</author>
+<author pid="139/2069">Mingxuan Zhu</author>
+<author pid="184/7589">Wenjie Ma</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="302/6141">Zhexiang Wang</author>
+<author pid="200/2830">Ziyue Yang</author>
+<author pid="87/1243">Danyang Zhang</author>
+<author pid="330/7205">Kunyao Lan</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="425/9520">Dingye Liu</author>
+<author pid="189/4452">Siqi Xiang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>IEA: Amateur-Friendly Conversational Image Editing Agent via Three Stages of Multitask Alignment.</title>
+<year>2026</year>
+<month>June</month>
+<volume>abs/2606.08016</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2606.08016</ee>
+<url>db/journals/corr/corr2606.html#abs-2606-08016</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2606-14790" mdate="2026-11-25">
+<author pid="157/9251">Hanqi Li</author>
+<author pid="05/4333">Jing Peng</author>
+<author pid="03/4540-17">Zijian Wang 0017</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>XFlow: An Executable Protocol Programming System for Reliable Multi-Agent Workflows.</title>
+<year>2026</year>
+<month>June</month>
+<volume>abs/2606.14790</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2606.14790</ee>
+<url>db/journals/corr/corr2606.html#abs-2606-14790</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2606-18874" mdate="2026-11-25">
+<author pid="03/4540-17">Zijian Wang 0017</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="200/2830">Ziyue Yang</author>
+<author pid="218/6669">Zijian Hu</author>
+<author pid="440/0722">Shenghan Zuo</author>
+<author pid="01/10239">Yunzhe Zhang</author>
+<author pid="97/347">Da Ma</author>
+<author pid="388/1230">Danyu Luo</author>
+<author pid="376/6295">Chenrun Wang</author>
+<author pid="05/4333">Jing Peng</author>
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="221/9595">Sijia Guo</author>
+<author pid="190/4357">Huayang Wang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="382/6951">Senyu Han</author>
+<author pid="256/0323">Yilu Cao</author>
+<author pid="89/5615">Bo Chen</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>Externalizing Research Synthesis and Validation in AI Scientists through a Research Harness.</title>
+<year>2026</year>
+<month>June</month>
+<volume>abs/2606.18874</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2606.18874</ee>
+<url>db/journals/corr/corr2606.html#abs-2606-18874</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2608-13136" mdate="2026-09-08">
+<author pid="376/6295">Chenrun Wang</author>
+<author pid="139/2069">Mingxuan Zhu</author>
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="33/3999">Wenjie Li</author>
+<author pid="33/1685">Yujie Zhang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="376/5239">Zhiying Zou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>LigBench: A Unified and Human-Aligned Benchmark for LLM-based Research Idea Generation.</title>
+<year>2026</year>
+<month>August</month>
+<volume>abs/2608.13136</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2608.13136</ee>
+<url>db/journals/corr/corr2608.html#abs-2608-13136</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2608-16926" mdate="2026-09-12">
+<author pid="88/619">Peng Sun</author>
+<author pid="33/4854-1">Yi Yang 0001</author>
+<author pid="300/1755">Antong Zhang</author>
+<author pid="30/1926">Chunxiao Li</author>
+<author pid="80/6085">Yanbo Wang</author>
+<author pid="203/9126">Dianbo Liu</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="25/3611">Tianfu Wang 0001</author>
+<title>Data-DPO: Direct Preference Optimization for Target Model Data Selection in LLM Post-Training.</title>
+<year>2026</year>
+<month>August</month>
+<volume>abs/2608.16926</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2608.16926</ee>
+<url>db/journals/corr/corr2608.html#abs-2608-16926</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2608-16927" mdate="2026-09-11">
+<author pid="88/619">Peng Sun</author>
+<author pid="33/4854-1">Yi Yang 0001</author>
+<author pid="300/1755">Antong Zhang</author>
+<author pid="30/1926">Chunxiao Li</author>
+<author pid="80/6085">Yanbo Wang</author>
+<author pid="203/9126">Dianbo Liu</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="25/3611">Tianfu Wang 0001</author>
+<title>Hierarchical Data Selection via Manifold Coverage and Sparse Feature Coverage in LLM Post-training.</title>
+<year>2026</year>
+<month>August</month>
+<volume>abs/2608.16927</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2608.16927</ee>
+<url>db/journals/corr/corr2608.html#abs-2608-16927</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2610-21346" mdate="2026-11-19">
+<author pid="92/1606">Hang Zheng</author>
+<author pid="06/4489">Nan Jiang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="210/2967">Zixu Yang</author>
+<author pid="360/6452">Zhiyang Tang</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="249/8429">Xiaobao Wu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ARGUS: An Agenda-Driven Framework for Reliable User Simulation.</title>
+<year>2026</year>
+<month>October</month>
+<volume>abs/2610.21346</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2610.21346</ee>
+<url>db/journals/corr/corr2610.html#abs-2610-21346</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2610-36538" mdate="2026-11-25">
+<author pid="352/1577">Zhiheng Qian</author>
+<author pid="372/6611">Junhao Du</author>
+<author pid="05/4333">Jing Peng</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="36/9801">Kunyang Peng</author>
+<author pid="03/517">Feng Xue</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="42/1503-16">Shuai Wang 0016</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Agentic Data Sampling Framework for Multilingual ASR via Linguistic-Aware Error-Driven Optimization.</title>
+<year>2026</year>
+<month>October</month>
+<volume>abs/2610.36538</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2610.36538</ee>
+<url>db/journals/corr/corr2610.html#abs-2610-36538</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article key="journals/aiopen/ChenMLCJLCWZDGMLFY25" mdate="2026-09-09">
+<author orcid="0000-0003-4180-8455" pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="97/347">Da Ma</author>
+<author pid="157/9251">Hanqi Li</author>
+<author orcid="0000-0001-8687-4806" pid="69/157-2">Lu Chen 0002</author>
+<author pid="284/0699">Jiabao Ji</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="11/8555-8">Bei Chen 0008</author>
+<author pid="82/2416">Mengyue Wu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="126/6361">Xin Dong</author>
+<author pid="88/10878">Fujiang Ge</author>
+<author pid="95/92">Qingliang Miao</author>
+<author pid="37/1917">Jian-Guang Lou</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author orcid="0000-0002-7102-9826" pid="197/1322-4">Kai Yu 0004</author>
+<title>DFM: Dialogue foundation model for universal large-scale dialogue-oriented task learning.</title>
+<pages>108-117</pages>
+<year>2025</year>
+<volume>6</volume>
+<journal>AI Open</journal>
+<ee type="oa">https://doi.org/10.1016/j.aiopen.2025.04.001</ee>
+<url>db/journals/aiopen/aiopen6.html#ChenMLCJLCWZDGMLFY25</url>
+<stream>streams/journals/aiopen</stream>
+</article>
+</r>
+<r><article key="journals/chinaf/ZhuXCYMSWLCMZZSY25" mdate="2026-02-01">
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="61/3906">Yang Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="20/7816">Jingkai Yang</author>
+<author pid="229/6363">Yichuan Ma</author>
+<author pid="36/2423">Yiming Sun</author>
+<author pid="342/7663">Hailin Wen</author>
+<author pid="51/2773">Jiaqi Liu</author>
+<author pid="223/9427">Jinyu Cai</author>
+<author pid="362/5926">Yingzi Ma</author>
+<author pid="335/8386">Situo Zhang</author>
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>MULTI: multimodal understanding leaderboard with text and images.</title>
+<year>2025</year>
+<volume>68</volume>
+<journal>Sci. China Inf. Sci.</journal>
+<number>10</number>
+<ee>https://doi.org/10.1007/s11432-024-4602-x</ee>
+<url>db/journals/chinaf/chinaf68.html#ZhuXCYMSWLCMZZSY25</url>
+<stream>streams/journals/chinaf</stream>
+</article>
+</r>
+<r><inproceedings key="conf/acl/CaoZHKZSLM00025" mdate="2026-06-10">
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="408/7275">Zhangyi Kang</author>
+<author pid="03/7346">Yuxin Zhang</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="394/6345">Yuxun Miao</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>NeuSym-RAG: Hybrid Neural Symbolic Retrieval with Multiview Structuring for PDF Question Answering.</title>
+<pages>6211-6239</pages>
+<year>2025</year>
+<booktitle>ACL (1)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2025.acl-long.311</ee>
+<ee type="oa">https://aclanthology.org/2025.acl-long.311/</ee>
+<crossref>conf/acl/2025-1</crossref>
+<url>db/conf/acl/acl2025-1.html#CaoZHKZSLM00025</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/coling/HanW00C25" mdate="2026-09-12">
+<author pid="78/4081-7">Yang Han 0007</author>
+<author pid="388/0613">Ziping Wan</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<title>From Generalist to Specialist: A Survey of Large Language Models for Chemistry.</title>
+<pages>1106-1123</pages>
+<year>2025</year>
+<booktitle>COLING</booktitle>
+<ee type="oa">https://aclanthology.org/2025.coling-main.74/</ee>
+<crossref>conf/coling/2025</crossref>
+<url>db/conf/coling/coling2025.html#HanW00C25</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/coling/Li0L0025" mdate="2025-01-28">
+<author pid="55/10759">Yutong Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="321/4365">Aiwei Liu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="36/172-1">Lijie Wen 0001</author>
+<title>ChatCite: LLM Agent with Human Workflow Guidance for Comparative Literature Summary.</title>
+<pages>3613-3630</pages>
+<year>2025</year>
+<booktitle>COLING</booktitle>
+<ee type="oa">https://aclanthology.org/2025.coling-main.244/</ee>
+<crossref>conf/coling/2025</crossref>
+<url>db/conf/coling/coling2025.html#Li0L0025</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/coling/ZengH0025" mdate="2025-01-28">
+<author pid="375/0990">Hongchuan Zeng</author>
+<author pid="382/6951">Senyu Han</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Converging to a Lingua Franca: Evolution of Linguistic Regions and Semantics Alignment in Multilingual Large Language Models.</title>
+<pages>10602-10617</pages>
+<year>2025</year>
+<booktitle>COLING</booktitle>
+<ee type="oa">https://aclanthology.org/2025.coling-main.707/</ee>
+<crossref>conf/coling/2025</crossref>
+<url>db/conf/coling/coling2025.html#ZengH0025</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/XuWZPCFCY25" mdate="2026-02-02">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="152/5077">Zihan Wang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="33/1366">Lei Pan</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Alignment for Efficient Tool Calling of Large Language Models.</title>
+<pages>17776-17792</pages>
+<year>2025</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2025.emnlp-main.898</ee>
+<crossref>conf/emnlp/2025</crossref>
+<url>db/conf/emnlp/emnlp2025.html#XuWZPCFCY25</url>
+<stream>streams/conf/emnlp</stream>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icml/HanZ0025" mdate="2026-02-04">
+<author pid="382/6951">Senyu Han</author>
+<author pid="375/0990">Hongchuan Zeng</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>Heads up! Large Language Models Can Perform Tasks Without Your Instruction via Selective Attention Head Masking.</title>
+<year>2025</year>
+<booktitle>ICML</booktitle>
+<ee type="oa">https://proceedings.mlr.press/v267/han25l.html</ee>
+<ee type="oa">https://openreview.net/forum?id=x2Dw9aNbvw</ee>
+<crossref>conf/icml/2025</crossref>
+<url>db/conf/icml/icml2025.html#HanZ0025</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icml/XuZPWZMC0025" mdate="2026-02-04">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="33/1366">Lei Pan</author>
+<author pid="152/5077">Zihan Wang</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="97/347">Da Ma</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Reducing Tool Hallucination via Reliability Alignment.</title>
+<year>2025</year>
+<booktitle>ICML</booktitle>
+<ee type="oa">https://proceedings.mlr.press/v267/xu25ap.html</ee>
+<ee type="oa">https://openreview.net/forum?id=WeOLZmDXyA</ee>
+<crossref>conf/icml/2025</crossref>
+<url>db/conf/icml/icml2025.html#XuZPWZMC0025</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/naacl/ZhuTLLXLZJZWZSW25" mdate="2026-02-03">
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="07/5751">Hao Tang</author>
+<author pid="388/0500">Yansi Li</author>
+<author pid="425/9520">Dingye Liu</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="330/7205">Kunyao Lan</author>
+<author pid="87/1243">Danyang Zhang</author>
+<author pid="264/5574">Yixuan Jiang</author>
+<author pid="63/778">Hao Zhou</author>
+<author pid="376/6295">Chenrun Wang</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="58/5675">Yixiao Wang</author>
+<author pid="380/2401">Yuheng Sun</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>MobA: Multifaceted Memory-Enhanced Adaptive Planning for Efficient Mobile Task Automation.</title>
+<pages>535-549</pages>
+<year>2025</year>
+<booktitle>NAACL (System Demonstrations)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2025.naacl-demo.43</ee>
+<crossref>conf/naacl/2025d</crossref>
+<url>db/conf/naacl/naacl2025d.html#ZhuTLLXLZJZWZSW25</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nips/HanWYCC25" mdate="2026-09-12">
+<author pid="78/4081-7">Yang Han 0007</author>
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>MS-BART: Unified Modeling of Mass Spectra and Molecules for Structure Elucidation.</title>
+<year>2025</year>
+<booktitle>NeurIPS</booktitle>
+<ee type="oa">http://papers.nips.cc/paper_files/paper/2025/hash/a1b71d48d4806ecbe5a9e19fa3f10fdc-Abstract-Conference.html</ee>
+<crossref>conf/nips/2025</crossref>
+<url>db/conf/nips/neurips2025.html#HanWYCC25</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nips/MaSCQLXPFYC25" mdate="2026-06-23">
+<author pid="97/347">Da Ma</author>
+<author pid="402/0586">Gonghu Shang</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="213/9481">Libo Qin 0001</author>
+<author pid="174/9710">Yijie Luo</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="33/1366">Lei Pan</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>Task-Specific Data Selection for Instruction Tuning via Monosemantic Neuronal Activations.</title>
+<year>2025</year>
+<booktitle>NeurIPS</booktitle>
+<ee type="oa">http://papers.nips.cc/paper_files/paper/2025/hash/c971ffd786876d5927caf482b06bcba5-Abstract-Conference.html</ee>
+<crossref>conf/nips/2025</crossref>
+<url>db/conf/nips/neurips2025.html#MaSCQLXPFYC25</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2503-02233" mdate="2025-04-09">
+<author pid="92/1606">Hang Zheng</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="29/4187">Pascale Fung</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Enhancing LLM Reliability via Explicit Knowledge Boundary Modeling.</title>
+<year>2025</year>
+<month>March</month>
+<volume>abs/2503.02233</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2503.02233</ee>
+<url>db/journals/corr/corr2503.html#abs-2503-02233</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2503-06708" mdate="2025-04-11">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="152/5077">Zihan Wang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="33/1366">Lei Pan</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Alignment for Efficient Tool Calling of Large Language Models.</title>
+<year>2025</year>
+<month>March</month>
+<volume>abs/2503.06708</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2503.06708</ee>
+<url>db/journals/corr/corr2503.html#abs-2503-06708</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2503-06709" mdate="2025-06-24">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="401/7835">Zixv yang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="330/7205">Kunyao Lan</author>
+<author pid="152/5077">Zihan Wang</author>
+<author pid="82/2416">Mengyue Wu</author>
+<author pid="176/4574-1">Ziwei Ji 0001</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="29/4187">Pascale Fung</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Delusions of Large Language Models.</title>
+<year>2025</year>
+<month>March</month>
+<volume>abs/2503.06709</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2503.06709</ee>
+<url>db/journals/corr/corr2503.html#abs-2503-06709</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2503-15573" mdate="2025-04-16">
+<author pid="97/347">Da Ma</author>
+<author pid="402/0586">Gonghu Shang</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="213/9481">Libo Qin 0001</author>
+<author pid="174/9710">Yijie Luo</author>
+<author pid="33/1366">Lei Pan</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Neuronal Activation States as Sample Embeddings for Data Selection in Task-Specific Instruction Tuning.</title>
+<year>2025</year>
+<month>March</month>
+<volume>abs/2503.15573</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2503.15573</ee>
+<url>db/journals/corr/corr2503.html#abs-2503-15573</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2505-18121" mdate="2025-11-19">
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="200/2830">Ziyue Yang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ProgRM: Build Better GUI Agents with Progress Rewards.</title>
+<year>2025</year>
+<month>May</month>
+<volume>abs/2505.18121</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2505.18121</ee>
+<url>db/journals/corr/corr2505.html#abs-2505-18121</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2505-19754" mdate="2025-11-02">
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="408/7275">Zhangyi Kang</author>
+<author pid="03/7346">Yuxin Zhang</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="394/6345">Yuxun Miao</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>NeuSym-RAG: Hybrid Neural Symbolic Retrieval with Multiview Structuring for PDF Question Answering.</title>
+<year>2025</year>
+<month>May</month>
+<volume>abs/2505.19754</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2505.19754</ee>
+<ee>https://www.wikidata.org/entity/Q134955145</ee>
+<url>db/journals/corr/corr2505.html#abs-2505-19754</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2507-17448" mdate="2026-09-12">
+<author pid="335/8386">Situo Zhang</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="413/4262">Xuanze Lin</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="89/5615">Bo Chen</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Reasoning-Driven Retrosynthesis Prediction with Large Language Models via Reinforcement Learning.</title>
+<year>2025</year>
+<month>July</month>
+<volume>abs/2507.17448</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2507.17448</ee>
+<url>db/journals/corr/corr2507.html#abs-2507-17448</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2507-21990" mdate="2026-09-12">
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="89/5615">Bo Chen</author>
+<author pid="388/0613">Ziping Wan</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="413/4262">Xuanze Lin</author>
+<author pid="291/7650">Shiyang Yu</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="97/347">Da Ma</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="190/4357">Huayang Wang</author>
+<author pid="281/9141">Zhongyang Dai</author>
+<author pid="388/1546">Liyang Wen</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ChemDFM-R: An Chemical Reasoner LLM Enhanced with Atomized Chemical Knowledge.</title>
+<year>2025</year>
+<month>July</month>
+<volume>abs/2507.21990</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2507.21990</ee>
+<url>db/journals/corr/corr2507.html#abs-2507-21990</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2509-16952" mdate="2026-11-24">
+<author pid="180/7292-1">Tiancheng Huang 0001</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="03/7346">Yuxin Zhang</author>
+<author pid="408/7275">Zhangyi Kang</author>
+<author pid="03/4540-17">Zijian Wang 0017</author>
+<author pid="376/6295">Chenrun Wang</author>
+<author pid="174/9710">Yijie Luo</author>
+<author pid="92/1606">Hang Zheng</author>
+<author pid="365/2902">Lirong Qian</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>AirQA: A Comprehensive QA Dataset for AI Research with Instance-Level Evaluation.</title>
+<year>2025</year>
+<month>September</month>
+<volume>abs/2509.16952</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2509.16952</ee>
+<url>db/journals/corr/corr2509.html#abs-2509-16952</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2510-19208" mdate="2025-11-16">
+<author pid="92/1606">Hang Zheng</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="420/2322">Yongkai Lin</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>DiSRouter: Distributed Self-Routing for LLM Selections.</title>
+<year>2025</year>
+<month>October</month>
+<volume>abs/2510.19208</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2510.19208</ee>
+<url>db/journals/corr/corr2510.html#abs-2510-19208</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2510-20615" mdate="2026-09-12">
+<author pid="78/4081-7">Yang Han 0007</author>
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<title>MS-BART: Unified Modeling of Mass Spectra and Molecules for Structure Elucidation.</title>
+<year>2025</year>
+<month>October</month>
+<volume>abs/2510.20615</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2510.20615</ee>
+<url>db/journals/corr/corr2510.html#abs-2510-20615</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article key="journals/chinaf/ZhaoCLCWWZZLDCY24" mdate="2026-09-12">
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author orcid="0000-0002-2522-4452" pid="89/5615">Bo Chen</author>
+<author pid="388/0248">Jingpiao Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="388/1546">Liyang Wen</author>
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="87/1243">Danyang Zhang</author>
+<author pid="388/0500">Yansi Li</author>
+<author pid="281/9141">Zhongyang Dai</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ChemDFM-X: towards large multimodal model for chemistry.</title>
+<year>2024</year>
+<volume>67</volume>
+<journal>Sci. China Inf. Sci.</journal>
+<number>12</number>
+<ee>https://doi.org/10.1007/s11432-024-4243-0</ee>
+<url>db/journals/chinaf/chinaf67.html#ZhaoCLCWWZZLDCY24</url>
+<stream>streams/journals/chinaf</stream>
+</article>
+</r>
+<r><inproceedings key="conf/aaai/SunHZMSC0024" mdate="2026-08-26">
+<author pid="321/0762">Liangtai Sun</author>
+<author orcid="0009-0006-0335-3014" pid="78/4081-7">Yang Han 0007</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="97/347">Da Ma</author>
+<author pid="355/4561">Zhennan Shen</author>
+<author orcid="0009-0009-8582-4183" pid="46/7741">Baocai Chen</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>SciEval: A Multi-Level Large Language Model Evaluation Benchmark for Scientific Research.</title>
+<pages>19053-19061</pages>
+<year>2024</year>
+<booktitle>AAAI</booktitle>
+<ee type="oa">https://doi.org/10.1609/aaai.v38i17.29872</ee>
+<crossref>conf/aaai/2024</crossref>
+<url>db/conf/aaai/aaai2024.html#SunHZMSC0024</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/HanCLXY24" mdate="2025-01-19">
+<author pid="382/6951">Senyu Han</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="78/1048">Li-Min Lin</author>
+<author pid="353/8434">Zhengshan Xu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>IBSEN: Director-Actor Agent Collaboration for Controllable and Interactive Drama Script Generation.</title>
+<pages>1607-1619</pages>
+<year>2024</year>
+<booktitle>ACL (1)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2024.acl-long.88</ee>
+<ee type="oa">https://aclanthology.org/2024.acl-long.88</ee>
+<ee>https://www.wikidata.org/entity/Q131457696</ee>
+<crossref>conf/acl/2024-1</crossref>
+<url>db/conf/acl/acl2024-1.html#HanCLXY24</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/Ma0WXLSZ0024" mdate="2024-09-24">
+<author pid="97/347">Da Ma</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Sparsity-Accelerated Training for Large Language Models.</title>
+<pages>14696-14707</pages>
+<year>2024</year>
+<booktitle>ACL (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2024.findings-acl.875</ee>
+<ee type="oa">https://aclanthology.org/2024.findings-acl.875</ee>
+<crossref>conf/acl/2024f</crossref>
+<url>db/conf/acl/acl2024f.html#Ma0WXLSZ0024</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/coling/ZhouC024" mdate="2024-07-08">
+<author pid="359/9742">Ruiyang Zhou</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Is LLM a Reliable Reviewer? A Comprehensive Evaluation of LLM on Automatic Paper Reviewing Tasks.</title>
+<pages>9340-9351</pages>
+<year>2024</year>
+<booktitle>LREC/COLING</booktitle>
+<ee type="oa">https://aclanthology.org/2024.lrec-main.816</ee>
+<crossref>conf/coling/2024</crossref>
+<url>db/conf/coling/coling2024.html#ZhouC024</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/coling/ZengX0024" mdate="2024-05-23">
+<author pid="375/0990">Hongchuan Zeng</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Multilingual Brain Surgeon: Large Language Models Can Be Compressed Leaving No Language behind.</title>
+<pages>11794-11812</pages>
+<year>2024</year>
+<booktitle>LREC/COLING</booktitle>
+<ee type="oa">https://aclanthology.org/2024.lrec-main.1030</ee>
+<crossref>conf/coling/2024</crossref>
+<url>db/conf/coling/coling2024.html#ZengX0024</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/HanWWC024" mdate="2026-08-26">
+<author orcid="0009-0006-0335-3014" pid="78/4081-7">Yang Han 0007</author>
+<author orcid="0000-0001-5821-8895" pid="71/3182-11">Yiming Wang 0011</author>
+<author orcid="0000-0001-8007-2503" pid="w/RuiWang15">Rui Wang 0015</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>AlignSum: Data Pyramid Hierarchical Fine-tuning for Aligning with Human Summarization Preference.</title>
+<pages>8506-8522</pages>
+<year>2024</year>
+<booktitle>EMNLP (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2024.findings-emnlp.498</ee>
+<ee type="oa">https://aclanthology.org/2024.findings-emnlp.498</ee>
+<crossref>conf/emnlp/2024f</crossref>
+<url>db/conf/emnlp/emnlp2024f.html#HanWWC024</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icassp/LiuCY24" mdate="2025-01-13">
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Label-Aware Auxiliary Learning for Dialogue State Tracking.</title>
+<pages>11641-11645</pages>
+<year>2024</year>
+<booktitle>ICASSP</booktitle>
+<ee>https://doi.org/10.1109/ICASSP48485.2024.10447189</ee>
+<crossref>conf/icassp/2024</crossref>
+<url>db/conf/icassp/icassp2024.html#LiuCY24</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icassp/XuCZJZCY24" mdate="2024-08-08">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="35/6161">Sheng Jiang</author>
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>A Birgat Model for Multi-Intent Spoken Language Understanding with Hierarchical Semantic Frames.</title>
+<pages>12251-12255</pages>
+<year>2024</year>
+<booktitle>ICASSP</booktitle>
+<ee>https://doi.org/10.1109/ICASSP48485.2024.10446325</ee>
+<crossref>conf/icassp/2024</crossref>
+<url>db/conf/icassp/icassp2024.html#XuCZJZCY24</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icml/Li0MWZ024" mdate="2026-02-09">
+<author pid="157/9251">Hanqi Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="97/347">Da Ma</author>
+<author pid="148/7164">Zijian Wu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Evolving Subnetwork Training for Large Language Models.</title>
+<year>2024</year>
+<booktitle>ICML</booktitle>
+<ee type="oa">https://proceedings.mlr.press/v235/li24k.html</ee>
+<ee type="oa">https://openreview.net/forum?id=DbMm8pmoAP</ee>
+<crossref>conf/icml/2024</crossref>
+<url>db/conf/icml/icml2024.html#Li0MWZ024</url>
+<pages>27547-27562</pages>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/naacl/ZhangCXC024" mdate="2024-08-30">
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>CoE-SQL: In-Context Learning for Multi-Turn Text-to-SQL with Chain-of-Editions.</title>
+<pages>6487-6508</pages>
+<year>2024</year>
+<booktitle>NAACL-HLT</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2024.naacl-long.361</ee>
+<crossref>conf/naacl/2024</crossref>
+<url>db/conf/naacl/naacl2024.html#ZhangCXC024</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nips/CaoLWCFGXZHMXXZ24" mdate="2026-01-31">
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="329/5621">Fangyu Lei</author>
+<author pid="355/1148">Haoyuan Wu</author>
+<author pid="342/1459">Jixuan Chen</author>
+<author pid="383/8437">Yeqiao Fu</author>
+<author pid="318/1404">Hongcheng Gao</author>
+<author pid="383/8237">Xinzhuang Xiong</author>
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="05/8589">Wenjing Hu</author>
+<author pid="218/6279">Yuchen Mao</author>
+<author pid="287/4597">Tianbao Xie</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="87/1243">Danyang Zhang</author>
+<author pid="153/9609">Sida I. Wang</author>
+<author pid="72/7683-2">Ruoxi Sun 0002</author>
+<author pid="130/7385">Pengcheng Yin</author>
+<author pid="80/7282">Caiming Xiong</author>
+<author pid="202/1480">Ansong Ni</author>
+<author pid="33/85-33">Qian Liu 0033</author>
+<author pid="182/8931">Victor Zhong</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="67/1014-9">Tao Yu 0009</author>
+<title>Spider2-V: How Far Are Multimodal Agents From Automating Data Science and Engineering Workflows?</title>
+<year>2024</year>
+<booktitle>NeurIPS</booktitle>
+<ee type="oa">http://papers.nips.cc/paper_files/paper/2024/hash/c2f71567cd53464161cab3336e8fc865-Abstract-Datasets_and_Benchmarks_Track.html</ee>
+<crossref>conf/nips/2024</crossref>
+<url>db/conf/nips/neurips2024.html#CaoLWCFGXZHMXXZ24</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/wsdm/XuCZMCZ024" mdate="2025-11-19">
+<author orcid="0000-0002-6770-6564" pid="314/8140">Hongshen Xu</author>
+<author orcid="0000-0001-8687-4806" pid="69/157-2">Lu Chen 0002</author>
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author orcid="0009-0009-6679-2032" pid="97/347">Da Ma</author>
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author orcid="0000-0002-9321-5662" pid="149/1342">Zichen Zhu</author>
+<author orcid="0000-0002-7102-9826" pid="197/1322-4">Kai Yu 0004</author>
+<title>Hierarchical Multimodal Pre-training for Visually Rich Webpage Understanding.</title>
+<pages>864-872</pages>
+<year>2024</year>
+<booktitle>WSDM</booktitle>
+<ee>https://doi.org/10.1145/3616855.3635753</ee>
+<crossref>conf/wsdm/2024</crossref>
+<url>db/conf/wsdm/wsdm2024.html#XuCZMCZ024</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2401-14818" mdate="2026-09-12">
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="97/347">Da Ma</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="175/8858">Zihao Li</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="302/1806">Guodong Shen</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ChemDFM: Dialogue Foundation Model for Chemistry.</title>
+<year>2024</year>
+<volume>abs/2401.14818</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2401.14818</ee>
+<url>db/journals/corr/corr2401.html#abs-2401-14818</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2402-03173" mdate="2025-11-19">
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="61/3906">Yang Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="20/7816">Jingkai Yang</author>
+<author pid="229/6363">Yichuan Ma</author>
+<author pid="36/2423">Yiming Sun</author>
+<author pid="342/7663">Hailin Wen</author>
+<author pid="51/2773">Jiaqi Liu</author>
+<author pid="223/9427">Jinyu Cai</author>
+<author pid="362/5926">Yingzi Ma</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>MULTI: Multimodal Understanding Leaderboard with Text and Images.</title>
+<year>2024</year>
+<volume>abs/2402.03173</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2402.03173</ee>
+<url>db/journals/corr/corr2402.html#abs-2402-03173</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2402-18258" mdate="2024-04-02">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="35/6161">Sheng Jiang</author>
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>A BiRGAT Model for Multi-intent Spoken Language Understanding with Hierarchical Semantic Frames.</title>
+<year>2024</year>
+<volume>abs/2402.18258</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2402.18258</ee>
+<url>db/journals/corr/corr2402.html#abs-2402-18258</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2402-18262" mdate="2025-11-19">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="97/347">Da Ma</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Hierarchical Multimodal Pre-training for Visually Rich Webpage Understanding.</title>
+<year>2024</year>
+<volume>abs/2402.18262</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2402.18262</ee>
+<url>db/journals/corr/corr2402.html#abs-2402-18262</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2403-02574" mdate="2024-08-04">
+<author pid="55/10759">Yutong Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="321/4365">Aiwei Liu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author orcid="0000-0003-0358-3160" pid="36/172-1">Lijie Wen 0001</author>
+<title>ChatCite: LLM Agent with Human Workflow Guidance for Comparative Literature Summary.</title>
+<year>2024</year>
+<volume>abs/2403.02574</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2403.02574</ee>
+<url>db/journals/corr/corr2403.html#abs-2403-02574</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2403-18349" mdate="2024-04-10">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="97/347">Da Ma</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Rejection Improves Reliability: Training LLMs to Refuse Unknown Questions Using RL from Knowledge Feedback.</title>
+<year>2024</year>
+<volume>abs/2403.18349</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2403.18349</ee>
+<url>db/journals/corr/corr2403.html#abs-2403-18349</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2404-04748" mdate="2024-05-15">
+<author pid="375/0990">Hongchuan Zeng</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Multilingual Brain Surgeon: Large Language Models Can be Compressed Leaving No Language Behind.</title>
+<year>2024</year>
+<volume>abs/2404.04748</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2404.04748</ee>
+<url>db/journals/corr/corr2404.html#abs-2404-04748</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2404-05012" mdate="2024-05-15">
+<author pid="330/7205">Kunyao Lan</author>
+<author pid="325/9624">Cong Ming</author>
+<author pid="321/1114">Binwei Yao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="82/2416">Mengyue Wu</author>
+<title>Towards Reliable and Empathetic Depression-Diagnosis-Oriented Chats.</title>
+<year>2024</year>
+<volume>abs/2404.05012</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2404.05012</ee>
+<url>db/journals/corr/corr2404.html#abs-2404-05012</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2405-02712" mdate="2024-07-08">
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>CoE-SQL: In-Context Learning for Multi-Turn Text-to-SQL with Chain-of-Editions.</title>
+<year>2024</year>
+<volume>abs/2405.02712</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2405.02712</ee>
+<url>db/journals/corr/corr2405.html#abs-2405-02712</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2406-01392" mdate="2024-07-08">
+<author pid="97/347">Da Ma</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Sparsity-Accelerated Training for Large Language Models.</title>
+<year>2024</year>
+<volume>abs/2406.01392</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2406.01392</ee>
+<url>db/journals/corr/corr2406.html#abs-2406-01392</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2406-06962" mdate="2024-07-08">
+<author pid="157/9251">Hanqi Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="97/347">Da Ma</author>
+<author pid="148/7164">Zijian Wu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Evolving Subnetwork Training for Large Language Models.</title>
+<year>2024</year>
+<volume>abs/2406.06962</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2406.06962</ee>
+<url>db/journals/corr/corr2406.html#abs-2406-06962</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2407-01093" mdate="2025-01-13">
+<author pid="382/6951">Senyu Han</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="78/1048">Li-Min Lin</author>
+<author pid="353/8434">Zhengshan Xu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>IBSEN: Director-Actor Agent Collaboration for Controllable and Interactive Drama Script Generation.</title>
+<year>2024</year>
+<volume>abs/2407.01093</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2407.01093</ee>
+<url>db/journals/corr/corr2407.html#abs-2407-01093</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2407-10956" mdate="2026-01-31">
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="329/5621">Fangyu Lei</author>
+<author pid="355/1148">Haoyuan Wu</author>
+<author pid="342/1459">Jixuan Chen</author>
+<author pid="383/8437">Yeqiao Fu</author>
+<author pid="318/1404">Hongcheng Gao</author>
+<author pid="383/8237">Xinzhuang Xiong</author>
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="218/6279">Yuchen Mao</author>
+<author pid="05/8589">Wenjing Hu</author>
+<author pid="287/4597">Tianbao Xie</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="153/9609">Sida Wang 0001</author>
+<author pid="72/7683-2">Ruoxi Sun 0002</author>
+<author pid="130/7385">Pengcheng Yin</author>
+<author pid="80/7282">Caiming Xiong</author>
+<author pid="202/1480">Ansong Ni</author>
+<author pid="33/85-33">Qian Liu 0033</author>
+<author pid="182/8931">Victor Zhong</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="67/1014-9">Tao Yu 0009</author>
+<title>Spider2-V: How Far Are Multimodal Agents From Automating Data Science and Engineering Workflows?</title>
+<year>2024</year>
+<volume>abs/2407.10956</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2407.10956</ee>
+<url>db/journals/corr/corr2407.html#abs-2407-10956</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2409-13194" mdate="2026-09-12">
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="89/5615">Bo Chen</author>
+<author pid="388/0248">Jingpiao Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="388/1546">Liyang Wen</author>
+<author pid="14/3832">Pengyu Wang</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="388/0613">Ziping Wan</author>
+<author pid="388/0500">Yansi Li</author>
+<author pid="281/9141">Zhongyang Dai</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ChemDFM-X: Towards Large Multimodal Model for Chemistry.</title>
+<year>2024</year>
+<volume>abs/2409.13194</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2409.13194</ee>
+<url>db/journals/corr/corr2409.html#abs-2409-13194</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2409-18412" mdate="2026-09-12">
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="388/1230">Danyu Luo</author>
+<author pid="97/347">Da Ma</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author orcid="0009-0009-8582-4183" pid="46/7741">Baocai Chen</author>
+<author pid="355/4561">Zhennan Shen</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>SciDFM: A Large Language Model with Mixture-of-Experts for Science.</title>
+<year>2024</year>
+<volume>abs/2409.18412</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2409.18412</ee>
+<url>db/journals/corr/corr2409.html#abs-2409-18412</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2410-00409" mdate="2026-08-26">
+<author pid="78/4081-7">Yang Han 0007</author>
+<author pid="71/3182-11">Yiming Wang 0011</author>
+<author orcid="0000-0001-8007-2503" pid="w/RuiWang15">Rui Wang 0015</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>AlignSum: Data Pyramid Hierarchical Fine-tuning for Aligning with Human Summarization Preference.</title>
+<year>2024</year>
+<volume>abs/2410.00409</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2410.00409</ee>
+<url>db/journals/corr/corr2410.html#abs-2410-00409</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2410-11718" mdate="2025-01-13">
+<author pid="375/0990">Hongchuan Zeng</author>
+<author pid="382/6951">Senyu Han</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Converging to a Lingua Franca: Evolution of Linguistic Regions and Semantics Alignment in Multilingual Large Language Models.</title>
+<year>2024</year>
+<volume>abs/2410.11718</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2410.11718</ee>
+<url>db/journals/corr/corr2410.html#abs-2410-11718</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2410-13757" mdate="2024-11-25">
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="07/5751">Hao Tang</author>
+<author pid="388/0500">Yansi Li</author>
+<author pid="330/7205">Kunyao Lan</author>
+<author pid="264/5574">Yixuan Jiang</author>
+<author pid="63/778">Hao Zhou</author>
+<author pid="58/5675">Yixiao Wang</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>MobA: A Two-Level Agent System for Efficient Mobile Task Automation.</title>
+<year>2024</year>
+<volume>abs/2410.13757</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2410.13757</ee>
+<url>db/journals/corr/corr2410.html#abs-2410-13757</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2412-02252" mdate="2025-01-14">
+<author pid="97/347">Da Ma</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="394/6345">Yuxun Miao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="33/1366">Lei Pan</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Compressing KV Cache for Long-Context LLM Inference with Inter-Layer Attention Similarity.</title>
+<year>2024</year>
+<volume>abs/2412.02252</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2412.02252</ee>
+<url>db/journals/corr/corr2412.html#abs-2412-02252</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2412-04141" mdate="2025-01-16">
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="152/5077">Zihan Wang</author>
+<author pid="92/1606">Hang Zheng</author>
+<author pid="97/347">Da Ma</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="283/9278-5">Shuai Fan 0005</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Reducing Tool Hallucination via Reliability Alignment.</title>
+<year>2024</year>
+<volume>abs/2412.04141</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2412.04141</ee>
+<url>db/journals/corr/corr2412.html#abs-2412-04141</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2412-18910" mdate="2026-11-07">
+<author pid="335/8386">Situo Zhang</author>
+<author orcid="0009-0008-7959-0336" pid="367/5358">Hankun Wang</author>
+<author pid="97/347">Da Ma</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="330/7205">Kunyao Lan</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>AdaEAGLE: Optimizing Speculative Decoding via Explicit Modeling of Adaptive Draft Structures.</title>
+<year>2024</year>
+<volume>abs/2412.18910</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2412.18910</ee>
+<url>db/journals/corr/corr2412.html#abs-2412-18910</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2412-19994" mdate="2026-09-12">
+<author pid="78/4081-7">Yang Han 0007</author>
+<author pid="388/0613">Ziping Wan</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="24/1518-25">Xin Chen 0025</author>
+<title>From Generalist to Specialist: A Survey of Large Language Models for Chemistry.</title>
+<year>2024</year>
+<volume>abs/2412.19994</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2412.19994</ee>
+<url>db/journals/corr/corr2412.html#abs-2412-19994</url>
+<stream>streams/journals/corr</stream>
+</article>
+</r>
+<r><article key="journals/pami/CaoCLZXZY23" mdate="2023-10-14">
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author orcid="0000-0001-8687-4806" pid="69/157-2">Lu Chen 0002</author>
+<author orcid="0000-0003-0118-0069" pid="90/1439">Jieyu Li</author>
+<author orcid="0000-0003-1152-4355" pid="348/6967">Hanchong Zhang</author>
+<author orcid="0000-0002-6770-6564" pid="314/8140">Hongshen Xu</author>
+<author orcid="0000-0003-4500-3515" pid="248/9113">Wangyou Zhang</author>
+<author orcid="0000-0002-7102-9826" pid="197/1322-4">Kai Yu 0004</author>
+<title>A Heterogeneous Graph to Abstract Syntax Tree Framework for Text-to-SQL.</title>
+<pages>13796-13813</pages>
+<year>2023</year>
+<month>November</month>
+<volume>45</volume>
+<journal>IEEE Trans. Pattern Anal. Mach. Intell.</journal>
+<number>11</number>
+<ee>https://doi.org/10.1109/TPAMI.2023.3298895</ee>
+<url>db/journals/pami/pami45.html#CaoCLZXZY23</url>
+</article>
+</r>
+<r><article key="journals/tacl/ChenLCZWY23" mdate="2024-06-19">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="82/2416">Mengyue Wu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>OPAL: Ontology-Aware Pretrained Language Model for End-to-End Task-Oriented Dialogue.</title>
+<pages>68-84</pages>
+<year>2023</year>
+<volume>11</volume>
+<journal>Trans. Assoc. Comput. Linguistics</journal>
+<ee type="oa">https://doi.org/10.1162/tacl_a_00534</ee>
+<url>db/journals/tacl/tacl11.html#ChenLCZWY23</url>
+</article>
+</r>
+<r><inproceedings key="conf/acl/LiCCZX0Z023" mdate="2024-04-02">
+<author pid="90/1439">Jieyu Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author orcid="0000-0003-1152-4355" pid="348/6967">Hanchong Zhang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Exploring Schema Generalizability of Text-to-SQL.</title>
+<pages>1344-1360</pages>
+<year>2023</year>
+<booktitle>ACL (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2023.findings-acl.87</ee>
+<ee type="oa">https://aclanthology.org/2023.findings-acl.87</ee>
+<crossref>conf/acl/2023f</crossref>
+<url>db/conf/acl/acl2023f.html#LiCCZX0Z023</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/ZhangLCCZH0023" mdate="2024-04-02">
+<author orcid="0000-0003-1152-4355" pid="348/6967">Hanchong Zhang</author>
+<author pid="90/1439">Jieyu Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="58/463">Yunyan Zhang</author>
+<author pid="39/6301">Yu Huang</author>
+<author pid="44/6510">Yefeng Zheng 0001</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>CSS: A Large-scale Cross-schema Chinese Text-to-SQL Medical Dataset.</title>
+<pages>6970-6983</pages>
+<year>2023</year>
+<booktitle>ACL (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2023.findings-acl.435</ee>
+<ee type="oa">https://aclanthology.org/2023.findings-acl.435</ee>
+<crossref>conf/acl/2023f</crossref>
+<url>db/conf/acl/acl2023f.html#ZhangLCCZH0023</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/ZhangCCX023" mdate="2024-05-07">
+<author orcid="0000-0003-1152-4355" pid="348/6967">Hanchong Zhang</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ACT-SQL: In-Context Learning for Text-to-SQL with Automatically-Generated Chain-of-Thought.</title>
+<pages>3501-3532</pages>
+<year>2023</year>
+<booktitle>EMNLP (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2023.findings-emnlp.227</ee>
+<ee type="oa">https://aclanthology.org/2023.findings-emnlp.227</ee>
+<crossref>conf/emnlp/2023f</crossref>
+<url>db/conf/emnlp/emnlp2023f.html#ZhangCCX023</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/interspeech/LiCY23" mdate="2025-01-13">
+<author pid="147/8463">Guangpeng Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>How ChatGPT is Robust for Spoken Language Understanding?</title>
+<pages>2163-2167</pages>
+<year>2023</year>
+<booktitle>INTERSPEECH</booktitle>
+<ee type="oa">https://doi.org/10.21437/Interspeech.2023-1466</ee>
+<crossref>conf/interspeech/2023</crossref>
+<url>db/conf/interspeech/interspeech2023.html#LiCY23</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nips/ZhangCZXZ023" mdate="2025-11-19">
+<author pid="87/1243">Danyang Zhang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Large Language Models Are Semi-Parametric Reinforcement Learning Agents.</title>
+<year>2023</year>
+<booktitle>NeurIPS</booktitle>
+<ee type="oa">http://papers.nips.cc/paper_files/paper/2023/hash/f6b22ac37beb5da61efd4882082c9ecd-Abstract-Conference.html</ee>
+<crossref>conf/nips/2023</crossref>
+<url>db/conf/nips/neurips2023.html#ZhangCZXZ023</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2305-08144" mdate="2025-03-03">
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Mobile-Env: A Universal Platform for Training and Evaluation of Mobile Interaction.</title>
+<year>2023</year>
+<volume>abs/2305.08144</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2305.08144</ee>
+<url>db/journals/corr/corr2305.html#abs-2305-08144</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2305-15891" mdate="2024-04-02">
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="90/1439">Jieyu Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="58/463">Yunyan Zhang</author>
+<author pid="39/6301">Yu Huang</author>
+<author pid="44/6510">Yefeng Zheng 0001</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>CSS: A Large-scale Cross-schema Chinese Text-to-SQL Medical Dataset.</title>
+<year>2023</year>
+<volume>abs/2305.15891</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2305.15891</ee>
+<url>db/journals/corr/corr2305.html#abs-2305-15891</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2306-07929" mdate="2025-11-19">
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="335/8386">Situo Zhang</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Large Language Model Is Semi-Parametric Reinforcement Learning Agent.</title>
+<year>2023</year>
+<volume>abs/2306.07929</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2306.07929</ee>
+<url>db/journals/corr/corr2306.html#abs-2306-07929</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2308-13149" mdate="2026-08-26">
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="78/4081-7">Yang Han 0007</author>
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="97/347">Da Ma</author>
+<author pid="355/4561">Zhennan Shen</author>
+<author pid="46/7741">Baocai Chen</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>SciEval: A Multi-Level Large Language Model Evaluation Benchmark for Scientific Research.</title>
+<year>2023</year>
+<volume>abs/2308.13149</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2308.13149</ee>
+<url>db/journals/corr/corr2308.html#abs-2308-13149</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2310-17342" mdate="2024-04-02">
+<author pid="348/6967">Hanchong Zhang</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ACT-SQL: In-Context Learning for Text-to-SQL with Automatically-Generated Chain-of-Thought.</title>
+<year>2023</year>
+<volume>abs/2310.17342</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2310.17342</ee>
+<url>db/journals/corr/corr2310.html#abs-2310-17342</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2310-18662" mdate="2024-04-02">
+<author pid="244/9541">Ruisheng Cao</author>
+<author orcid="0000-0003-1152-4355" pid="348/6967">Hanchong Zhang</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="90/1439">Jieyu Li</author>
+<author pid="97/347">Da Ma</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ASTormer: An AST Structure-aware Transformer Decoder for Text-to-SQL.</title>
+<year>2023</year>
+<volume>abs/2310.18662</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2310.18662</ee>
+<url>db/journals/corr/corr2310.html#abs-2310-18662</url>
+</article>
+</r>
+<r><inproceedings key="conf/emnlp/YaoSZDWCWY22" mdate="2023-08-10">
+<author pid="321/1114">Binwei Yao</author>
+<author pid="27/5694">Chao Shi</author>
+<author pid="321/0667">Likai Zou</author>
+<author pid="315/6361">Lingfeng Dai</author>
+<author pid="82/2416">Mengyue Wu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="78/6727">Zhen Wang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>D4: a Chinese Dialogue Dataset for Depression-Diagnosis-Oriented Chat.</title>
+<pages>2438-2459</pages>
+<year>2022</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2022.emnlp-main.156</ee>
+<ee type="oa">https://aclanthology.org/2022.emnlp-main.156</ee>
+<crossref>conf/emnlp/2022</crossref>
+<url>db/conf/emnlp/emnlp2022.html#YaoSZDWCWY22</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/SunCCDZY22" mdate="2023-08-10">
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="321/0812">Tianle Dai</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>META-GUI: Towards Multi-modal Conversational Agents on Mobile GUI.</title>
+<pages>6699-6712</pages>
+<year>2022</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2022.emnlp-main.449</ee>
+<ee type="oa">https://aclanthology.org/2022.emnlp-main.449</ee>
+<crossref>conf/emnlp/2022</crossref>
+<url>db/conf/emnlp/emnlp2022.html#SunCCDZY22</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/ChenC00L22" mdate="2026-04-23">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="11/8555-8">Bei Chen 0008</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="37/1917">Jian-Guang Lou</author>
+<title>AdapterShare: Task Correlation Modeling with Adapter Differentiation.</title>
+<pages>10645-10651</pages>
+<year>2022</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2022.emnlp-main.728</ee>
+<ee type="oa">https://aclanthology.org/2022.emnlp-main.728</ee>
+<crossref>conf/emnlp/2022</crossref>
+<url>db/conf/emnlp/emnlp2022.html#ChenC00L22</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icassp/DaiCZY22" mdate="2023-04-29">
+<author pid="315/6361">Lingfeng Dai</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="119/1899">Zhikai Zhou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>LatticeBART: Lattice-to-Lattice Pre-Training for Speech Recognition.</title>
+<pages>6112-6116</pages>
+<year>2022</year>
+<booktitle>ICASSP</booktitle>
+<ee>https://doi.org/10.1109/ICASSP43922.2022.9746796</ee>
+<crossref>conf/icassp/2022</crossref>
+<url>db/conf/icassp/icassp2022.html#DaiCZY22</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/naacl/ZhaoCCXC022" mdate="2025-11-19">
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>TIE: Topological Information Enhanced Structural Reading Comprehension on Web Pages.</title>
+<pages>1808-1821</pages>
+<year>2022</year>
+<booktitle>NAACL-HLT</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2022.naacl-main.132</ee>
+<ee type="oa">https://aclanthology.org/2022.naacl-main.132</ee>
+<crossref>conf/naacl/2022</crossref>
+<url>db/conf/naacl/naacl2022.html#ZhaoCCXC022</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/sigdial/ChenCCQLZL022" mdate="2026-04-23">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="11/8555-8">Bei Chen 0008</author>
+<author pid="213/9481">Libo Qin 0001</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="37/1917">Jian-Guang Lou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>UniDU: Towards A Unified Generative Dialogue Understanding Framework.</title>
+<pages>442-455</pages>
+<year>2022</year>
+<booktitle>SIGDIAL</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2022.sigdial-1.43</ee>
+<ee type="oa">https://aclanthology.org/2022.sigdial-1.43</ee>
+<crossref>conf/sigdial/2022</crossref>
+<url>db/conf/sigdial/sigdial2022.html#ChenCCQLZL022</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2204-04637" mdate="2026-04-23">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="11/8555-8">Bei Chen 0008</author>
+<author pid="213/9481">Libo Qin 0001</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="37/1917">Jian-Guang Lou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>UniDU: Towards A Unified Generative Dialogue Understanding Framework.</title>
+<year>2022</year>
+<volume>abs/2204.04637</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2204.04637</ee>
+<url>db/journals/corr/corr2204.html#abs-2204-04637</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2205-06435" mdate="2025-11-19">
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="314/8140">Hongshen Xu</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>TIE: Topological Information Enhanced Structural Reading Comprehension on Web Pages.</title>
+<year>2022</year>
+<volume>abs/2205.06435</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2205.06435</ee>
+<url>db/journals/corr/corr2205.html#abs-2205-06435</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2205-11029" mdate="2022-07-13">
+<author pid="321/0762">Liangtai Sun</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="321/0812">Tianle Dai</author>
+<author pid="149/1342">Zichen Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>META-GUI: Towards Multi-modal Conversational Agents on Mobile GUI.</title>
+<year>2022</year>
+<volume>abs/2205.11029</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2205.11029</ee>
+<url>db/journals/corr/corr2205.html#abs-2205-11029</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2205-11764" mdate="2026-02-25">
+<author pid="321/1114">Binwei Yao</author>
+<author pid="27/5694">Chao Shi</author>
+<author pid="321/0667">Likai Zou</author>
+<author pid="315/6361">Lingfeng Dai</author>
+<author orcid="0000-0002-5599-8707" pid="82/2416">Mengyue Wu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="78/6727">Zhen Wang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>D4: a Chinese Dialogue Dataset for Depression-Diagnosis-Oriented Chat.</title>
+<year>2022</year>
+<volume>abs/2205.11764</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2205.11764</ee>
+<url>db/journals/corr/corr2205.html#abs-2205-11764</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2205-12662" mdate="2026-04-23">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="321/0727">Jijia Bao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="97/347">Da Ma</author>
+<author pid="11/8555-8">Bei Chen 0008</author>
+<author orcid="0000-0002-5599-8707" pid="82/2416">Mengyue Wu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="37/1917">Jian-Guang Lou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>DialogZoo: Large-Scale Dialog-Oriented Task Learning.</title>
+<year>2022</year>
+<volume>abs/2205.12662</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2205.12662</ee>
+<url>db/journals/corr/corr2205.html#abs-2205-12662</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2209-04595" mdate="2026-02-25">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author orcid="0000-0002-5599-8707" pid="82/2416">Mengyue Wu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>OPAL: Ontology-Aware Pretrained Language Model for End-to-End Task-Oriented Dialogue.</title>
+<year>2022</year>
+<volume>abs/2209.04595</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2209.04595</ee>
+<url>db/journals/corr/corr2209.html#abs-2209-04595</url>
+</article>
+</r>
+<r><inproceedings key="conf/aaai/LyuCZ021" mdate="2023-09-04">
+<author pid="268/1001">Boer Lyu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>LET: Linguistic Knowledge Enhanced Graph Transformer for Chinese Short Text Matching.</title>
+<pages>13498-13506</pages>
+<year>2021</year>
+<booktitle>AAAI</booktitle>
+<ee type="oa">https://doi.org/10.1609/aaai.v35i15.17592</ee>
+<crossref>conf/aaai/2021</crossref>
+<url>db/conf/aaai/aaai2021.html#LyuCZ021</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/CaoC0ZZ020" mdate="2025-01-19">
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations.</title>
+<pages>2541-2555</pages>
+<year>2021</year>
+<booktitle>ACL/IJCNLP (1)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2021.acl-long.198</ee>
+<ee type="oa">https://aclanthology.org/2021.acl-long.198</ee>
+<ee>https://www.wikidata.org/entity/Q131458723</ee>
+<crossref>conf/acl/2021-1</crossref>
+<url>db/conf/acl/acl2021-1.html#CaoC0ZZ020</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/ChenCLCMWY21" mdate="2022-06-23">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="157/9251">Hanqi Li</author>
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="97/347">Da Ma</author>
+<author pid="82/2416">Mengyue Wu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Decoupled Dialogue Modeling and Semantic Parsing for Multi-Turn Text-to-SQL.</title>
+<pages>3063-3074</pages>
+<year>2021</year>
+<booktitle>ACL/IJCNLP (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2021.findings-acl.270</ee>
+<ee type="oa">https://aclanthology.org/2021.findings-acl.270</ee>
+<crossref>conf/acl/2021f</crossref>
+<url>db/conf/acl/acl2021f.html#ChenCLCMWY21</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/ChenZCJZLX021" mdate="2025-11-19">
+<author pid="59/7651">Xingyu Chen</author>
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="284/0699">Jiabao Ji</author>
+<author orcid="0009-0001-4958-5017" pid="87/1243">Danyang Zhang</author>
+<author pid="63/9431">Ao Luo</author>
+<author pid="203/0096">Yuxuan Xiong</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>WebSRC: A Dataset for Web-Based Structural Reading Comprehension.</title>
+<pages>4173-4185</pages>
+<year>2021</year>
+<booktitle>EMNLP (1)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2021.emnlp-main.343</ee>
+<ee type="oa">https://aclanthology.org/2021.emnlp-main.343</ee>
+<crossref>conf/emnlp/2021-1</crossref>
+<url>db/conf/emnlp/emnlp2021-1.html#ChenZCJZLX021</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/LyuC021" mdate="2022-01-20">
+<author pid="268/1001">Boer Lyu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Glyph Enhanced Chinese Character Pre-Training for Lexical Sememe Prediction.</title>
+<pages>4549-4555</pages>
+<year>2021</year>
+<booktitle>EMNLP (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2021.findings-emnlp.386</ee>
+<ee type="oa">https://aclanthology.org/2021.findings-emnlp.386</ee>
+<crossref>conf/emnlp/2021f</crossref>
+<url>db/conf/emnlp/emnlp2021f.html#LyuC021</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/naacl/ChenCZCXZY21" mdate="2022-06-23">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="123/2241">Zihan Xu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ShadowGNN: Graph Projection Neural Network for Text-to-SQL Parser.</title>
+<pages>5567-5577</pages>
+<year>2021</year>
+<booktitle>NAACL-HLT</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2021.naacl-main.441</ee>
+<ee type="oa">https://aclanthology.org/2021.naacl-main.441/</ee>
+<crossref>conf/naacl/2021</crossref>
+<url>db/conf/naacl/naacl2021.html#ChenCZCXZY21</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nlpcc/ZhuCCCMY21" mdate="2021-10-14">
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="95/92">Qingliang Miao</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Few-Shot NLU with Vector Projection Distance and Abstract Triangular CRF.</title>
+<pages>505-516</pages>
+<year>2021</year>
+<booktitle>NLPCC (1)</booktitle>
+<ee>https://doi.org/10.1007/978-3-030-88480-2_40</ee>
+<crossref>conf/nlpcc/2021-1</crossref>
+<url>db/conf/nlpcc/nlpcc2021-1.html#ZhuCCCMY21</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nlpcc/ZhaoCY21" mdate="2022-04-13">
+<author pid="45/2091">Yao Zhao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Relation-Aware Multi-hop Reasoning forVisual Dialog.</title>
+<pages>810-821</pages>
+<year>2021</year>
+<booktitle>NLPCC (1)</booktitle>
+<ee>https://doi.org/10.1007/978-3-030-88480-2_65</ee>
+<crossref>conf/nlpcc/2021-1</crossref>
+<url>db/conf/nlpcc/nlpcc2021-1.html#ZhaoCY21</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2101-09465" mdate="2026-10-01">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="59/7651">Xingyu Chen</author>
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="87/1243">Danyang Zhang</author>
+<author pid="284/0699">Jiabao Ji</author>
+<author pid="63/9431">Ao Luo</author>
+<author pid="203/0096">Yuxuan Xiong</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>WebSRC: A Dataset for Web-Based Structural Reading Comprehension.</title>
+<year>2021</year>
+<volume>abs/2101.09465</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2101.09465</ee>
+<url>db/journals/corr/corr2101.html#abs-2101-09465</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2102-12671" mdate="2026-10-01">
+<author pid="268/1001">Boer Lyu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>LET: Linguistic Knowledge Enhanced Graph Transformer for Chinese Short Text Matching.</title>
+<year>2021</year>
+<volume>abs/2102.12671</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2102.12671</ee>
+<url>db/journals/corr/corr2102.html#abs-2102-12671</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2104-04689" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="123/2241">Zihan Xu</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>ShadowGNN: Graph Projection Neural Network for Text-to-SQL Parser.</title>
+<year>2021</year>
+<volume>abs/2104.04689</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2104.04689</ee>
+<url>db/journals/corr/corr2104.html#abs-2104-04689</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2106-01093" mdate="2026-10-01">
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations.</title>
+<year>2021</year>
+<volume>abs/2106.01093</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2106.01093</ee>
+<url>db/journals/corr/corr2106.html#abs-2106-01093</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2106-02282" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="157/9251">Hanqi Li</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="97/347">Da Ma</author>
+<author pid="82/2416">Mengyue Wu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Decoupled Dialogue Modeling and Semantic Parsing for Multi-Turn Text-to-SQL.</title>
+<year>2021</year>
+<volume>abs/2106.02282</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2106.02282</ee>
+<url>db/journals/corr/corr2106.html#abs-2106-02282</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2112-04999" mdate="2026-10-01">
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="95/92">Qingliang Miao</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Few-Shot NLU with Vector Projection Distance and Abstract Triangular CRF.</title>
+<year>2021</year>
+<volume>abs/2112.04999</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2112.04999</ee>
+<url>db/journals/corr/corr2112.html#abs-2112-04999</url>
+</article>
+</r>
+<r><article key="journals/taslp/ChenCLY20" mdate="2020-10-06">
+<author orcid="0000-0003-4180-8455" pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="132/3090">Xiaoyuan Liu</author>
+<author orcid="0000-0002-7102-9826" pid="197/1322-4">Kai Yu 0004</author>
+<title>Distributed Structured Actor-Critic Reinforcement Learning for Universal Dialogue Management.</title>
+<pages>2400-2411</pages>
+<year>2020</year>
+<volume>28</volume>
+<journal>IEEE ACM Trans. Audio Speech Lang. Process.</journal>
+<ee>https://doi.org/10.1109/TASLP.2020.3013392</ee>
+<url>db/journals/taslp/taslp28.html#ChenCLY20</url>
+</article>
+</r>
+<r><inproceedings key="conf/aaai/0002LWZT020" mdate="2023-09-04">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="266/4443">Boer Lv</author>
+<author pid="09/404">Chi Wang</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="193/7851">Bowen Tan</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Schema-Guided Multi-Domain Dialogue State Tracking with Graph Attention Neural Networks.</title>
+<pages>7521-7528</pages>
+<year>2020</year>
+<booktitle>AAAI</booktitle>
+<ee type="oa">https://doi.org/10.1609/aaai.v34i05.6250</ee>
+<crossref>conf/aaai/2020</crossref>
+<url>db/conf/aaai/aaai2020.html#0002LWZT020</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/aaai/ZhaoCCY20" mdate="2023-09-04">
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Semi-Supervised Text Simplification with Back-Translation and Asymmetric Denoising Autoencoders.</title>
+<pages>9668-9675</pages>
+<year>2020</year>
+<booktitle>AAAI</booktitle>
+<ee type="oa">https://doi.org/10.1609/aaai.v34i05.6515</ee>
+<crossref>conf/aaai/2020</crossref>
+<url>db/conf/aaai/aaai2020.html#ZhaoCCY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/ZhaoCCCZY20" mdate="2022-06-23">
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Line Graph Enhanced AMR-to-Text Generation with Mix-Order Graph Attention Networks.</title>
+<pages>732-741</pages>
+<year>2020</year>
+<booktitle>ACL</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2020.acl-main.67</ee>
+<ee type="oa">https://aclanthology.org/2020.acl-main.67/</ee>
+<crossref>conf/acl/2020</crossref>
+<url>db/conf/acl/acl2020.html#ZhaoCCCZY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/ChenZLJCZY20" mdate="2021-08-06">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="268/1001">Boer Lyu</author>
+<author pid="268/1143">Lesheng Jin</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Neural Graph Matching Networks for Chinese Short Text Matching.</title>
+<pages>6152-6158</pages>
+<year>2020</year>
+<booktitle>ACL</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2020.acl-main.547</ee>
+<ee type="oa">https://aclanthology.org/2020.acl-main.547/</ee>
+<crossref>conf/acl/2020</crossref>
+<url>db/conf/acl/acl2020.html#ChenZLJCZY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/acl/CaoZYLMZCY20" mdate="2022-06-23">
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="177/3158">Chenyu Yang</author>
+<author pid="10/2639-19">Chen Liu 0019</author>
+<author pid="258/9035">Rao Ma</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Unsupervised Dual Paraphrasing for Two-stage Semantic Parsing.</title>
+<pages>6806-6817</pages>
+<year>2020</year>
+<booktitle>ACL</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2020.acl-main.608</ee>
+<ee type="oa">https://aclanthology.org/2020.acl-main.608/</ee>
+<crossref>conf/acl/2020</crossref>
+<url>db/conf/acl/acl2020.html#CaoZYLMZCY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/ZhuL0020" mdate="2021-08-06">
+<author pid="160/8144">Su Zhu</author>
+<author pid="90/1439">Jieyu Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Efficient Context and Schema Fusion Networks for Multi-Domain Dialogue State Tracking.</title>
+<pages>766-781</pages>
+<year>2020</year>
+<booktitle>EMNLP (Findings)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/2020.findings-emnlp.68</ee>
+<ee type="oa">https://aclanthology.org/2020.findings-emnlp.68/</ee>
+<crossref>conf/emnlp/2020f</crossref>
+<url>db/conf/emnlp/emnlp2020f.html#ZhuL0020</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icassp/MaLLCY20" mdate="2022-05-18">
+<author pid="258/9035">Rao Ma</author>
+<author pid="17/5705">Hao Li</author>
+<author orcid="0000-0003-3067-8333" pid="95/2446-18">Qi Liu 0018</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Neural Lattice Search for Speech Recognition.</title>
+<pages>7794-7798</pages>
+<year>2020</year>
+<booktitle>ICASSP</booktitle>
+<ee>https://doi.org/10.1109/ICASSP40776.2020.9054109</ee>
+<crossref>conf/icassp/2020</crossref>
+<url>db/conf/icassp/icassp2020.html#MaLLCY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icassp/MaJLCY20" mdate="2022-05-18">
+<author pid="258/9035">Rao Ma</author>
+<author pid="268/1143">Lesheng Jin</author>
+<author orcid="0000-0003-3067-8333" pid="95/2446-18">Qi Liu 0018</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Addressing the Polysemy Problem in Language Modeling with Attentional Multi-Sense Embeddings.</title>
+<pages>8129-8133</pages>
+<year>2020</year>
+<booktitle>ICASSP</booktitle>
+<ee>https://doi.org/10.1109/ICASSP40776.2020.9053503</ee>
+<crossref>conf/icassp/2020</crossref>
+<url>db/conf/icassp/icassp2020.html#MaJLCY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/interspeech/LiuZZC0020" mdate="2022-06-23">
+<author pid="10/2639-19">Chen Liu 0019</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="42/2820">Zijian Zhao</author>
+<author orcid="0000-0003-4635-4368" pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Jointly Encoding Word Confusion Network and Dialogue Context with BERT for Spoken Language Understanding.</title>
+<pages>871-875</pages>
+<year>2020</year>
+<booktitle>INTERSPEECH</booktitle>
+<ee type="oa">https://doi.org/10.21437/Interspeech.2020-1632</ee>
+<crossref>conf/interspeech/2020</crossref>
+<url>db/conf/interspeech/interspeech2020.html#LiuZZC0020</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nlpcc/XuCCZY20" mdate="2020-10-08">
+<author pid="123/2241">Zihan Xu</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Memory Attention Neural Network for Multi-domain Dialogue State Tracking.</title>
+<pages>41-52</pages>
+<year>2020</year>
+<booktitle>NLPCC (1)</booktitle>
+<ee>https://doi.org/10.1007/978-3-030-60450-9_4</ee>
+<crossref>conf/nlpcc/2020-1</crossref>
+<url>db/conf/nlpcc/nlpcc2020-1.html#XuCCZY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nlpcc/LiuZCY20" mdate="2021-05-05">
+<author pid="10/2639-19">Chen Liu 0019</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Robust Spoken Language Understanding with RL-Based Value Error Recovery.</title>
+<pages>78-90</pages>
+<year>2020</year>
+<booktitle>NLPCC (1)</booktitle>
+<ee>https://doi.org/10.1007/978-3-030-60450-9_7</ee>
+<crossref>conf/nlpcc/2020-1</crossref>
+<url>db/conf/nlpcc/nlpcc2020-1.html#LiuZCY20</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/nlpcc/ZhaoLCLMY20" mdate="2025-11-19">
+<author orcid="0009-0000-6832-8107" pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="95/2446-18">Qi Liu 0018</author>
+<author pid="258/9035">Rao Ma</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>An Investigation on Different Underlying Quantization Schemes for Pre-trained Language Models.</title>
+<pages>359-371</pages>
+<year>2020</year>
+<booktitle>NLPCC (1)</booktitle>
+<ee>https://doi.org/10.1007/978-3-030-60450-9_29</ee>
+<crossref>conf/nlpcc/2020-1</crossref>
+<url>db/conf/nlpcc/nlpcc2020-1.html#ZhaoLCLMY20</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2004-03386" mdate="2026-10-01">
+<author pid="160/8144">Su Zhu</author>
+<author pid="90/1439">Jieyu Li</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Efficient Context and Schema Fusion Networks for Multi-Domain Dialogue State Tracking.</title>
+<year>2020</year>
+<volume>abs/2004.03386</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2004.03386</ee>
+<url>db/journals/corr/corr2004.html#abs-2004-03386</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2004-14693" mdate="2026-10-01">
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Semi-Supervised Text Simplification with Back-Translation and Asymmetric Denoising Autoencoders.</title>
+<year>2020</year>
+<volume>abs/2004.14693</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2004.14693</ee>
+<url>db/journals/corr/corr2004.html#abs-2004-14693</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2005-11640" mdate="2026-10-01">
+<author pid="10/2639-19">Chen Liu 0019</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="42/2820">Zijian Zhao</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Jointly Encoding Word Confusion Network and Dialogue Context with BERT for Spoken Language Understanding.</title>
+<year>2020</year>
+<volume>abs/2005.11640</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2005.11640</ee>
+<url>db/journals/corr/corr2005.html#abs-2005-11640</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2005-13485" mdate="2026-10-01">
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="177/3158">Chenyu Yang</author>
+<author pid="10/2639-19">Chen Liu 0019</author>
+<author pid="258/9035">Rao Ma</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Unsupervised Dual Paraphrasing for Two-stage Semantic Parsing.</title>
+<year>2020</year>
+<volume>abs/2005.13485</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2005.13485</ee>
+<url>db/journals/corr/corr2005.html#abs-2005-13485</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-03095" mdate="2026-10-01">
+<author pid="10/2639-19">Chen Liu 0019</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Robust Spoken Language Understanding with RL-based Value Error Recovery.</title>
+<year>2020</year>
+<volume>abs/2009.03095</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.03095</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-03095</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-09568" mdate="2026-10-01">
+<author pid="160/8144">Su Zhu</author>
+<author pid="244/9541">Ruisheng Cao</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Vector Projection Network for Few-shot Slot Tagging in Natural Language Understanding.</title>
+<year>2020</year>
+<volume>abs/2009.09568</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.09568</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-09568</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-10321" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="65/5138">Xiang Zhou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Deep Reinforcement Learning for On-line Dialogue State Tracking.</title>
+<year>2020</year>
+<volume>abs/2009.10321</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.10321</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-10321</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-10326" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="132/3090">Xiaoyuan Liu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Distributed Structured Actor-Critic Reinforcement Learning for Universal Dialogue Management.</title>
+<year>2020</year>
+<volume>abs/2009.10326</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.10326</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-10326</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-10355" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="132/3090">Xiaoyuan Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Structured Hierarchical Dialogue Policy with Graph Neural Networks.</title>
+<year>2020</year>
+<volume>abs/2009.10355</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.10355</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-10355</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-10430" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Dual Learning for Dialogue State Tracking.</title>
+<year>2020</year>
+<volume>abs/2009.10430</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.10430</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-10430</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2009-10435" mdate="2026-10-01">
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="123/2241">Zihan Xu</author>
+<author pid="86/8139">Yanbin Zhao</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>CREDIT: Coarse-to-Fine Sequence Generation for Dialogue State Tracking.</title>
+<year>2020</year>
+<volume>abs/2009.10435</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2009.10435</ee>
+<url>db/journals/corr/corr2009.html#abs-2009-10435</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-2010-07109" mdate="2026-10-01">
+<author pid="216/4838-1">Zihan Zhao 0001</author>
+<author pid="275/9143">Yuncong Liu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="95/2446-18">Qi Liu 0018</author>
+<author pid="258/9035">Rao Ma</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>An Investigation on Different Underlying Quantization Schemes for Pre-trained Language Models.</title>
+<year>2020</year>
+<volume>abs/2010.07109</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.2010.07109</ee>
+<url>db/journals/corr/corr2010.html#abs-2010-07109</url>
+</article>
+</r>
+<r><article key="journals/taslp/ChenCTLGY19" mdate="2025-01-19">
+<author orcid="0000-0001-8687-4806" pid="69/157-2">Lu Chen 0002</author>
+<author orcid="0000-0003-4180-8455" pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="193/7851">Bowen Tan</author>
+<author pid="224/6023">Sishan Long</author>
+<author orcid="0000-0003-0318-9147" pid="27/7520">Milica Gasic</author>
+<author orcid="0000-0002-7102-9826" pid="197/1322-4">Kai Yu 0004</author>
+<title>AgentGraph: Toward Universal Dialogue Management With Structured Deep Reinforcement Learning.</title>
+<pages>1378-1391</pages>
+<year>2019</year>
+<volume>27</volume>
+<journal>IEEE ACM Trans. Audio Speech Lang. Process.</journal>
+<number>9</number>
+<ee>https://doi.org/10.1109/TASLP.2019.2919872</ee>
+<ee>https://www.wikidata.org/entity/Q127761199</ee>
+<url>db/journals/taslp/taslp27.html#ChenCTLGY19</url>
+</article>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-1905-11259" mdate="2026-10-01">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="193/7851">Bowen Tan</author>
+<author pid="224/6023">Sishan Long</author>
+<author pid="27/7520">Milica Gasic</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>AgentGraph: Towards Universal Dialogue Management with Structured Deep Reinforcement Learning.</title>
+<year>2019</year>
+<volume>abs/1905.11259</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.1905.11259</ee>
+<url>db/journals/corr/corr1905.html#abs-1905-11259</url>
+</article>
+</r>
+<r><inproceedings key="conf/coling/ChenTLY18" mdate="2021-08-06">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="193/7851">Bowen Tan</author>
+<author pid="224/6023">Sishan Long</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Structured Dialogue Policy with Graph Neural Networks.</title>
+<pages>1257-1268</pages>
+<year>2018</year>
+<booktitle>COLING</booktitle>
+<ee type="oa">https://aclanthology.org/C18-1107/</ee>
+<crossref>conf/coling/2018</crossref>
+<url>db/conf/coling/coling2018.html#ChenTLY18</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/RenXCY18" mdate="2021-08-06">
+<author pid="68/7844">Liliang Ren</author>
+<author pid="223/9792">Kaige Xie</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Towards Universal Dialogue State Tracking.</title>
+<pages>2780-2786</pages>
+<year>2018</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/d18-1299</ee>
+<ee type="oa">https://aclanthology.org/D18-1299/</ee>
+<crossref>conf/emnlp/2018</crossref>
+<url>db/conf/emnlp/emnlp2018.html#RenXCY18</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/icassp/ChenCCTGY18" mdate="2019-09-27">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="41/4917">Cheng Chang</author>
+<author pid="05/1539-6">Zhi Chen 0006</author>
+<author pid="193/7851">Bowen Tan</author>
+<author pid="27/7520">Milica Gasic</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Policy Adaptation for Deep Reinforcement Learning-Based Dialogue Management.</title>
+<pages>6074-6078</pages>
+<year>2018</year>
+<booktitle>ICASSP</booktitle>
+<ee>https://doi.org/10.1109/ICASSP.2018.8462272</ee>
+<crossref>conf/icassp/2018</crossref>
+<url>db/conf/icassp/icassp2018.html#ChenCCTGY18</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/sigdial/XieCRCY18" mdate="2021-08-06">
+<author pid="223/9792">Kaige Xie</author>
+<author pid="41/4917">Cheng Chang</author>
+<author pid="68/7844">Liliang Ren</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Cost-Sensitive Active Learning for Dialogue State Tracking.</title>
+<pages>209-213</pages>
+<year>2018</year>
+<booktitle>SIGDIAL Conference</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/w18-5022</ee>
+<ee type="oa">https://aclanthology.org/W18-5022/</ee>
+<crossref>conf/sigdial/2018</crossref>
+<url>db/conf/sigdial/sigdial2018.html#XieCRCY18</url>
+</inproceedings>
+</r>
+<r><article publtype="informal" key="journals/corr/abs-1810-09587" mdate="2026-10-01">
+<author pid="68/7844">Liliang Ren</author>
+<author pid="223/9792">Kaige Xie</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Towards Universal Dialogue State Tracking.</title>
+<year>2018</year>
+<volume>abs/1810.09587</volume>
+<journal>CoRR</journal>
+<ee type="oa">https://doi.org/10.48550/arXiv.1810.09587</ee>
+<url>db/journals/corr/corr1810.html#abs-1810-09587</url>
+</article>
+</r>
+<r><inproceedings key="conf/eacl/ChenYCYZY17" mdate="2021-08-06">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="204/1127">Runzhe Yang</author>
+<author pid="41/4917">Cheng Chang</author>
+<author pid="126/0507">Zihao Ye</author>
+<author pid="65/5138">Xiang Zhou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>On-line Dialogue Policy Learning with Companion Teaching.</title>
+<pages>198-204</pages>
+<year>2017</year>
+<booktitle>EACL (2)</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/e17-2032</ee>
+<ee type="oa">https://aclanthology.org/E17-2032/</ee>
+<crossref>conf/eacl/2017-2</crossref>
+<url>db/conf/eacl/eacl2017-2.html#ChenYCYZY17</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/ChangYCZY17" mdate="2021-08-06">
+<author pid="41/4917">Cheng Chang</author>
+<author pid="204/1127">Runzhe Yang</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="65/5138">Xiang Zhou</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Affordable On-line Dialogue Policy Learning.</title>
+<pages>2200-2209</pages>
+<year>2017</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/d17-1234</ee>
+<ee type="oa">https://aclanthology.org/D17-1234/</ee>
+<crossref>conf/emnlp/2017</crossref>
+<url>db/conf/emnlp/emnlp2017.html#ChangYCZY17</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/emnlp/ChenZCYY17" mdate="2021-08-06">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="65/5138">Xiang Zhou</author>
+<author pid="41/4917">Cheng Chang</author>
+<author pid="204/1127">Runzhe Yang</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Agent-Aware Dropout DQN for Safe and Efficient On-line Dialogue Policy Learning.</title>
+<pages>2454-2464</pages>
+<year>2017</year>
+<booktitle>EMNLP</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/d17-1260</ee>
+<ee type="oa">https://aclanthology.org/D17-1260/</ee>
+<crossref>conf/emnlp/2017</crossref>
+<url>db/conf/emnlp/emnlp2017.html#ChenZCYY17</url>
+</inproceedings>
+</r>
+<r><article key="journals/fcsc/YuCSXZ16" mdate="2020-09-24">
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="09/1171">Kai Sun</author>
+<author pid="166/1299">Qizhe Xie</author>
+<author pid="160/8144">Su Zhu</author>
+<title>Evolvable dialogue state tracking for statistical dialogue management.</title>
+<pages>201-215</pages>
+<year>2016</year>
+<volume>10</volume>
+<journal>Frontiers Comput. Sci.</journal>
+<number>2</number>
+<ee>https://doi.org/10.1007/s11704-015-5209-4</ee>
+<url>db/journals/fcsc/fcsc10.html#YuCSXZ16</url>
+</article>
+</r>
+<r><inproceedings key="conf/interspeech/SunZCYWY16" mdate="2021-01-29">
+<author pid="09/1171">Kai Sun</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="194/1219">Siqiu Yao</author>
+<author pid="194/1291-1">Xueyang Wu 0001</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Hybrid Dialogue State Tracking for Real World Human-to-Human Dialogues.</title>
+<pages>2060-2064</pages>
+<year>2016</year>
+<booktitle>INTERSPEECH</booktitle>
+<ee type="oa">https://doi.org/10.21437/Interspeech.2016-949</ee>
+<crossref>conf/interspeech/2016</crossref>
+<url>db/conf/interspeech/interspeech2016.html#SunZCYWY16</url>
+</inproceedings>
+</r>
+<r><article key="journals/taslp/YuSCZ15" mdate="2020-09-24">
+<author pid="197/1322-4">Kai Yu 0004</author>
+<author pid="09/1171">Kai Sun</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<title>Constrained Markov Bayesian Polynomial for Efficient Dialogue State Tracking.</title>
+<pages>2177-2188</pages>
+<year>2015</year>
+<volume>23</volume>
+<journal>IEEE ACM Trans. Audio Speech Lang. Process.</journal>
+<number>12</number>
+<ee>https://doi.org/10.1109/TASLP.2015.2470597</ee>
+<url>db/journals/taslp/taslp23.html#YuSCZ15</url>
+</article>
+</r>
+<r><inproceedings key="conf/sigdial/XieSZCY15" mdate="2021-08-06">
+<author pid="166/1299">Qizhe Xie</author>
+<author pid="09/1171">Kai Sun</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Recurrent Polynomial Network for Dialogue State Tracking with Mismatched Semantic Parsers.</title>
+<pages>295-304</pages>
+<year>2015</year>
+<booktitle>SIGDIAL Conference</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/w15-4641</ee>
+<ee type="oa">https://aclanthology.org/W15-4641/</ee>
+<crossref>conf/sigdial/2015</crossref>
+<url>db/conf/sigdial/sigdial2015.html#XieSZCY15</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/sigdial/ChenSG15" mdate="2021-08-06">
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="136/5093">Pei-Hao Su</author>
+<author pid="27/7520">Milica Gasic</author>
+<title>Hyper-parameter Optimisation of Gaussian Process Reinforcement Learning for Statistical Dialogue Management.</title>
+<pages>407-411</pages>
+<year>2015</year>
+<booktitle>SIGDIAL Conference</booktitle>
+<ee type="oa">https://doi.org/10.18653/v1/w15-4653</ee>
+<ee type="oa">https://aclanthology.org/W15-4653/</ee>
+<crossref>conf/sigdial/2015</crossref>
+<url>db/conf/sigdial/sigdial2015.html#ChenSG15</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/sigdial/SunCZY14" mdate="2021-08-06">
+<author pid="09/1171">Kai Sun</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>The SJTU System for Dialog State Tracking Challenge 2.</title>
+<pages>318-326</pages>
+<year>2014</year>
+<booktitle>SIGDIAL Conference</booktitle>
+<ee type="oa">https://doi.org/10.3115/v1/w14-4343</ee>
+<ee type="oa">https://aclanthology.org/W14-4343/</ee>
+<crossref>conf/sigdial/2014</crossref>
+<url>db/conf/sigdial/sigdial2014.html#SunCZY14</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/slt/SunCZY14" mdate="2020-09-24">
+<author pid="09/1171">Kai Sun</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="160/8144">Su Zhu</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>A generalized rule based tracker for dialogue state tracking.</title>
+<pages>330-335</pages>
+<year>2014</year>
+<booktitle>SLT</booktitle>
+<ee>https://doi.org/10.1109/SLT.2014.7078596</ee>
+<crossref>conf/slt/2014</crossref>
+<url>db/conf/slt/slt2014.html#SunCZY14</url>
+</inproceedings>
+</r>
+<r><inproceedings key="conf/slt/ZhuCSZY14" mdate="2020-09-24">
+<author pid="160/8144">Su Zhu</author>
+<author pid="69/157-2">Lu Chen 0002</author>
+<author pid="09/1171">Kai Sun</author>
+<author pid="116/7577">Da Zheng</author>
+<author pid="197/1322-4">Kai Yu 0004</author>
+<title>Semantic parser enhancement for dialogue domain extension with little data.</title>
+<pages>336-341</pages>
+<year>2014</year>
+<booktitle>SLT</booktitle>
+<ee>https://doi.org/10.1109/SLT.2014.7078597</ee>
+<crossref>conf/slt/2014</crossref>
+<url>db/conf/slt/slt2014.html#ZhuCSZY14</url>
+</inproceedings>
+</r>
+<coauthors n="182" nc="1">
+<co c="0"><na f="b/Bao:Jijia" pid="321/0727">Jijia Bao</na></co>
+<co c="0"><na f="c/Cai:Jinyu" pid="223/9427">Jinyu Cai</na></co>
+<co c="0"><na f="c/Cao:Ruisheng" pid="244/9541">Ruisheng Cao</na></co>
+<co c="0"><na f="c/Cao:Yilu" pid="256/0323">Yilu Cao</na></co>
+<co c="0"><na f="c/Chang:Cheng" pid="41/4917">Cheng Chang</na></co>
+<co c="0"><na f="c/Chen:Baocai" pid="46/7741">Baocai Chen</na></co>
+<co c="0"><na f="c/Chen_0008:Bei" pid="11/8555-8">Bei Chen 0008</na></co>
+<co c="0"><na f="c/Chen:Bo" pid="89/5615">Bo Chen</na></co>
+<co c="0"><na f="c/Chen:Jixuan" pid="342/1459">Jixuan Chen</na></co>
+<co c="0"><na f="c/Chen_0025:Xin" pid="24/1518-25">Xin Chen 0025</na></co>
+<co c="0"><na f="c/Chen:Xingyu" pid="59/7651">Xingyu Chen</na></co>
+<co c="0"><na f="c/Chen_0006:Zhi" pid="05/1539-6">Zhi Chen 0006</na></co>
+<co c="0"><na f="d/Dai:Lingfeng" pid="315/6361">Lingfeng Dai</na></co>
+<co c="0"><na f="d/Dai:Tianle" pid="321/0812">Tianle Dai</na></co>
+<co c="0"><na f="d/Dai:Zhongyang" pid="281/9141">Zhongyang Dai</na></co>
+<co c="0"><na f="d/Dong:Xin" pid="126/6361">Xin Dong</na></co>
+<co c="0"><na f="d/Du:Junhao" pid="372/6611">Junhao Du</na></co>
+<co c="0"><na f="f/Fan_0005:Shuai" pid="283/9278-5">Shuai Fan 0005</na></co>
+<co c="0"><na f="f/Fang:Haotian" pid="160/0342">Haotian Fang</na></co>
+<co c="0"><na f="f/Fu:Yeqiao" pid="383/8437">Yeqiao Fu</na></co>
+<co c="0"><na f="f/Fung:Pascale" pid="29/4187">Pascale Fung</na></co>
+<co c="0"><na f="g/Gao:Hongcheng" pid="318/1404">Hongcheng Gao</na></co>
+<co c="0"><na f="g/Gasic:Milica" pid="27/7520">Milica Gasic</na></co>
+<co c="0"><na f="g/Ge:Fujiang" pid="88/10878">Fujiang Ge</na></co>
+<co c="0"><na f="g/Guo:Sijia" pid="221/9595">Sijia Guo</na></co>
+<co c="0"><na f="h/Han:Senyu" pid="382/6951">Senyu Han</na></co>
+<co c="0"><na f="h/Han_0007:Yang" pid="78/4081-7">Yang Han 0007</na></co>
+<co c="0"><na f="h/Hu:Wenjing" pid="05/8589">Wenjing Hu</na></co>
+<co c="0"><na f="h/Hu:Zijian" pid="218/6669">Zijian Hu</na></co>
+<co c="0"><na f="h/Huang_0001:Tiancheng" pid="180/7292-1">Tiancheng Huang 0001</na></co>
+<co c="0"><na f="h/Huang:Yu" pid="39/6301">Yu Huang</na></co>
+<co c="0"><na f="j/Ji:Jiabao" pid="284/0699">Jiabao Ji</na></co>
+<co c="0"><na f="j/Ji_0001:Ziwei" pid="176/4574-1">Ziwei Ji 0001</na></co>
+<co c="0"><na f="j/Jiang:Nan" pid="06/4489">Nan Jiang</na></co>
+<co c="0"><na f="j/Jiang:Sheng" pid="35/6161">Sheng Jiang</na></co>
+<co c="0"><na f="j/Jiang:Yixuan" pid="264/5574">Yixuan Jiang</na></co>
+<co c="0"><na f="j/Jin:Lesheng" pid="268/1143">Lesheng Jin</na></co>
+<co c="0"><na f="k/Kang:Zhangyi" pid="408/7275">Zhangyi Kang</na></co>
+<co c="0"><na f="l/Lan:Kunyao" pid="330/7205">Kunyao Lan</na></co>
+<co c="0"><na f="l/Lei:Fangyu" pid="329/5621">Fangyu Lei</na></co>
+<co c="0"><na f="l/Li:Chunxiao" pid="30/1926">Chunxiao Li</na></co>
+<co c="0"><na f="l/Li:Guangpeng" pid="147/8463">Guangpeng Li</na></co>
+<co c="0"><na f="l/Li:Hanqi" pid="157/9251">Hanqi Li</na></co>
+<co c="0"><na f="l/Li:Hao" pid="17/5705">Hao Li</na></co>
+<co c="0"><na f="l/Li:Jieyu" pid="90/1439">Jieyu Li</na></co>
+<co c="0"><na f="l/Li:Jingpiao" pid="388/0248">Jingpiao Li</na></co>
+<co c="0"><na f="l/Li:Wenjie" pid="33/3999">Wenjie Li</na></co>
+<co c="0"><na f="l/Li:Yansi" pid="388/0500">Yansi Li</na></co>
+<co c="0"><na f="l/Li:Yutong" pid="55/10759">Yutong Li</na></co>
+<co c="0"><na f="l/Li:Zihao" pid="175/8858">Zihao Li</na></co>
+<co c="0"><na f="l/Lin:Li=Min" pid="78/1048">Li-Min Lin</na></co>
+<co c="0"><na f="l/Lin:Xuanze" pid="413/4262">Xuanze Lin</na></co>
+<co c="0"><na f="l/Lin:Yongkai" pid="420/2322">Yongkai Lin</na></co>
+<co c="0"><na f="l/Liu:Aiwei" pid="321/4365">Aiwei Liu</na></co>
+<co c="0"><na f="l/Liu_0019:Chen" pid="10/2639-19">Chen Liu 0019</na></co>
+<co c="0"><na f="l/Liu:Dianbo" pid="203/9126">Dianbo Liu</na></co>
+<co c="0"><na f="l/Liu:Dingye" pid="425/9520">Dingye Liu</na></co>
+<co c="0"><na f="l/Liu:Jiaqi" pid="51/2773">Jiaqi Liu</na></co>
+<co c="0"><na f="l/Liu_0018:Qi" pid="95/2446-18">Qi Liu 0018</na></co>
+<co c="0"><na f="l/Liu_0033:Qian" pid="33/85-33">Qian Liu 0033</na></co>
+<co c="0"><na f="l/Liu:Xiaoyuan" pid="132/3090">Xiaoyuan Liu</na></co>
+<co c="0"><na f="l/Liu:Yuncong" pid="275/9143">Yuncong Liu</na></co>
+<co c="0"><na f="l/Long:Sishan" pid="224/6023">Sishan Long</na></co>
+<co c="0"><na f="l/Lou:Jian=Guang" pid="37/1917">Jian-Guang Lou</na></co>
+<co c="0"><na f="l/Luo:Ao" pid="63/9431">Ao Luo</na></co>
+<co c="0"><na f="l/Luo:Danyu" pid="388/1230">Danyu Luo</na></co>
+<co c="0"><na f="l/Luo:Yijie" pid="174/9710">Yijie Luo</na></co>
+<co c="0"><na f="l/Lv:Boer" pid="266/4443">Boer Lv</na></co>
+<co c="0"><na f="l/Lyu:Boer" pid="268/1001">Boer Lyu</na></co>
+<co c="0"><na f="l/Lyu:Xinyu" pid="198/6153">Xinyu Lyu</na></co>
+<co c="0"><na f="m/Ma:Da" pid="97/347">Da Ma</na></co>
+<co c="0"><na f="m/Ma:Rao" pid="258/9035">Rao Ma</na></co>
+<co c="0"><na f="m/Ma:Wenjie" pid="184/7589">Wenjie Ma</na></co>
+<co c="0"><na f="m/Ma:Yichuan" pid="229/6363">Yichuan Ma</na></co>
+<co c="0"><na f="m/Ma:Yingzi" pid="362/5926">Yingzi Ma</na></co>
+<co c="0"><na f="m/Mao:Yuchen" pid="218/6279">Yuchen Mao</na></co>
+<co c="0"><na f="m/Miao:Qingliang" pid="95/92">Qingliang Miao</na></co>
+<co c="0"><na f="m/Miao:Yuxun" pid="394/6345">Yuxun Miao</na></co>
+<co c="0"><na f="m/Ming:Cong" pid="325/9624">Cong Ming</na></co>
+<co c="0"><na f="n/Ni:Ansong" pid="202/1480">Ansong Ni</na></co>
+<co c="0"><na f="p/Pan:Lei" pid="33/1366">Lei Pan</na></co>
+<co c="0"><na f="p/Peng:Jing" pid="05/4333">Jing Peng</na></co>
+<co c="0"><na f="p/Peng:Kunyang" pid="36/9801">Kunyang Peng</na></co>
+<co c="0"><na f="q/Qian:Lirong" pid="365/2902">Lirong Qian</na></co>
+<co c="0"><na f="q/Qian:Zhiheng" pid="352/1577">Zhiheng Qian</na></co>
+<co c="0"><na f="q/Qin_0001:Libo" pid="213/9481">Libo Qin 0001</na></co>
+<co c="0"><na f="r/Ren:Liliang" pid="68/7844">Liliang Ren</na></co>
+<co c="0"><na f="s/Shang:Gonghu" pid="402/0586">Gonghu Shang</na></co>
+<co c="0"><na f="s/Shen:Guodong" pid="302/1806">Guodong Shen</na></co>
+<co c="0"><na f="s/Shen:Zhennan" pid="355/4561">Zhennan Shen</na></co>
+<co c="0"><na f="s/Shi:Chao" pid="27/5694">Chao Shi</na></co>
+<co c="0" n="2"><na f="s/Su:Pei=hao" pid="136/5093">Pei-hao Su</na><na>Pei-Hao Su</na></co>
+<co c="0"><na f="s/Sun:Kai" pid="09/1171">Kai Sun</na></co>
+<co c="0"><na f="s/Sun:Liangtai" pid="321/0762">Liangtai Sun</na></co>
+<co c="0"><na f="s/Sun:Peng" pid="88/619">Peng Sun</na></co>
+<co c="0"><na f="s/Sun_0002:Ruoxi" pid="72/7683-2">Ruoxi Sun 0002</na></co>
+<co c="0"><na f="s/Sun:Yiming" pid="36/2423">Yiming Sun</na></co>
+<co c="0"><na f="s/Sun:Yuheng" pid="380/2401">Yuheng Sun</na></co>
+<co c="0"><na f="t/Tan:Bowen" pid="193/7851">Bowen Tan</na></co>
+<co c="0"><na f="t/Tang:Hao" pid="07/5751">Hao Tang</na></co>
+<co c="0"><na f="t/Tang:Zhiyang" pid="360/6452">Zhiyang Tang</na></co>
+<co c="0"><na f="w/Wan:Ziping" pid="388/0613">Ziping Wan</na></co>
+<co c="0"><na f="w/Wang:Chenrun" pid="376/6295">Chenrun Wang</na></co>
+<co c="0"><na f="w/Wang:Chi" pid="09/404">Chi Wang</na></co>
+<co c="0"><na f="w/Wang:Hankun" pid="367/5358">Hankun Wang</na></co>
+<co c="0"><na f="w/Wang:Huayang" pid="190/4357">Huayang Wang</na></co>
+<co c="0"><na f="w/Wang:Pengyu" pid="14/3832">Pengyu Wang</na></co>
+<co c="0"><na f="w/Wang_0015:Rui" pid="w/RuiWang15">Rui Wang 0015</na></co>
+<co c="0"><na f="w/Wang_0016:Shuai" pid="42/1503-16">Shuai Wang 0016</na></co>
+<co c="0" n="2"><na f="w/Wang:Sida_I=" pid="153/9609">Sida I. Wang</na><na>Sida Wang 0001</na></co>
+<co c="0"><na f="w/Wang_0001:Tianfu" pid="25/3611">Tianfu Wang 0001</na></co>
+<co c="0"><na f="w/Wang:Yanbo" pid="80/6085">Yanbo Wang</na></co>
+<co c="0"><na f="w/Wang_0011:Yiming" pid="71/3182-11">Yiming Wang 0011</na></co>
+<co c="0"><na f="w/Wang:Yixiao" pid="58/5675">Yixiao Wang</na></co>
+<co c="0"><na f="w/Wang:Zhen" pid="78/6727">Zhen Wang</na></co>
+<co c="0"><na f="w/Wang:Zhexiang" pid="302/6141">Zhexiang Wang</na></co>
+<co c="0"><na f="w/Wang:Zihan" pid="152/5077">Zihan Wang</na></co>
+<co c="0"><na f="w/Wang_0017:Zijian" pid="03/4540-17">Zijian Wang 0017</na></co>
+<co c="0"><na f="w/Wen:Hailin" pid="342/7663">Hailin Wen</na></co>
+<co c="0"><na f="w/Wen_0001:Lijie" pid="36/172-1">Lijie Wen 0001</na></co>
+<co c="0"><na f="w/Wen:Liyang" pid="388/1546">Liyang Wen</na></co>
+<co c="0"><na f="w/Wu:Haoyuan" pid="355/1148">Haoyuan Wu</na></co>
+<co c="0"><na f="w/Wu:Mengyue" pid="82/2416">Mengyue Wu</na></co>
+<co c="0"><na f="w/Wu:Xiaobao" pid="249/8429">Xiaobao Wu</na></co>
+<co c="0"><na f="w/Wu_0001:Xueyang" pid="194/1291-1">Xueyang Wu 0001</na></co>
+<co c="0"><na f="w/Wu:Zijian" pid="148/7164">Zijian Wu</na></co>
+<co c="0"><na f="x/Xiang:Siqi" pid="189/4452">Siqi Xiang</na></co>
+<co c="0"><na f="x/Xie:Kaige" pid="223/9792">Kaige Xie</na></co>
+<co c="0"><na f="x/Xie:Qizhe" pid="166/1299">Qizhe Xie</na></co>
+<co c="0"><na f="x/Xie:Tianbao" pid="287/4597">Tianbao Xie</na></co>
+<co c="0"><na f="x/Xiong:Caiming" pid="80/7282">Caiming Xiong</na></co>
+<co c="0"><na f="x/Xiong:Xinzhuang" pid="383/8237">Xinzhuang Xiong</na></co>
+<co c="0"><na f="x/Xiong:Yuxuan" pid="203/0096">Yuxuan Xiong</na></co>
+<co c="0"><na f="x/Xu:Hongshen" pid="314/8140">Hongshen Xu</na></co>
+<co c="0"><na f="x/Xu:Yang" pid="61/3906">Yang Xu</na></co>
+<co c="0"><na f="x/Xu:Zhengshan" pid="353/8434">Zhengshan Xu</na></co>
+<co c="0"><na f="x/Xu:Zihan" pid="123/2241">Zihan Xu</na></co>
+<co c="0"><na f="x/Xue:Feng" pid="03/517">Feng Xue</na></co>
+<co c="0"><na f="y/Yang:Chenyu" pid="177/3158">Chenyu Yang</na></co>
+<co c="0"><na f="y/Yang:Jingkai" pid="20/7816">Jingkai Yang</na></co>
+<co c="0"><na f="y/Yang:Runzhe" pid="204/1127">Runzhe Yang</na></co>
+<co c="0"><na f="y/Yang_0001:Yi" pid="33/4854-1">Yi Yang 0001</na></co>
+<co c="0"><na f="y/Yang:Zixu" pid="210/2967">Zixu Yang</na></co>
+<co c="0"><na f="y/yang:Zixv" pid="401/7835">Zixv yang</na></co>
+<co c="0"><na f="y/Yang:Ziyue" pid="200/2830">Ziyue Yang</na></co>
+<co c="0"><na f="y/Yao:Binwei" pid="321/1114">Binwei Yao</na></co>
+<co c="0"><na f="y/Yao:Siqiu" pid="194/1219">Siqiu Yao</na></co>
+<co c="0"><na f="y/Ye:Zihao" pid="126/0507">Zihao Ye</na></co>
+<co c="0"><na f="y/Yin:Pengcheng" pid="130/7385">Pengcheng Yin</na></co>
+<co c="0"><na f="y/Yu_0004:Kai" pid="197/1322-4">Kai Yu 0004</na></co>
+<co c="0"><na f="y/Yu:Shiyang" pid="291/7650">Shiyang Yu</na></co>
+<co c="0"><na f="y/Yu_0009:Tao" pid="67/1014-9">Tao Yu 0009</na></co>
+<co c="0"><na f="z/Zeng:Hongchuan" pid="375/0990">Hongchuan Zeng</na></co>
+<co c="0"><na f="z/Zhang:Antong" pid="300/1755">Antong Zhang</na></co>
+<co c="0"><na f="z/Zhang:Danyang" pid="87/1243">Danyang Zhang</na></co>
+<co c="0"><na f="z/Zhang:Hanchong" pid="348/6967">Hanchong Zhang</na></co>
+<co c="0"><na f="z/Zhang:Situo" pid="335/8386">Situo Zhang</na></co>
+<co c="0"><na f="z/Zhang:Wangyou" pid="248/9113">Wangyou Zhang</na></co>
+<co c="0"><na f="z/Zhang:Yifan" pid="57/4707">Yifan Zhang</na></co>
+<co c="0" n="2"><na f="z/Zhang:Yu=xin" pid="03/7346">Yu-xin Zhang</na><na>Yuxin Zhang</na></co>
+<co c="0"><na f="z/Zhang:Yujie" pid="33/1685">Yujie Zhang</na></co>
+<co c="0"><na f="z/Zhang:Yunyan" pid="58/463">Yunyan Zhang</na></co>
+<co c="0"><na f="z/Zhang:Yunzhe" pid="01/10239">Yunzhe Zhang</na></co>
+<co c="0"><na f="z/Zhao:Yanbin" pid="86/8139">Yanbin Zhao</na></co>
+<co c="0"><na f="z/Zhao:Yao" pid="45/2091">Yao Zhao</na></co>
+<co c="0"><na f="z/Zhao_0001:Zihan" pid="216/4838-1">Zihan Zhao 0001</na></co>
+<co c="0"><na f="z/Zhao:Zijian" pid="42/2820">Zijian Zhao</na></co>
+<co c="0"><na f="z/Zheng:Da" pid="116/7577">Da Zheng</na></co>
+<co c="0"><na f="z/Zheng:Hang" pid="92/1606">Hang Zheng</na></co>
+<co c="0"><na f="z/Zheng_0001:Yefeng" pid="44/6510">Yefeng Zheng 0001</na></co>
+<co c="0"><na f="z/Zhong:Victor" pid="182/8931">Victor Zhong</na></co>
+<co c="0"><na f="z/Zhou:Hao" pid="63/778">Hao Zhou</na></co>
+<co c="0"><na f="z/Zhou:Ruiyang" pid="359/9742">Ruiyang Zhou</na></co>
+<co c="0"><na f="z/Zhou:Xiang" pid="65/5138">Xiang Zhou</na></co>
+<co c="0"><na f="z/Zhou:Zhikai" pid="119/1899">Zhikai Zhou</na></co>
+<co c="0"><na f="z/Zhu:Mingxuan" pid="139/2069">Mingxuan Zhu</na></co>
+<co c="0"><na f="z/Zhu:Su" pid="160/8144">Su Zhu</na></co>
+<co c="0"><na f="z/Zhu:Tong" pid="36/1469">Tong Zhu</na></co>
+<co c="0"><na f="z/Zhu:Zichen" pid="149/1342">Zichen Zhu</na></co>
+<co c="0"><na f="z/Zou:Likai" pid="321/0667">Likai Zou</na></co>
+<co c="0"><na f="z/Zou:Zhiying" pid="376/5239">Zhiying Zou</na></co>
+<co c="0"><na f="z/Zuo:Shenghan" pid="440/0722">Shenghan Zuo</na></co>
+</coauthors>
+</dblpperson>
+

@@ -1,0 +1,70 @@
+# 需要你（或组内同学）手动做的事
+
+自动能做的部分已推进到 `outputs/manual_run14`。下面每项都写了：为什么必须你来做、具体怎么做、你交付后我接手做什么。
+
+## 1. IEEE Fellow 名单
+
+- **已解决的部分**：官方公告 PDF 是逐年发布的，我把 2026、2027 两届的 `.pdf` 解析并入注册表，共 **719 条**（2026 届 350 人、2027 届 369 人），注册表变成 3327 条 / 4910 个姓名键。所以"按年收公告、逐年累积"这条路是通的，不需要你去翻目录站。
+- **还缺的部分**：2015–2025 各年的公告 PDF。我这边全部取不到——`ieee.org` 返回 AWS WAF 挑战（202，程序拿不到 body），`readdevops.com` 这类同路径镜像同样被挑战，`web.archive.org` 与 `services27.ieee.org` 一个连不通、一个也是挑战页。
+- **要你做的（大概 5 分钟）**：用你自己的 Chrome 打开下面链接，页面上直接 `Ctrl+S` 或点右上角下载图标，文件名保持原样，存到 `D:\homework\自然语言处理\assignment1-citation-agent\examples\identity\raw\`。浏览器能过 WAF，程序不能。
+
+  | 届次 | 链接 |
+  | --- | --- |
+  | 2025 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2025-fellows-class-announcement.pdf` |
+  | 2024 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2024-fellow-class.pdf` |
+  | 2023 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2023-newly-elevated-fellows.pdf` |
+  | 2022 | `https://www.ieee.org/content/dam/ieee-org/ieee/web/org/about/fellows/2022-newly-elevated-fellows.pdf` |
+  | 2021 及更早 | 同目录下按 `<年份>-newly-elevated-fellows.pdf` 或 `<年份>-fellow-class.pdf` 试；打不开就跳过，不必勉强 |
+
+- **我接手**：文件放进去后我改 `build_ieee_fellows.py` 适配这套版式（单行"姓名+单位+城市+国家"后跟一行 `for ...`，与 2026/2027 的三行块不同），跑通后合并注册表，再重跑整条管线看新增命中。缺的年份不影响已有结论，只会让"未命中"更保守。
+
+## 2. 34 条 gold 的人工复核
+
+- **为什么**：这是评测的唯一真标注，我按 PDF 正文逐字产出（`examples/eval/gold_pdf_contexts.jsonl` + `review.md`），逐字回查 21 条 exact、13 条换行断字，无一条臆造。但"这句话算不算该引用语境"是判断题，需要人确认。
+- **怎么做**：重点看两类——9 条落在表格/参考文献附近的语境（是否该拆成干净子集）、2 条跨页语境。每条的 `sentence`/`context`/`page` 都在 md 里，旁边给了 PDF 文件名。
+- **我接手**：改标后重跑 `outputs/eval_pdf_gold/eval_report.json`，macro-F1 与三类子指标一起更新。
+
+## 3. 陈露的 ORCID —— 已查清，不需要你再找了
+
+结论：她的 ORCID 是 **0000-0001-8687-4806**，`configs/chenlu.yaml` 里一直写的就是这条，可以直接用。证据是出版社存缴到 Crossref 的作者 ORCID，两条论文都指向同一个号：
+
+- `10.1109/tpami.2023.3298895`（text-to-SQL 异构图层面的 AST 框架，作者 Ruisheng Cao / Lu Chen / Jieyu Li / Hanchong Zhang / Hongshen Xu / Wangyou Zhang / Kai Yu）
+- `10.1109/taslp.2019.2919872`（AgentGraph，作者 Lu Chen / Zhi Chen / Bowen Tan / Sishan Long / Milica Gasic / Kai Yu）
+
+这两条的作者名与配置里那 22 位合作者（Kai Yu、Zhi Chen、Ruisheng Cao、Hongshen Xu…）对得上，Kai Yu 在两条里都是 0000-0002-7102-9826，与 ChemDFM 期刊版存缴的号一致。
+
+在 ORCID 官网按姓名翻页找不到她，原因有两个：姓名全量检索是 329,705 条、6,595 页，第 1 页本来就不会有她；更重要的是**她的 ORCID 记录里没填任何工作单位**，所以按 `affiliation-org-name:"Shanghai Jiao Tong University"` 过滤也筛不出来（我调接口试了，只返回两位同名的博士生/空记录）。
+
+你唯一还需要确认的一句话：ChemDFM 这篇引用文献里的 "Lu Chen" 就是她本人（不是那位做 HarsanyiNet、对抗扰动的 SJTU 博士生）。首页机构是 Suzhou Laboratory / Shanghai AI Lab / 上海交大，作者表里同时有 Kai Yu、Xin Chen，判断为同一人。
+
+## 4. LLM 是否接入
+
+- **为什么**：`chenlu.yaml` 没有 `llm:` 段，34 条判定全是 heuristic；摘要里"正向支持 0"就是这样来的（另有 17 个关键词降级正向被单列、不计入）。接 LLM 才能让三维判定真正跑起来。
+- **怎么做**：给一个可用的 base_url + model + key（或明确说不接，维持 heuristic 口径）。
+- **我接手**：加 `llm:` 段、跑 run15，与 heuristic 版做逐条差异对照，而不是直接替换。
+
+## 5. 13 篇截断 PDF —— 已全部重下成功，不需要你动手
+
+- 结果：13 篇全部修复（0 失败），`pdf_corrupt` 由 13 归零，语料从 59 篇变成 **72 篇可读**。
+- 顺带暴露并修掉一个真 bug：manual 模式下"连续 25 篇无新增正向就停手"的规则把清单后半段整段丢掉了，run15 只跑了 44/72 篇、定位数反而下降。现在 manual 模式一跑到底。
+- 由此新增的 12 篇引用文献缺作者表，已用 Crossref（题名相似度 ≥0.85 才采纳）补 3 篇、按 PDF 首页署名逐字补 9 篇，身份 unverified 保持 0。
+- 最新运行：`outputs/manual_run18`（72 篇 / 定位 39 / 证据 49，IEEE 名单已并入）。
+
+## 6. 语料取舍口径
+
+- **为什么**：语料从 45 篇先扩到 63 篇（14 篇按名单反查补的"高影响力引用者"文献，`group=NOTABLE`），再因 13 篇截断修复扩到 **72 篇**，这个口径你还没明确表态。
+- **怎么做**：说一句"就用 72 篇"或"只保留原 45、NOTABLE 与修复件单独统计"即可。
+- **我接手**：按口径调整报告里的样本描述与覆盖率分母。
+
+## 7. 7 条同名 conflict 的人工判定
+
+- **为什么**：`examples/manual/citlist/citer_affiliation_check.csv` 里 7 条是"名单上有同名的人、但引用文献首页的机构对不上"。其中 Min Zhang 已实证是两个人（名单里哈工大深圳 vs 文献里苏州大学 `minzhang@suda.edu.cn`），其余 6 条需要人看一眼。
+- **怎么做**：打开 CSV，对每条看首页机构块是否与名单机构属于同一单位（改名/合并/异地校区都算同一人）。
+- **我接手**：把确认结果写成 `affiliation_overrides.csv`，管线里优先于自动比对。
+
+## 结论性发现（不是待办，写报告时别拔高）
+
+- 补样的 4 篇"知名学者引用"里，引用性质是 **data_reuse 与 negative**，没有一篇是"高影响力 + 正向采用"。这是真实结果，不是失败。
+- `chemdfm-07`（MatVerse）有陈露本人署名，现在如实记为"仅共同署名，不计入高影响力"——她团队的论文不能当成第三方对她的评价。
+- 高影响力个人层面只确认两位：Jimmy Lin（ACL Fellow 2024，websrc-71）、Mohit Bansal（AAAI 2025 / ACL 2025 / IEEE Fellow 2027，websrc-117），两者的机构都在引用文献首页核对过。IEEE 名单并入后，Bansal 的头衔多了 2027 这一条，结论不变。
+- 新增一位只在团队层面计数的：Qingsong Wen（IEEE Fellow 2027，Squirrel Ai Learning），在 websrc-16 是第 7 作者，机构已核对，记 team_member。

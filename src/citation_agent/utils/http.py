@@ -38,11 +38,15 @@ class HttpClient:
         backoff_base: float = 1.5,
         min_interval: float = 1.1,
         user_agent: str = "citation-agent/0.1",
+        max_retry_wait: float = 20.0,
     ) -> None:
         self.cache = cache
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_base = backoff_base
+        # 服务端 Retry-After 可能是几万秒（当日配额耗尽）。超过该上限即硬失败，
+        # 由调用方降级为“未核验/不可用”，不允许整轮阻塞。
+        self.max_retry_wait = max_retry_wait
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": user_agent})
         self._limiters: dict[str, _HostLimiter] = {}
@@ -75,6 +79,13 @@ class HttpClient:
                     )
                 retry_after = response.headers.get("Retry-After")
                 delay = float(retry_after) if retry_after else self.backoff_base ** (attempt + 1)
+                if delay > self.max_retry_wait:
+                    # 服务端给的 Retry-After 可能是几万秒（配额耗尽），不能真的睡
+                    raise HttpError(
+                        f"HTTP {response.status_code}，Retry-After={delay:.0f}s 超过上限 "
+                        f"{self.max_retry_wait:.0f}s，按硬失败处理: {response.text[:120]}",
+                        status=response.status_code,
+                    )
                 logger.warning("HTTP %s，%.1fs 后重试", response.status_code, delay)
                 time.sleep(delay)
                 continue

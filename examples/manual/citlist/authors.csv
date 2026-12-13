@@ -1,0 +1,73 @@
+﻿rep,idx,title,authors,authors_from
+chemdfm,1,Enhancing Multi-Step Chemical Mechanism Prediction with Graph-Guided Preference Data,,
+chemdfm,10,Modular Multi-Task Learning for Chemical Reaction Prediction,Jiayun Pang;Ahmed M. Zaitoun;Xacobe C. Cambeiro;Ivan Vulić,bibliographic_metadata
+chemdfm,11,From Answers to States: Verifiable Process-Level Evaluation of Chemical Reasoning in Large Language Models,Hongyu Guo;Hao Li;He Cao;Gongbo Zhang;Li Yuan,bibliographic_metadata
+chemdfm,12,"Same molecule, Different Knowledge: Cross-Identifier Binding Failures in LLMs For chemistry",Khouloud Saadi;Di Wang,bibliographic_metadata
+chemdfm,13,"M^4olGen: Multi-Agent, Multi-Stage Molecular Generation under Precise Multi-Property Constraints",Yizhan Li;Florence Cloutier;Sifan Wu;Ali Parviz;Boris A. Knyazev;Yan Zhang;Glen Berseth;Bang Liu,bibliographic_metadata
+chemdfm,15,New Opportunities For the Integration of Artificial Intelligence With Materials Science: From Large Language Models to Embodied Large Models,Zhen Song;Yishuai Cai;Yadong Yu;Pan Xiang;Minglong Li;Zhe Liu;Mengyan Dai,bibliographic_metadata
+chemdfm,16,MolHop: Scaffold-Hopping Molecular Design with Agentic Reinforcement Learning,Yanyi Su;Chenyan Wang;Yulei Gong;Yeyun Chen;Xiaohui Yang;Jun Cheng,bibliographic_metadata
+chemdfm,18,LatentChem: From Textual CoT to Latent Thinking in Chemical Reasoning,Xinwu Ye;Yicheng Mao;Yuxuan Liao;Jia Zhang;Yimeng Liu;Li Hao;Fang Wu;Zhiwei Li;Zehong Wang;Zhiyuan Liu;Z. Yin;Li Yuan;Philip Torr;Sun H;xiangxiang Zeng;Mengdi Wang;Le Cong;Shenghua Gao;Xiangru Tang,bibliographic_metadata
+chemdfm,19,Rethinking Molecular Text Representations for LLMs: An Empirical Study,Arun Raja;Garrett M. Morris;Kian Ming A. Chai,bibliographic_metadata
+chemdfm,20,MOF-Sleuth: Tool-Grounded Reward Alignment for Explainable Fine-Grained MOF CIF Auditing,Yu Shen Liu;Zhiwei Yang;D L Guo;Kun Peng;Fangfang Yuan;Cong Cao;Chaozhuo Li;Zhiyuan Ma;Yanbing Liu;Guobin Zhao,bibliographic_metadata
+chemdfm,3,Science Edge Evaluation: SEE the Missing Step Toward Real Scientific Discovery,Jinghang Wang;Taolin Han;Yuchen Zhang;Yun Wu;Wai Yuet Chiu;Zhaohai Li;Yifei Zhang;Jinxin Wang;Yuhao Zhou;Chen Zhao;Jiajia Li;Jiaxin Li;Qile Jin;Kewei Sun;Shuang Wu;Weiqi Zhai;Renquan Lv;Junchao Li;Ruodan Chen;Qingteng Chen;Zhibo Yang;Hu Wei;Lin Qu;Shuai Bai;Bing Zhao,bibliographic_metadata
+chemdfm,4,Matter to Mechanism: A Benchmark for AI Co-Scientists in Materials and Battery Research,Shashwat Sourav;Tanjin He;Maria K. Y. Chan;Anubhav Jain;Tirthankar Ghosal,bibliographic_metadata
+chemdfm,5,A dual-mode large language model assistant for on-surface reactions via fine-tuning and retrieval-augmented generation,Juan Xiang;Qi Huang;Xinyi Zhang;Tairan Yang;Zhiwen Zhu;Chanyu Li;Liangliang Cai;Qiang Sun,bibliographic_metadata
+chemdfm,6,ChemPrompt: a genetic algorithm-based prompt engineering framework for enhanced QSAR prediction with large language models,Taeung Song;Jeong Tae Lee;Jonghwan Choi,bibliographic_metadata
+chemdfm,7,MatVerse: A Foundation Model for Materials Science,Xuanyu Zhu;Qian Tan;Bo Chen;Jiaqing Xie;Yang Han;Mei Wu;Wanhao Liu;Xuanze Lin;Yuchen Zhou;Shijie Wang;Biqing Qi;Shixiang Tang;Wenwei Zhang;Tianfan Fu;Kai Yu;Lu Chen;Yuqiang Li;Xin Chen,pdf_first_page
+chemdfm,8,Fine-tuning DeepSeek-OCR-2 for Molecular Structure Recognition,Haocheng Tang;Xingyu Dang;Junmei Wang,bibliographic_metadata
+chemdfm,9,ScentGen: Hierarchical Multimodal Olfactory Semantic Modeling for Molecular Odor Description Generation,Zhiliang Wu;Zhaolin Hu;Hehe Fan;Weisi Lin,bibliographic_metadata
+lgesql,10,SANE – Schema-aware Natural-language Evaluation of Biological Data,Rolf Gattung;Martin Krueger;Markus Reischl,bibliographic_metadata
+lgesql,11,MDB-Link: Hierarchical Schema Linking for Multi-Database Text-to-SQL,Beiyu Xu;Zhenyu Wu;Jiaoyan Chen;Riza Batista-Navarro,bibliographic_metadata
+lgesql,12,What Predicts Correctness in Text-to-SQL? A Selective-Prediction Study,Robert Richardson,bibliographic_metadata
+lgesql,14,text2ql: Multi-Target Natural Language Querying via a Language-Agnostic Intermediate Representation,Ritesh Kumar,bibliographic_metadata
+lgesql,15,Schema-Free Text-to-SQL: Learning Enterprise Database Structure from Query Logs,Ömer Faruk Akgül;Nikhil Kapahi;Prajit Reddy Muppidi,bibliographic_metadata
+lgesql,16,CHS-SQL: A Text-to-SQL approach based on Confidence-Guided Heuristic Search Schema Linking process,Minghao Yang;Yanjun Xu,bibliographic_metadata
+lgesql,17,A Review of Schema Representation and Compression Techniques in Large Language Models,Qibin He,bibliographic_metadata
+lgesql,19,Generating SQL Queries In The Serbian Language: A Comparative Analysis of Open-Source and Commercial Language Models,Slaviša Sovilj;Jovo Marković;Igor Dugonjić,bibliographic_metadata
+lgesql,2,AV-SQL: Decomposing Complex Text-to-SQL Queries with Agentic Views,Tam Minh Pham;Trinh Pham;Tong Chen;Hongzhi Yin;Quoc Viet Hung Nguyen;Thanh Tam Nguyen,bibliographic_metadata
+lgesql,20,The Nuts and Bolts of Natural Language to SQL Translation: A Systematic Analysis of Model Pipeline Optimisation Approaches and their Interactions,Filip Klubička;Vasudevan Nedumpozhimana;Sneha Rautmare;Bora Caglayan;Mingxue Wang;John D. Kelleher,bibliographic_metadata
+lgesql,3,KADP-SQL: Knowledge-Augmented Generation and Dual-Path Validation in Text-to-SQL,Jun Peng;Jinguo You;Xiang Li;Jiaman Ding;Lianyin Jia,bibliographic_metadata
+lgesql,4,A Governed NL-to-SQL Architecture for Reliable Clinical Data Querying and Outpatient Schedule Monitoring,Isaac Daroch;Matías Rojas Cabrera;Rodrigo Muñoz Andrade;Alejandra Fernández;Juan Pablo Vásconez,bibliographic_metadata
+lgesql,5,ProcArena: A Multi-Scenario Benchmark for LLMs on Direct and Interactive PL/SQL Development from Natural Language,Hang Zhang;Chaokun Wang;Yuzhi Pan;Ziyao Zhong;Shuo Cao;Yue Xue;Zeyu Huang;Xingwei Zhou;Fang Niu;Bofan Xie;Guanchen Ge;Leqi Zheng;Ziyang Liu;Xiannian Cao;Pengcheng Ge,bibliographic_metadata
+lgesql,8,Database Context Compression for Text-to-SQL on Real-World Large Databases,Jingwen Liu;Weibin Liao;Gao X;Junfeng Zhao;Yasha Wang,bibliographic_metadata
+lgesql,9,DRL: A Deterministic Relational Middleware Layer for Transaction-Safe Enterprise NL2SQL Under Schema-Graph Scaling,Sanjay Mishra;Divya Chukkapalli;Ganesh R. Naik,bibliographic_metadata
+websrc,11,Pix2Evidence: A Multimodal RAG System for Text and Visual Evidence,Ziniu Liu;Xiaoyang Chen;Dezhi Ye;Jie Liu;Jin Ma;Hao Deng,bibliographic_metadata
+websrc,15,ExBind: A Controlled Diagnostic Benchmark for Visual-to-Executable Correspondence,Ziqian Wang;Yuxiao Cheng;Tingxiong Xiao;Jinli Suo,bibliographic_metadata
+websrc,16,Scaling Law for Multimodal Large Language Model Supervised Fine-Tuning,YiFan Zhang;Tao Yu;Feng Li;Chaoyou Fu;Yibo Hu;Kun Wang;Qingsong Wen;Zhang Zhang;Liang Wang;Rong Jin,bibliographic_metadata
+websrc,19,A multimodal cross-modal explainable retrieval-augmented generation framework for hallucination-grounded visual question answering,Babasaheb S. Satpute;Wasudeo P. Rahane;Rashmi B. Kale;Kranthi Kumar Singamaneni;Saurabh Vijay Parhad;Hrishikesh Bhanudas Vanjari;Rohan Kulkarni,bibliographic_metadata
+websrc,2,TreeAgent: Structure-Aware Memory Agent for Processing Long Hierarchical Data,Wei Gu;Weiwei Qi;Jiajun Tang;Tianhang Zheng;Bo Chen;Zhibo Zhang;Jinfei Liu;Kui Ren,pdf_first_page
+websrc,20,UniToken: Harmonizing Multimodal Understanding and Generation Through Unified Visual Encoding,Yang Jiao;Haibo Qiu;Zequn Jie;Shaoxiang Chen;Jingjing Chen;Lin Ma;Yu–Gang Jiang,bibliographic_metadata
+websrc,3,Toward Skill-Native LLMs: Skill Entropy for Benchmarking and Training Long-Horizon Reasoning,Yinghui He;Ling Yang;Jiarui Liu;Yongjin Yang;Lechen Zhang;Yingcheng Wu;Zhenfei Yin;Mengdi Wang;Sanjeev Arora,bibliographic_metadata
+websrc,4,Hierarchical Compression of Vision-Language Model Benchmarks,Hyunjong Ok;Seunggu Kang;Jaeho Lee,bibliographic_metadata
+websrc,5,REVISE: A Framework for Revising OCRed text in Practical Information Systems with Data Contamination Strategy,Gyuho Shim;Seongtae Hong;Heuiseok Lim,bibliographic_metadata
+websrc,6,Mage-VL: An Efficient Codec-Native Streaming Multimodal Foundation Model,Senqiao Yang;Kaichen Zhang;Zhaoyang Jia;Jinghao Guo;Yifei Shen;Xinjie Zhang;Xiaoyi Zhang;Haoqing Wang;Xiao Li;Peng Zhang;Xiang An;Yin Xie;Zhening Liu;Xun Guo;Jiahao Li;Shicheng Zheng;Jinglu Wang;Zongyu Guo;Wenxuan Xie;Zihan Zheng;Yuxuan Luo;Bin Li;Yan Lu,bibliographic_metadata
+websrc,7,AXE: Low-Cost Cross-Domain Web Structured Information Extraction,Abdelrahman Mansour;Khaled W. Alshaer;Moataz Elsaban,bibliographic_metadata
+websrc,8,TraceICL: Thread-Resolved Demonstration Curation with Consistency Calibration for Robust Multimodal In-Context Learning,Yigit Yilmaz;Elena Petrova;Mehmet Kaya;Lucia Rossi;Amir Rahman,bibliographic_metadata
+websrc,9,CAP: A Scalable Benchmark for Evaluating Cross-Site Browser Agents with Complex Actions and Perception,Zejun Xu;Taiyi Chen;Jin Li;Yongtong Gu;Qi Cheng;Aixuan Lv;Shuai Zhu;Pengfei Zhu;Kaichen Yang;Boyu Sun;Yixian Yang;Mulong Xie;Xin Liu;Dagang Li;Xiaoteng Ma;Hongru Wang,bibliographic_metadata
+chemdfm,49,"Autonomous Agents for Scientific Discovery: Orchestrating Scientists, Language, Code, and Physics",Lianhao Zhou;Hongyi Ling;Cong Fu;Ye-Peng Huang;Michael Sun;Wendi Yu;Xiao-Xuan Wang;Xin-Er Li;Xing-Yu Su;Junkai Zhang;Xiu-Si Chen;Chengxin Liang;Xiao-Feng Qian;Heng Ji;Wei Wang;M. Zitnik;Shuiwang Ji,bibliographic_metadata
+chemdfm,75,Round-trip Reinforcement Learning: Self-Consistent Training for Better Chemical LLMs,Lecheng Kong;Xi-Yuan Wang;Yixin Chen;Mu-Han Zhang,bibliographic_metadata
+chemdfm,81,L+M-24: Building a Dataset for Language+Molecules @ ACL 2024,Carl N. Edwards;Qingyun Wang;Lawrence Zhao;Heng Ji,bibliographic_metadata
+chemdfm,84,ChemReasoner: Heuristic Search over a Large Language Model's Knowledge Space using Quantum-Chemical Feedback,Henry W. Sprueill;Carl N. Edwards;Khushbu Agarwal;Mariefel V. Olarte;U. Sanyal;Conrad Johnston;Hongbin Liu;Heng Ji;Sutanay Choudhury,bibliographic_metadata
+lgesql,128,Translating Natural Language Queries to SQL Using the T5 Model,Albert Wong;Lien Pham;Young Lee;Shek Chan;Razel Sadaya;Y. Khmelevsky;Mathias Clement;Florence Wing Yau Cheng;Joe Mahony;Michael Ferri,bibliographic_metadata
+lgesql,135,Recent Advances in Text-to-SQL: A Survey of What We Have and What We Expect,Nai-Hao Deng;Yulong Chen;Yue Zhang,bibliographic_metadata
+lgesql,155,SeSQL: Yet Another Large-scale Session-level Chinese Text-to-SQL Dataset,Saihao Huang;Li-Jie Wang;Zheng-Hua Li;Zeyang Liu;Chen-Hui Dou;Fu-Kang Yan;Xin-Yan Xiao;Hua Wu;Min Zhang,bibliographic_metadata
+lgesql,28,Evaluating NL2SQL via SQL2NL,Mohammadtaher Safarzadeh;Afshin Oroojlooy;Dan Roth,bibliographic_metadata
+lgesql,91,CodeS: Towards Building Open-source Language Models for Text-to-SQL,Haoyang Li;Jing Zhang;Hanbing Liu;Ju Fan;Xiao-Kang Zhang;Jun Zhu;Ren-Jie Wei;Hongyan Pan;Cui-Ping Li;Hong Chen,bibliographic_metadata
+websrc,113,\textrm{DuReader}_{\textrm{vis}}: A Chinese Dataset for Open-domain Document Visual Question Answering,Le Qi;Shangwen Lv;Hong-Yu Li;Jing Liu;Yu Zhang;Q. She;Huan Wu;Haifeng Wang;Ting Liu,bibliographic_metadata
+websrc,117,"Unifying Vision, Text, and Layout for Universal Document Processing",Zi-Neng Tang;Zi-Yi Yang;Guo-Xin Wang;Yuwei Fang;Yang Liu;Chenguang Zhu;Michael Zeng;Cha Zhang;Mohit Bansal,bibliographic_metadata
+websrc,14,Q-Mask: Query-driven Causal Masks for Text Anchoring in OCR-Oriented Vision-Language Models,Long Xu;Feng-Juan Feng;Shao-Jie Zhang;Xin Chen;Hang Li;An-An Du;Hailong Yu;Pei Fu;Zhen-Bo Luo;Jian Luan,bibliographic_metadata
+websrc,38,Atomic-to-Compositional Generalization for Mobile Agents with A New Benchmark and Scheduling System,Yuan Guo;Ting-Jia Miao;Zheng Wu;Peng-Zhou Cheng;Ming Zhou;Zhuo-Sheng Zhang,bibliographic_metadata
+websrc,64,Visually Guided Generative Text-Layout Pre-training for Document Intelligence,Zhiming Mao;Hao-Li Bai;Lu Hou;Li-Feng Shang;Xin Jiang;Qun Liu;Kam-Fai Wong,bibliographic_metadata
+websrc,71,Unifying Multimodal Retrieval via Document Screenshot Embedding,Xueguang Ma;Sheng-Chieh Lin;Minghan Li;Wen-Hu Chen;Jimmy Lin,bibliographic_metadata
+lgesql,1,An Efficient and Effective Evaluator for Text2SQL Models on Unseen and Unlabeled Data,Trinh Pham;Thanh Tam Nguyen;Viet Huynh;Hongzhi Yin;Quoc Viet Hung Nguyen,crossref_metadata
+lgesql,18,Evaluating Small and Large Language Models in a Self-Correcting Text-to-SQL Agent for Enterprise ERP Reporting,Sanjib Shah;Aman Sheikh;Sunil Nath;Nabin Paudel;Suyog Lamsal,crossref_metadata
+websrc,1,ViTexQA: A Multi-Frame Temporal Perception Dataset for Video Text Question Answering,Zhentao Guo;Chen Duan;Tongkun Guan;Zining Wang;Kai Zhou;Pengfei Yan,crossref_metadata
+chemdfm,17,,Bogdan Zagribelnyy;Ivan Ilin;Maksim Kuznetsov;Nikita Bondarev;Mathieu Reymond;Roman Schutski;Thomas MacDougall;Rim Shayakhmetov;Zulfat Miftahutdinov;Mikolaj Mizera;Vladimir Aladinskiy;Alex Aliper;Alex Zhavoronkov,pdf_first_page
+chemdfm,2,,Philippe Formont;Maxime Darrin;Ismail Ben Ayed;Pablo Piantanida,pdf_first_page
+lgesql,6,,Huawei Zheng;Sen Yang;Zhaorui Yang;Yuhui Zhang;Haozhe Feng;Haoxuan Li;Xuan Yi;Chao Hu;Defeng Xie;Chen Hou;Danqing Huang;Wei Chen;Peng Chen;Dazhen Deng,pdf_first_page
+lgesql,7,,Fabio Picariello;Salvatore Cipolla;Susanna Bonura;Vito Morreale,pdf_first_page
+websrc,10,,Simon Ott;Yufan Chen;Ruiping Liu;Junwei Zheng;Jiale Wei;Di Wen;Kunyu Peng;Jiaming Zhang;Rainer Stiefelhagen,pdf_first_page
+websrc,12,,Ryota Tanaka;Taku Hasegawa;Kyosuke Nishida,pdf_first_page
+websrc,13,,Beibei Zhang;Zongyi Li;Jun Lan;Zhiheng Li;Huijia Zhu;Weiqiang Wang,pdf_first_page
+websrc,17,,Hao Yang;Shuoyang Liu;Xiaoyu Lin;Zhou Fang;Maji Huang;Zhaosong Huang;Ruichao Mao;Teng Guo;Hai Rao,pdf_first_page
+websrc,18,,Yanchao Li;Jiaqing Xie;Ben Gao;Yusu Zhang;Beilun Wang;Yanbo Wang;Xiaohua Xu;Zhongyu Huang;Tianfan Fu;Nanqing Dong,pdf_first_page

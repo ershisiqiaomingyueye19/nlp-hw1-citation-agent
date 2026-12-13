@@ -149,3 +149,9 @@ def test_affiliation_alias_match():
 
     assert affiliation_match("北京邮电大学", "Beijing University of Posts and Telecommunications")
     assert not affiliation_match("北京邮电大学", "Tsinghua University")
+    # 目标学者机构：中文名与英文名/缩写都要能匹配
+    assert affiliation_match("上海交通大学", "Shanghai Jiao Tong University")
+    assert affiliation_match("上海交通大学", "SJTU")
+    # 中科院与中国科学院大学是不同机构，不能因为前缀相同而误判
+    assert not affiliation_match("中国科学院", "中国科学院大学")
+    assert not affiliation_match("中国科学院", "University of Chinese Academy of Sciences")

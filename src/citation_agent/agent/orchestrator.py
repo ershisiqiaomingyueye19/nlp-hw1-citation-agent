@@ -17,6 +17,7 @@ from ..fulltext.tei_resolver import TeiResolver
 from ..ingestion.budget import Budget, BudgetExceeded
 from ..ingestion.clients import OpenAlexClient, SemanticScholarClient
 from ..ingestion.disambiguation import disambiguate
+from ..ingestion.manual_corpus import load_manual_corpus
 from ..ingestion.pipeline import prepare, write_collection
 from ..ingestion.representative import select_representatives
 from ..ingestion.snapshots import SnapshotClient
@@ -30,6 +31,7 @@ from ..schemas import (
     ScholarProfile,
 )
 from ..utils.cache import DiskCache
+from ..utils.env import load_env
 from ..utils.http import HttpClient
 from ..utils.logging import setup_logging
 from .stages.aggregate import (
@@ -51,9 +53,16 @@ class CitationAgent:
         config_path: str | Path,
         offline: bool = False,
         output_dir: str | Path | None = None,
+        corpus: str = "auto",
     ) -> None:
         self.config: Config = load_config(config_path)
+        load_env()  # 直接以脚本/库方式调用时也认 .env，不只 CLI 入口
         self.offline = offline
+        # corpus: auto / demo / manual / online
+        # auto = offline 时用合成 demo 数据，否则走在线接口
+        self.corpus = ("demo" if offline else "online") if corpus == "auto" else corpus
+        if self.corpus == "demo":
+            self.offline = True
         self.output_dir = Path(output_dir) if output_dir else self.config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.budget = Budget(limits=dict(self.config.get("budget", {})))
@@ -73,9 +82,26 @@ class CitationAgent:
                 backoff_base=float(self.config.get("http.backoff_base", 1.5)),
                 min_interval=float(self.config.get("http.min_interval", 1.1)),
                 user_agent=str(self.config.get("fulltext.user_agent", "citation-agent/0.1")),
+                max_retry_wait=float(self.config.get("http.max_retry_wait", 20)),
             )
             self.s2 = SemanticScholarClient(self.http, self.budget)
             self.openalex = OpenAlexClient(self.http, self.budget)
+
+        # 2026-12-12 实测：OpenAlex /authors 返回 429 Insufficient budget（当日配额耗尽，
+        # Retry-After 66652s）；S2 author/search 虽 200，但无 key 时返回 "Cao Rui-sheng"
+        # 这类缩写实体且无 ORCID/机构，按姓名搜人反而制造同名混淆。
+        # 因此身份核验改用引用文献自身的书目元数据作者表作锚点，S2/OpenAlex 仅兜底；
+        # 任一源被限流都降级为“未核验”，不阻塞整轮。
+        self._s2_for_identity = self.s2
+        if self.corpus == "manual":
+            self._record(
+                trigger="身份核验数据源",
+                observation="OpenAlex 429 配额耗尽；S2 姓名检索返回无 ORCID/机构的缩写实体",
+                action="以引用文献书目元数据的作者表为锚点，头衔只认静态名单；S2/OpenAlex 仅在没有作者表时兜底，限流即降级为未核验",
+                before="按姓名检索 S2/OpenAlex 作者档案",
+                after="书目元数据锚点 + 静态头衔名单",
+                phase="identity",
+            )
 
         self.resolver = TeiResolver(
             self.config.get("fulltext", {}),
@@ -192,53 +218,99 @@ class CitationAgent:
             "unverified_identity": 0,
             "approx_location": 0,
             "quote_failed": 0,
+            "pdf_corrupt": 0,
+            "keyword_located": 0,
         }
 
+        fixture_map: dict[str, str] = {}
         client = None
-        if self.offline:
-            decisions = disambiguate(profile, self._load_demo_papers())
+        if self.corpus == "manual":
+            # 人工下载语料：代表作与来源都由本地清单装配，不联网重查
+            corpus = load_manual_corpus(self.config.get("manual", {}) or {}, profile)
+            representatives = corpus.representatives
+            selected = corpus.representatives
+            pairs = corpus.pairs
+            fixture_map = corpus.fixture_map
+            decisions = []
+            budget_interrupted = False
+            coverage["candidate_total"] = corpus.stats.get("rows_total", 0)
+            coverage["after_dedup"] = corpus.stats.get("rows_usable", 0)
+            coverage["pdf_corrupt"] = corpus.stats.get("pdf_corrupt", 0)
+            self._record(
+                trigger="语料来源：人工下载语料",
+                observation=(
+                    f"清单 {corpus.stats.get('rows_total', 0)} 行，可用 {corpus.stats.get('rows_usable', 0)} 条；"
+                    f"PDF 结构损坏 {corpus.stats.get('pdf_corrupt', 0)} 篇、文件缺失 "
+                    f"{corpus.stats.get('file_missing', 0)} 篇"
+                ),
+                action="只用本地 PDF 与清单，不联网重查；损坏文件不进全文成功计数",
+                before="在线五跳获取",
+                after="人工语料离线链路",
+                phase="collect",
+            )
+            papers = []
+        elif self.offline:
+            papers = self._load_demo_papers()
+            decisions = disambiguate(profile, papers)
             confirmed = [d.paper for d in decisions if d.state == "confirmed"]
+            pending = sum(d.state == "pending" for d in decisions)
+            if pending:
+                self._record(
+                    trigger="同名候选无法自动判定",
+                    observation=f"{pending} 篇候选处于待定",
+                    action="入选三态表附录，不进入代表作打分",
+                    before="候选集", after="待定/人工复核", phase="disambiguate",
+                )
             representatives = select_representatives(confirmed, **self.config.get("selection"))
+            selected = [r for r in representatives if r.selected]
+            if not selected:
+                raise RuntimeError("没有稳定入选的代表作，请检查消歧表、排名和检索预算")
+            pairs, budget_interrupted = stage_collect(
+                selected, profile, coverage, offline=True,
+                config=self.config, record_fn=self._record,
+            )
+            fixture_map = self._fixture_map()
         else:
             cache = (Path(replay) if replay else self.output_dir) / "cache"
             client = SnapshotClient(self.http, self.budget, cache, replay=bool(replay))
             decisions, representatives, audit = prepare(client, profile, self.config, self._record)
-        pending = sum(d.state == "pending" for d in decisions)
-        if pending:
-            self._record(
-                trigger="同名候选无法自动判定",
-                observation=f"{pending} 篇候选处于待定",
-                action="入选三态表附录，不进入代表作打分",
-                before="候选集", after="待定/人工复核", phase="disambiguate",
+            pending = sum(d.state == "pending" for d in decisions)
+            if pending:
+                self._record(
+                    trigger="同名候选无法自动判定",
+                    observation=f"{pending} 篇候选处于待定",
+                    action="入选三态表附录，不进入代表作打分",
+                    before="候选集", after="待定/人工复核", phase="disambiguate",
+                )
+            selected = [r for r in representatives if r.selected]
+            pairs, budget_interrupted = stage_collect(
+                selected, profile, coverage, offline=False, client=client,
+                config=self.config, record_fn=self._record,
             )
-        selected = [r for r in representatives if r.selected]
-        pairs, budget_interrupted = stage_collect(
-            selected, profile, coverage, offline=self.offline, client=client,
-            config=self.config, record_fn=self._record,
-        )
-        if client is not None:
-            summary = write_collection(self.output_dir, profile, self.config, client, decisions,
-                                       representatives, audit, pairs, coverage, self._record)
-            budget_interrupted = bool(client.stopped)
-            if collect_only:
-                return summary
-        if not selected:
-            raise RuntimeError("没有稳定入选的代表作，请检查消歧表、排名和检索预算")
+            if client is not None:
+                summary = write_collection(self.output_dir, profile, self.config, client, decisions,
+                                           representatives, audit, pairs, coverage, self._record)
+                budget_interrupted = bool(client.stopped)
+                if collect_only:
+                    return summary
+            if not selected:
+                raise RuntimeError("没有稳定入选的代表作，请检查消歧表、排名和检索预算")
+            fixture_map = self._fixture_map() if self.corpus == "demo" else {}
 
         # Stage 2+3 定位 + 判定：按 (target, sources) 成对迭代
         evidence: list[EvidenceItem] = []
         identity_cache: dict[str, Any] = {}  # source_id → IdentityResult
-        identity_fixture = self._load_identity_fixture()
+        identity_fixture = self._load_identity_fixture() if self.corpus == "demo" else {}
         registry_path = self.config.get("identity.titles_registry")
         if registry_path and not Path(registry_path).is_absolute():
             registry_path = PROJECT_ROOT / registry_path
         title_registry = load_title_registry(registry_path)
-        fixture_map = self._fixture_map() if self.offline else {}
         min_similarity = float(self.config.get("anchor.min_title_similarity", 0.85))
         year_tolerance = int(self.config.get("anchor.year_tolerance", 1))
         max_streak = int(self.config.get("judgment.max_consecutive_no_new", 10))
         no_new_streak = 0
         stopped_on_material_gap = False
+        unverified_sources: list[str] = []
 
         for target, sources in pairs:
             if self._budget_stopped(budget_interrupted) or stopped_on_material_gap:
@@ -284,34 +356,48 @@ class CitationAgent:
                         min_similarity=min_similarity,
                         year_tolerance=year_tolerance,
                     )
+                    coverage["keyword_located"] += sum(
+                        1 for point in points if point.match_method == "keyword"
+                    )
                     # 身份核验：每个来源只查一次（跨代表作复用缓存）
                     cache_key = source.source_id
                     if cache_key not in identity_cache:
                         from .stages.judge import _verify_identity_cached
 
+                        # 首页文本用于机构比对：作者单位几乎总在第一页，
+                        # 拿它核"名单上的同名者"是否真是这篇引用文献的作者。
+                        first_page = " ".join(
+                            sent.text for sent in document.sentences if sent.page <= 1
+                        ) or document.text[:3000]
                         identity = _verify_identity_cached(
                             source,
                             offline=self.offline,
                             openalex=self.openalex,
-                            s2=self.s2,
+                            s2=self._s2_for_identity,
                             target_scholar=profile.name,
+                            target_names=profile.name_variants,
                             target_authors=target.authors,
                             target_affiliation=profile.affiliation,
                             external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
                             registry=title_registry,
+                            record_fn=self._record,
+                            first_page_text=first_page,
                         )
                         identity_cache[cache_key] = identity
                         if identity.relation == "unverified":
-                            authors = "/".join(filter(None, [source.authors[0] if source.authors else "", source.authors[-1] if len(source.authors) > 1 else ""]))
+                            unverified_sources.append(source.source_id)
+                        # 名单上有同名的人、但引用文献首页找不到其机构：可能是同名陌生人，
+                        # 也可能是本人换过单位。按作业要求宁可不算，也不写成正面证据。
+                        if identity.titles and identity.titles_match == "unconfirmed":
                             self._record(
-                                trigger="身份核验降级",
+                                trigger="引用者身份同名待核",
                                 observation=(
-                                    f"{source.source_id} 第一/末位作者 {authors or '未知'}："
-                                    f"{identity.evidence_quote or '无可回查锚点'}"
+                                    f"{source.source_id} 的作者 {identity.name} 与名单"
+                                    f"「{'、'.join(identity.titles)}」同名，但该机构未出现在文献首页"
                                 ),
-                                action="记为 unverified、头衔留空，不放大为个人评价",
-                                before="待核验",
-                                after="未核验",
+                                action="头衔记为待核，不计入高影响力证据，留待人工核对机构",
+                                before="按姓名命中头衔",
+                                after="同名待核（不计入）",
                                 phase="identity",
                             )
                     try:
@@ -326,8 +412,9 @@ class CitationAgent:
                                 config=self.config,
                                 offline=self.offline,
                                 openalex=self.openalex,
-                                s2=self.s2,
+                                s2=self._s2_for_identity,
                                 target_scholar=profile.name,
+                                target_names=profile.name_variants,
                                 target_authors=target.authors,
                                 target_affiliation=profile.affiliation,
                                 external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
@@ -353,10 +440,12 @@ class CitationAgent:
                 if budget_interrupted:
                     break
 
-                # 连续无新增证据 → 材料不足就停手
+                # 连续无新增证据 → 材料不足就停手。
+                # 人工语料是固定清单：不联网、不消耗检索预算，提前收口只会白丢材料，
+                # 所以 manual 模式不启用这条停手规则（run15 就因此只跑了 44/72 篇）。
                 positive_after = sum(1 for e in evidence if e.category in POSITIVE_CATEGORIES)
                 no_new_streak = 0 if positive_after > positive_before else no_new_streak + 1
-                if no_new_streak >= max_streak:
+                if no_new_streak >= max_streak and self.corpus != "manual":
                     stopped_on_material_gap = True
                     self._record(
                         trigger=f"连续 {no_new_streak} 篇无新增正向证据",
@@ -371,6 +460,18 @@ class CitationAgent:
 
         # 全局独立来源数（跨代表作去重），与按代表作累计的 after_dedup 区分
         coverage["unique_sources"] = len({s.source_id for _, srcs in pairs for s in srcs})
+
+        if unverified_sources:
+            preview = "、".join(unverified_sources[:6])
+            more = f" 等 {len(unverified_sources)} 个来源" if len(unverified_sources) > 6 else ""
+            self._record(
+                trigger="身份核验降级（汇总）",
+                observation=f"{preview}{more}未取得可回查的外部作者档案",
+                action="统一记为 unverified、头衔留空，不放大为个人评价；逐条记录见证据表",
+                before="待核验",
+                after="未核验",
+                phase="identity",
+            )
 
         # Stage 4 聚合
         stage_aggregate(evidence, coverage, record_fn=self._record)

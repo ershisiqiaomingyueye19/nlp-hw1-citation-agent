@@ -1,0 +1,308 @@
+[
+ {
+  "id": "G001",
+  "file": "lgesql_02_av-sql-decomposing-complex-text.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G002",
+  "file": "lgesql_03_kadp-sql-knowledge-augmented-generation.pdf",
+  "page": 3,
+  "page_found": 3,
+  "level": "exact",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G003",
+  "file": "lgesql_04_a-governed-nl-to-sql.pdf",
+  "page": 3,
+  "page_found": 3,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G004",
+  "file": "lgesql_09_drl-a-deterministic-relational-middleware.pdf",
+  "page": 20,
+  "page_found": 20,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G005",
+  "file": "lgesql_10_sane-schema-aware-natural-language.pdf",
+  "page": 1,
+  "page_found": 1,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G006",
+  "file": "lgesql_11_mdb-link-hierarchical-schema-linking.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G007",
+  "file": "lgesql_14_text2ql-multi-target-natural-language.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G008",
+  "file": "lgesql_16_chs-sql-a-text-to.pdf",
+  "page": 4,
+  "page_found": 4,
+  "level": "exact",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G009",
+  "file": "lgesql_17_a-review-of-schema-representation.pdf",
+  "page": 1,
+  "page_found": 1,
+  "level": "exact",
+  "detail": "",
+  "category": "comparison"
+ },
+ {
+  "id": "G010",
+  "file": "lgesql_19_generating-sql-queries-in-the.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "exact",
+  "detail": "",
+  "category": "result_positive"
+ },
+ {
+  "id": "G011",
+  "file": "websrc_02_treeagent-structure-aware-memory-agent.pdf",
+  "page": 5,
+  "page_found": 5,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G012",
+  "file": "websrc_03_toward-skill-native-llms-skill.pdf",
+  "page": 4,
+  "page_found": 4,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G013",
+  "file": "websrc_04_hierarchical-compression-of-vision-language.pdf",
+  "page": 18,
+  "page_found": 18,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G014",
+  "file": "websrc_06_mage-vl-an-efficient-codec.pdf",
+  "page": 18,
+  "page_found": 18,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G015",
+  "file": "websrc_07_axe-low-cost-cross-domain.pdf",
+  "page": 4,
+  "page_found": 4,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G016",
+  "file": "websrc_08_traceicl-thread-resolved-demonstration-curation.pdf",
+  "page": 6,
+  "page_found": 6,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G017",
+  "file": "websrc_11_pix2evidence-a-multimodal-rag-system.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "exact",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G018",
+  "file": "websrc_15_exbind-a-controlled-diagnostic-benchmark.pdf",
+  "page": 4,
+  "page_found": 4,
+  "level": "exact",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G019",
+  "file": "websrc_16_scaling-law-for-multimodal-large.pdf",
+  "page": 4,
+  "page_found": 4,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G020",
+  "file": "websrc_19_a-multimodal-cross-modal-explainable.pdf",
+  "page": 1,
+  "page_found": 1,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G021",
+  "file": "websrc_20_unitoken-harmonizing-multimodal-understanding-an.pdf",
+  "page": 4,
+  "page_found": 4,
+  "level": "exact",
+  "detail": "",
+  "category": "data_reuse"
+ },
+ {
+  "id": "G022",
+  "file": "chemdfm_01_enhancing-multi-step-chemical-mechanism.pdf",
+  "page": 6,
+  "page_found": 6,
+  "level": "exact",
+  "detail": "",
+  "category": "comparison"
+ },
+ {
+  "id": "G023",
+  "file": "chemdfm_03_science-edge-evaluation-see-the.pdf",
+  "page": 3,
+  "page_found": 3,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G024",
+  "file": "chemdfm_04_matter-to-mechanism-a-benchmark.pdf",
+  "page": 5,
+  "page_found": 5,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "comparison"
+ },
+ {
+  "id": "G025",
+  "file": "chemdfm_05_a-dual-mode-large-language.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G026",
+  "file": "chemdfm_06_chemprompt-a-genetic-algorithm-based.pdf",
+  "page": 3,
+  "page_found": 3,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "result_positive"
+ },
+ {
+  "id": "G027",
+  "file": "chemdfm_07_matverse-a-foundation-model-for.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "exact",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G028",
+  "file": "chemdfm_08_fine-tuning-deepseek-ocr-2.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G029",
+  "file": "chemdfm_09_scentgen-hierarchical-multimodal-olfactory-seman.pdf",
+  "page": 6,
+  "page_found": 6,
+  "level": "exact",
+  "detail": "",
+  "category": "comparison"
+ },
+ {
+  "id": "G030",
+  "file": "chemdfm_12_same-molecule-different-knowledge-cross.pdf",
+  "page": 2,
+  "page_found": 2,
+  "level": "exact",
+  "detail": "",
+  "category": "comparison"
+ },
+ {
+  "id": "G031",
+  "file": "chemdfm_13_m-4olgen-multi-agent-multi.pdf",
+  "page": 6,
+  "page_found": 6,
+  "level": "exact",
+  "detail": "",
+  "category": "method_extend"
+ },
+ {
+  "id": "G032",
+  "file": "chemdfm_15_new-opportunities-for-the-integration.pdf",
+  "page": 10,
+  "page_found": 10,
+  "level": "exact",
+  "detail": "",
+  "category": "background"
+ },
+ {
+  "id": "G033",
+  "file": "chemdfm_16_molhop-scaffold-hopping-molecular-design.pdf",
+  "page": 6,
+  "page_found": 6,
+  "level": "exact",
+  "detail": "",
+  "category": "comparison"
+ },
+ {
+  "id": "G034",
+  "file": "chemdfm_19_rethinking-molecular-text-representations-for.pdf",
+  "page": 5,
+  "page_found": 5,
+  "level": "dehyphen",
+  "detail": "",
+  "category": "comparison"
+ }
+]

@@ -167,7 +167,12 @@ def load_external(path: str | Path, mapping: str) -> list[GoldItem]:
     return items
 
 
-def build_bundle(item: GoldItem) -> ContextBundle:
+def build_bundle(item: GoldItem, *, use_section: bool = True, use_window: bool = True) -> ContextBundle:
+    """把标注条目装成判定输入。
+
+    use_section=False 用于"去章节脚手架"消融；use_window=False 用于"只给引用句"消融。
+    """
+    context = item.context if use_window else item.sentence
     point = CitationPoint(
         source_id=item.id,
         sentence_id=1,
@@ -175,24 +180,34 @@ def build_bundle(item: GoldItem) -> ContextBundle:
         paragraph=0,
         char_start=0,
         char_end=len(item.sentence),
-        section_title=item.section_title,
+        section_title=item.section_title if use_section else "",
         is_approx=True,
         matched_ref_id="",
         sentence=item.sentence,
     )
     return ContextBundle(
         point=point,
-        windows={"±1": item.context},
+        windows={"±1": context},
         used_level="±1",
-        text=item.context,
+        text=context,
     )
 
 
-def evaluate(gold: list[GoldItem], llm: Any | None = None) -> dict[str, Any]:
+def evaluate(
+    gold: list[GoldItem],
+    llm: Any | None = None,
+    *,
+    use_section: bool = True,
+    use_window: bool = True,
+) -> dict[str, Any]:
     """对标注集逐条判定并汇总指标。llm 不可用时自动走关键词基线。"""
     gold_categories = [item.category for item in gold]
-    predictions = [classify(build_bundle(item), llm) for item in gold]
+    predictions = [
+        classify(build_bundle(item, use_section=use_section, use_window=use_window), llm)
+        for item in gold
+    ]
     pred_categories = [judgment.category for judgment in predictions]
+    mode = "llm" if (llm is not None and getattr(llm, "available", False)) else "heuristic"
 
     class_results = per_class_results(gold_categories, pred_categories, CATEGORIES)
     label_metrics = {
@@ -215,22 +230,43 @@ def evaluate(gold: list[GoldItem], llm: Any | None = None) -> dict[str, Any]:
         for item, judgment in zip(gold, predictions)
         if judgment.category != item.category
     ]
-    quote_fidelity = sum(
-        1 for item, judgment in zip(gold, predictions) if judgment.quote and judgment.quote in item.context
-    ) / len(gold)
+    # 关键词基线直接复制原句当短引，回查必然命中，该指标没有信息量 → 只对 LLM 判定报告
+    quote_fidelity: float | None = None
+    if mode == "llm":
+        quote_fidelity = round(
+            sum(
+                1
+                for item, judgment in zip(gold, predictions)
+                if judgment.quote and judgment.quote in item.context
+            )
+            / len(gold),
+            4,
+        )
     ci_low, ci_high = bootstrap_ci(gold_categories, pred_categories, CATEGORIES)
 
     return {
         "n": len(gold),
-        "mode": "llm" if (llm is not None and getattr(llm, "available", False)) else "heuristic",
+        "mode": mode,
         "macro_f1": round(macro_f1(class_results), 4),
         "macro_f1_ci95": [round(ci_low, 4), round(ci_high, 4)],
-        "quote_fidelity": round(quote_fidelity, 4),
+        "quote_fidelity": quote_fidelity,
         "per_class": [result.to_dict() for result in class_results],
         "label_accuracy": {key: round(value, 4) for key, value in label_metrics.items()},
         "confusion_matrix": confusion_matrix(gold_categories, pred_categories, CATEGORIES),
         "errors": errors,
     }
+
+
+def run_ablations(gold: list[GoldItem], llm: Any | None = None) -> dict[str, dict[str, Any]]:
+    """四组消融中可在评测集上直接跑的三组：去章节脚手架、只给引用句、换判定器。"""
+    results: dict[str, dict[str, Any]] = {
+        "baseline": evaluate(gold, llm),
+        "no_section": evaluate(gold, llm, use_section=False),
+        "no_window": evaluate(gold, llm, use_window=False),
+    }
+    if llm is not None and getattr(llm, "available", False):
+        results["heuristic_ref"] = evaluate(gold, None)
+    return results
 
 
 def write_evaluation(result: dict[str, Any], out_dir: str | Path) -> Path:
@@ -242,11 +278,13 @@ def write_evaluation(result: dict[str, Any], out_dir: str | Path) -> Path:
 
 
 def format_summary(result: dict[str, Any]) -> str:
+    fidelity = result.get("quote_fidelity")
+    fidelity_text = f"{fidelity:.4f}" if isinstance(fidelity, (int, float)) else "不适用（关键词基线不生成短引）"
     lines = [
         f"标注集规模: {result['n']} 条（{result['mode']} 模式）",
         f"类别 macro-F1: {result['macro_f1']:.4f} "
         f"[{result.get('macro_f1_ci95', [0, 0])[0]:.4f}, {result.get('macro_f1_ci95', [0, 0])[1]:.4f}] (95% bootstrap CI)",
-        f"短引回查忠实度: {result.get('quote_fidelity', 0):.4f}",
+        f"短引回查忠实度: {fidelity_text}",
         "每类指标:",
     ]
     for row in result["per_class"]:

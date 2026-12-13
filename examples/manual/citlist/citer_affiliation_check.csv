@@ -1,0 +1,17 @@
+﻿source_id,paper,citer,declared_title,position,declared_affiliation,verdict,detail
+chemdfm-49,"Autonomous Agents for Scientific Discovery: Orchestrating Scientists, ",Heng Ji,ACL Fellow 2025,13,University of Illinois at Urbana-Champaign,affiliation_conflict,名单机构「University of Illinois at Urbana-Champaign」未在 PDF 首页出现，需人工核
+chemdfm-75,Round-trip Reinforcement Learning: Self-Consistent Training for Better,Yixin Chen,AAAI Fellow 2025,2,Washington University,confirmed_by_affiliation,PDF 首页出现「washington university in st. louis」，与名单机构「Washington University」一致
+chemdfm-81,L+M-24: Building a Dataset for Language+Molecules @ ACL 2024,Heng Ji,ACL Fellow 2025,3,University of Illinois at Urbana-Champaign,affiliation_conflict,名单机构「University of Illinois at Urbana-Champaign」未在 PDF 首页出现，需人工核
+chemdfm-84,ChemReasoner: Heuristic Search over a Large Language Model's Knowledge,Heng Ji,ACL Fellow 2025,7,University of Illinois at Urbana-Champaign,affiliation_conflict,名单机构「University of Illinois at Urbana-Champaign」未在 PDF 首页出现，需人工核
+lgesql-28,Evaluating NL2SQL via SQL2NL,Dan Roth,ACL Fellow 2012；AAAI Fellow 2009,2,University of Illinois at Urbana/Champaign,affiliation_conflict,名单机构「University of Illinois at Urbana/Champaign」未在 PDF 首页出现，需人工核
+lgesql-91,CodeS: Towards Building Open-source Language Models for Text-to-SQL,Jun Zhu,AAAI Fellow 2024,5,Tsinghua University,affiliation_conflict,名单机构「Tsinghua University」未在 PDF 首页出现，需人工核
+lgesql-128,Translating Natural Language Queries to SQL Using the T5 Model,Young Lee,中国科学院外籍院士,2,,name_only,PDF 首页机构：未识别
+lgesql-135,Recent Advances in Text-to-SQL: A Survey of What We Have and What We E,Yue Zhang,ACL Fellow 2025,2,Westlake University,confirmed_by_affiliation,PDF 首页出现「westlake university」，与名单机构「Westlake University」一致
+lgesql-155,SeSQL: Yet Another Large-scale Session-level Chinese Text-to-SQL Datas,Min Zhang,ACL Fellow 2024,8,Harbin Institute of Technology (Shenzhen),affiliation_conflict,名单机构「Harbin Institute of Technology (Shenzhen)」未在 PDF 首页出现，需人工核
+websrc-14,Q-Mask: Query-driven Causal Masks for Text Anchoring in OCR-Oriented V,Hang Li,ACL Fellow 2019,4,,name_only,PDF 首页机构：未识别
+websrc-38,Atomic-to-Compositional Generalization for Mobile Agents with A New Be,Ming Zhou,ACL Fellow 2023,4,Langboat Ltd.,affiliation_conflict,名单机构「Langboat Ltd.」未在 PDF 首页出现，需人工核
+websrc-64,Visually Guided Generative Text-Layout Pre-training for Document Intel,Qun Liu,ACL Fellow 2021,5,Huawei,confirmed_by_affiliation,PDF 首页出现「huawei」，与名单机构「Huawei」一致
+websrc-64,Visually Guided Generative Text-Layout Pre-training for Document Intel,Kam-Fai Wong,ACL Fellow 2020,6,,name_only,PDF 首页机构：未识别
+websrc-71,Unifying Multimodal Retrieval via Document Screenshot Embedding,Jimmy Lin,ACL Fellow 2024,4,University of Waterloo,confirmed_by_affiliation,PDF 首页出现「university of waterloo」，与名单机构「University of Waterloo」一致
+websrc-113,\textrm{DuReader}_{\textrm{vis}}: A Chinese Dataset for Open-domain Do,Haifeng Wang,ACL Fellow 2016,7,,name_only,PDF 首页机构：baidu
+websrc-117,"Unifying Vision, Text, and Layout for Universal Document Processing",Mohit Bansal,ACL Fellow 2025；AAAI Fellow 2025,8,University of North Carolina at Chapel Hill,confirmed_by_affiliation,PDF 首页出现「north carolina at chapel hill」，与名单机构「University of North Carolina at Chapel Hill」一致

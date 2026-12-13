@@ -1,0 +1,560 @@
+[
+  {
+    "file": "2106.01093v3.pdf",
+    "bytes": 1021731,
+    "kb": 998,
+    "has_eof": true,
+    "pages": 15,
+    "err": "",
+    "csv_status": ""
+  },
+  {
+    "file": "2401.14818v1.pdf",
+    "bytes": 10177789,
+    "kb": 9939,
+    "has_eof": true,
+    "pages": 19,
+    "err": "",
+    "csv_status": ""
+  },
+  {
+    "file": "ChemicalScience10.1039d6sc01168c.pdf",
+    "bytes": 4001798,
+    "kb": 3908,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": ""
+  },
+  {
+    "file": "Materials Genome Engineering Advances，10.1002mgea.70042.pdf",
+    "bytes": 7910730,
+    "kb": 7725,
+    "has_eof": true,
+    "pages": 33,
+    "err": "",
+    "csv_status": ""
+  },
+  {
+    "file": "chemdfm_01_enhancing-multi-step-chemical-mechanism.pdf",
+    "bytes": 8440151,
+    "kb": 8242,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_02_molrgen-a-training-and-evaluation.pdf",
+    "bytes": 20270069,
+    "kb": 19794,
+    "has_eof": true,
+    "pages": 45,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_03_science-edge-evaluation-see-the.pdf",
+    "bytes": 3233714,
+    "kb": 3158,
+    "has_eof": true,
+    "pages": 41,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_04_matter-to-mechanism-a-benchmark.pdf",
+    "bytes": 1892375,
+    "kb": 1848,
+    "has_eof": true,
+    "pages": 18,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_05_a-dual-mode-large-language.pdf",
+    "bytes": 4001798,
+    "kb": 3908,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": "manual_ok"
+  },
+  {
+    "file": "chemdfm_06_chemprompt-a-genetic-algorithm-based.pdf",
+    "bytes": 3009055,
+    "kb": 2939,
+    "has_eof": true,
+    "pages": 23,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_07_matverse-a-foundation-model-for.pdf",
+    "bytes": 2926468,
+    "kb": 2858,
+    "has_eof": true,
+    "pages": 36,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_08_fine-tuning-deepseek-ocr-2.pdf",
+    "bytes": 504142,
+    "kb": 492,
+    "has_eof": true,
+    "pages": 8,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_09_scentgen-hierarchical-multimodal-olfactory-seman.pdf",
+    "bytes": 1328958,
+    "kb": 1298,
+    "has_eof": true,
+    "pages": 10,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_10_modular-multi-task-learning-for.pdf",
+    "bytes": 7159762,
+    "kb": 6992,
+    "has_eof": true,
+    "pages": 19,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_11_from-answers-to-states-verifiable.pdf",
+    "bytes": 1275495,
+    "kb": 1246,
+    "has_eof": true,
+    "pages": 23,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_12_same-molecule-different-knowledge-cross.pdf",
+    "bytes": 2929302,
+    "kb": 2861,
+    "has_eof": true,
+    "pages": 37,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_13_m-4olgen-multi-agent-multi.pdf",
+    "bytes": 1754915,
+    "kb": 1714,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_15_new-opportunities-for-the-integration.pdf",
+    "bytes": 7910730,
+    "kb": 7725,
+    "has_eof": true,
+    "pages": 33,
+    "err": "",
+    "csv_status": "manual_ok"
+  },
+  {
+    "file": "chemdfm_16_molhop-scaffold-hopping-molecular-design.pdf",
+    "bytes": 6398260,
+    "kb": 6248,
+    "has_eof": true,
+    "pages": 25,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_17_when-single-answer-is-not.pdf",
+    "bytes": 10663158,
+    "kb": 10413,
+    "has_eof": true,
+    "pages": 84,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_18_latentchem-from-textual-cot-to.pdf",
+    "bytes": 7424180,
+    "kb": 7250,
+    "has_eof": true,
+    "pages": 37,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_19_rethinking-molecular-text-representations-for.pdf",
+    "bytes": 1754937,
+    "kb": 1714,
+    "has_eof": true,
+    "pages": 25,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "chemdfm_20_mof-sleuth-tool-grounded-reward.pdf",
+    "bytes": 3671617,
+    "kb": 3586,
+    "has_eof": true,
+    "pages": 21,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_01_an-efficient-and-effective-evaluator.pdf",
+    "bytes": 5542198,
+    "kb": 5412,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_02_av-sql-decomposing-complex-text.pdf",
+    "bytes": 1411260,
+    "kb": 1378,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_03_kadp-sql-knowledge-augmented-generation.pdf",
+    "bytes": 2858943,
+    "kb": 2792,
+    "has_eof": true,
+    "pages": 16,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_04_a-governed-nl-to-sql.pdf",
+    "bytes": 1668119,
+    "kb": 1629,
+    "has_eof": true,
+    "pages": 31,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_05_procarena-a-multi-scenario-benchmark.pdf",
+    "bytes": 1298847,
+    "kb": 1268,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_06_evilink-multi-path-schema-linking.pdf",
+    "bytes": 10612621,
+    "kb": 10363,
+    "has_eof": true,
+    "pages": 30,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_07_adaptive-elbow-graph-traversal-for.pdf",
+    "bytes": 3078017,
+    "kb": 3005,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_08_database-context-compression-for-text.pdf",
+    "bytes": 1903980,
+    "kb": 1859,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_09_drl-a-deterministic-relational-middleware.pdf",
+    "bytes": 738229,
+    "kb": 721,
+    "has_eof": true,
+    "pages": 34,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_10_sane-schema-aware-natural-language.pdf",
+    "bytes": 250329,
+    "kb": 244,
+    "has_eof": true,
+    "pages": 5,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_11_mdb-link-hierarchical-schema-linking.pdf",
+    "bytes": 599345,
+    "kb": 585,
+    "has_eof": true,
+    "pages": 19,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_12_what-predicts-correctness-in-text.pdf",
+    "bytes": 375607,
+    "kb": 367,
+    "has_eof": true,
+    "pages": 11,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_14_text2ql-multi-target-natural-language.pdf",
+    "bytes": 452986,
+    "kb": 442,
+    "has_eof": true,
+    "pages": 9,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_15_schema-free-text-to-sql.pdf",
+    "bytes": 511320,
+    "kb": 499,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_16_chs-sql-a-text-to.pdf",
+    "bytes": 876994,
+    "kb": 856,
+    "has_eof": true,
+    "pages": 25,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_17_a-review-of-schema-representation.pdf",
+    "bytes": 918271,
+    "kb": 897,
+    "has_eof": true,
+    "pages": 16,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_18_evaluating-small-and-large-language.pdf",
+    "bytes": 3184768,
+    "kb": 3110,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_19_generating-sql-queries-in-the.pdf",
+    "bytes": 320141,
+    "kb": 313,
+    "has_eof": true,
+    "pages": 12,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "lgesql_20_the-nuts-and-bolts-of.pdf",
+    "bytes": 404964,
+    "kb": 395,
+    "has_eof": true,
+    "pages": 20,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_01_vitexqa-a-multi-frame-temporal.pdf",
+    "bytes": 21951893,
+    "kb": 21437,
+    "has_eof": true,
+    "pages": 34,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_02_treeagent-structure-aware-memory-agent.pdf",
+    "bytes": 915238,
+    "kb": 894,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_03_toward-skill-native-llms-skill.pdf",
+    "bytes": 3039599,
+    "kb": 2968,
+    "has_eof": true,
+    "pages": 38,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_04_hierarchical-compression-of-vision-language.pdf",
+    "bytes": 726659,
+    "kb": 710,
+    "has_eof": true,
+    "pages": 39,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_05_revise-a-framework-for-revising.pdf",
+    "bytes": 449154,
+    "kb": 439,
+    "has_eof": true,
+    "pages": 12,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_06_mage-vl-an-efficient-codec.pdf",
+    "bytes": 3158618,
+    "kb": 3085,
+    "has_eof": true,
+    "pages": 45,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_07_axe-low-cost-cross-domain.pdf",
+    "bytes": 2571758,
+    "kb": 2511,
+    "has_eof": true,
+    "pages": 14,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_08_traceicl-thread-resolved-demonstration-curation.pdf",
+    "bytes": 1505101,
+    "kb": 1470,
+    "has_eof": true,
+    "pages": 13,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_09_cap-a-scalable-benchmark-for.pdf",
+    "bytes": 2563397,
+    "kb": 2503,
+    "has_eof": true,
+    "pages": 30,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_10_vl-docir-a-benchmark-for.pdf",
+    "bytes": 9083340,
+    "kb": 8870,
+    "has_eof": true,
+    "pages": 39,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_11_pix2evidence-a-multimodal-rag-system.pdf",
+    "bytes": 2394928,
+    "kb": 2339,
+    "has_eof": true,
+    "pages": 17,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_12_cmdr-contextual-multimodal-document-retrieval.pdf",
+    "bytes": 9385493,
+    "kb": 9165,
+    "has_eof": true,
+    "pages": 29,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_13_finerich-towards-holistic-fine-grained.pdf",
+    "bytes": 12360463,
+    "kb": 12070,
+    "has_eof": true,
+    "pages": 23,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_14_q-mask-query-driven-causal.pdf",
+    "bytes": 47388112,
+    "kb": 46277,
+    "has_eof": true,
+    "pages": 34,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_15_exbind-a-controlled-diagnostic-benchmark.pdf",
+    "bytes": 770369,
+    "kb": 752,
+    "has_eof": true,
+    "pages": 19,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_16_scaling-law-for-multimodal-large.pdf",
+    "bytes": 676058,
+    "kb": 660,
+    "has_eof": true,
+    "pages": 26,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_17_ui-ug-2-advancing-mobile.pdf",
+    "bytes": 25304578,
+    "kb": 24711,
+    "has_eof": true,
+    "pages": 29,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_18_disagree-to-prune-reallocating-visual.pdf",
+    "bytes": 14378804,
+    "kb": 14041,
+    "has_eof": true,
+    "pages": 45,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_19_a-multimodal-cross-modal-explainable.pdf",
+    "bytes": 2696263,
+    "kb": 2633,
+    "has_eof": true,
+    "pages": 18,
+    "err": "",
+    "csv_status": "ok"
+  },
+  {
+    "file": "websrc_20_unitoken-harmonizing-multimodal-understanding-an.pdf",
+    "bytes": 1816605,
+    "kb": 1774,
+    "has_eof": true,
+    "pages": 12,
+    "err": "",
+    "csv_status": "ok"
+  }
+]

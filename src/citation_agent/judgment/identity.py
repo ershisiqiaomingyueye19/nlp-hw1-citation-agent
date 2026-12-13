@@ -37,10 +37,15 @@ COMMON_NAMES = {
 
 # 机构别名：中文名与英文名/缩写视为同一机构，避免字符串全等导致永不匹配
 AFFILIATION_ALIASES: dict[str, tuple[str, ...]] = {
+    "上海交通大学": ("shanghai jiao tong university", "sjtu"),
+    "上海创智学院": ("shanghai innovation institute",),
     "北京邮电大学": ("beijing university of posts and telecommunications", "bupt"),
     "清华大学": ("tsinghua university",),
     "北京大学": ("peking university",),
+    "浙江大学": ("zhejiang university", "zju"),
+    "北京航空航天大学": ("beihang university", "buaa"),
     "中国科学院": ("chinese academy of sciences", "cas"),
+    "中国科学院大学": ("university of chinese academy of sciences", "ucas"),
     "微软研究院": ("microsoft research",),
 }
 
@@ -102,6 +107,10 @@ class IdentityResult:
     confidence: str = "none"  # high / medium / low / none
     anchor: str = "none"  # orcid / coauthor_overlap / affiliation+coauthor / name / coauthor / none
     name_rarity: str = ""
+    position: int = 0  # 在引用文献作者表中的位次（1-based；0 表示未知）
+    # 头衔是怎么落到这个人头上的：name_only=仅姓名与名单全等（未核机构/ORCID），
+    # orcid_confirmed=有 ORCID 锚点。报告必须区分，否则等于把同名当成同一人。
+    titles_match: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -115,6 +124,8 @@ class IdentityResult:
             "confidence": self.confidence,
             "anchor": self.anchor,
             "name_rarity": self.name_rarity,
+            "position": self.position,
+            "titles_match": self.titles_match,
         }
 
 
@@ -180,6 +191,10 @@ def load_title_registry(path: str | Path | None = None) -> dict[str, list[dict[s
                     "title": str(record.get("title", "")),
                     "source": str(record.get("source", "registry")),
                     "url": str(record.get("url", "")),
+                    # 机构用于判断"名单上的同名者"是否就是引用文献里的作者，
+                    # 缺了它就只能按姓名猜，等于没有核验。
+                    "affiliation_at_election": str(record.get("affiliation_at_election", "")),
+                    "year": str(record.get("year", record.get("elected_year", ""))),
                 }
             )
     return registry
@@ -203,15 +218,63 @@ def _registry_titles(
     return results
 
 
+# 机构名里的通用词不参与比对，避免"university"这种词让任意两份 PDF 都对上
+_AFFIL_STOPWORDS = {
+    "university", "universite", "universitat", "college", "institute", "institution",
+    "school", "department", "research", "laboratory", "lab", "labs", "center", "centre",
+    "the", "of", "at", "and", "for", "inc", "ltd", "limited", "corp", "corporation",
+    "technology", "science", "sciences", "engineering", "national", "chinese", "china",
+}
+
+
+def _affiliation_tokens(affiliation: str) -> list[str]:
+    tokens = re.findall(r"[a-z\u4e00-\u9fff]+", affiliation.lower())
+    return [t for t in tokens if t not in _AFFIL_STOPWORDS and len(t) >= 4]
+
+
+def affiliation_confirmed(
+    name: str,
+    aliases: list[str],
+    registry: dict[str, list[dict[str, str]]],
+    page_text: str,
+) -> str:
+    """判断名单里的机构能否在引用文献首页找到。
+
+    返回 confirmed / unconfirmed / no_affiliation：
+    - confirmed：名单机构的关键词出现在首页（如 waterloo、langboat、north carolina）；
+    - unconfirmed：名单有机构但首页找不到（可能是同名陌生人，也可能只是换过单位）；
+    - no_affiliation：名单本身没有机构字段，无法判断。
+    只有 confirmed 才允许把头衔计入高影响力。
+    """
+    declared = []
+    for key in [_norm(name), *(_norm(alias) for alias in aliases)]:
+        for record in registry.get(key, []):
+            affiliation = str(record.get("affiliation_at_election", "") or "").strip()
+            if affiliation:
+                declared.append(affiliation)
+    if not declared:
+        return "no_affiliation"
+    haystack = page_text.lower()
+    for affiliation in declared:
+        tokens = _affiliation_tokens(affiliation)
+        if tokens and any(token in haystack for token in tokens):
+            return "confirmed"
+    return "unconfirmed"
+
+
 def verify_identity(
     name: str,
     citer_authors: list[str],
     *,
     target_scholar: str = "",
+    target_names: list[str] | None = None,
     target_authors: list[str] | None = None,
     target_affiliation: str = "",
     externals: list[ExternalAuthor] | None = None,
     registry: dict[str, list[dict[str, str]]] | None = None,
+    authors_from_metadata: bool = False,
+    authors_source_label: str = "",
+    citer_page_text: str = "",
 ) -> IdentityResult:
     externals = externals or []
     registry = registry if registry is not None else {}
@@ -223,13 +286,19 @@ def verify_identity(
     if name not in citer_authors:
         return IdentityResult(name=name, name_rarity=rarity)
 
-    # 共同署名：目标学者本人在引用文献作者列表里 → 只记“参与”
-    if target_scholar and target_scholar in citer_authors:
+    # 共同署名：目标学者本人在引用文献作者列表里 → 只记“参与”。
+    # 目标学者的中文名不会出现在英文作者表里，必须连英文署名词形一起比，
+    # 否则这条规则永远不会触发（陈露 / Lu Chen）。
+    target_keys = {_norm(n) for n in [target_scholar, *(target_names or [])] if n}
+    shared = next(
+        (a for a in citer_authors if _norm(a) in target_keys), ""
+    )
+    if shared and _norm(name) in target_keys:
         return IdentityResult(
-            name=name,
+            name=shared,
             relation="coauthor_only",
-            sources=[f"coauthor:{target_scholar}"],
-            evidence_quote=f"{target_scholar} 与引用者共同署名该文献，记为参与而非个人评价",
+            sources=[f"coauthor:{shared}"],
+            evidence_quote=f"{shared} 与引用者共同署名该文献，记为参与而非个人评价",
             confidence="high",
             anchor="coauthor",
             name_rarity=rarity,
@@ -268,12 +337,19 @@ def verify_identity(
         anchor, confidence = "coauthor_overlap", "high"
     elif overlap and affil_match:
         anchor, confidence = "affiliation+coauthor", "medium"
+    elif authors_from_metadata:
+        # 作者名单来自引用文献自身的书目元数据（DOI/标题在书目库查得），
+        # “谁写了这篇论文”不再靠姓名搜索猜测：姓名与作者位次都是可靠的，
+        # 只是“这个人是否知名”仍需静态头衔名单命中。两者不能混为一谈。
+        anchor, confidence = "paper_author_list", "medium"
     elif externals:
         anchor, confidence = "name", "low"
     else:
         anchor, confidence = "none", "none"
 
     source_labels = [ext.label() for ext in externals]
+    if authors_from_metadata and authors_source_label:
+        source_labels = [*source_labels, authors_source_label]
     # 只有姓名（或完全无来源）不构成可核验身份：一律 unverified，头衔留空
     if confidence in {"none", "low"}:
         return IdentityResult(
@@ -296,14 +372,24 @@ def verify_identity(
         for title in ext.titles:
             if title:
                 titles.append((title, ext.label()))
-    titles.extend(_registry_titles(name, [ext.display_name for ext in externals], registry))
+    titles.extend(
+        _registry_titles(name, [name, *[ext.display_name for ext in externals]], registry)
+    )
 
     deduped: dict[str, str] = {}
     for title, label in titles:
         deduped.setdefault(title, label)
 
     position = citer_authors.index(name)
-    relation = "individual_positive" if position in (0, len(citer_authors) - 1) else "team_work"
+    # 作业明确：知名学者出现在共同作者名单中只说明其参与，不等于其个人评价。
+    # 因此第一/末位作者记为个人层面；命中头衔但只排在中间位置的，单独记“仅参与”，
+    # 不许计入高影响力证据。
+    if position in (0, len(citer_authors) - 1):
+        relation = "individual_positive"
+    elif deduped:
+        relation = "team_member"
+    else:
+        relation = "team_work"
     affiliation = next((ext.affiliation for ext in externals if ext.affiliation), "")
     return IdentityResult(
         name=name,
@@ -313,9 +399,17 @@ def verify_identity(
         sources=sorted(set(source_labels)),
         evidence_quote=(
             f"锚点={anchor}（confidence={confidence}），{name} 是引用文献第 {position + 1} 作者"
+            + ("；作者名单取自书目元数据" if anchor == "paper_author_list" else "")
+            + ("；未命中静态头衔名单" if not deduped else "")
         ),
         titles_verified=bool(deduped),
         confidence=confidence,
         anchor=anchor,
         name_rarity=rarity,
+        position=position + 1,
+        titles_match=(
+            affiliation_confirmed(name, [ext.display_name for ext in externals], registry, citer_page_text)
+            if deduped and citer_page_text
+            else ("name_only" if deduped else "")
+        ),
     )

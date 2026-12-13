@@ -244,12 +244,20 @@ def _write_outputs(
     template = Path(config.get("report.template", "src/citation_agent/report/template.md"))
     if not template.is_absolute():
         template = project_root / template
-    eval_result: dict[str, Any] | None = None
-    eval_path = Path(config.get("report.eval_report", "outputs/eval/eval_report.json"))
-    if not eval_path.is_absolute():
-        eval_path = project_root / eval_path
-    if eval_path.exists():
-        eval_result = json.loads(eval_path.read_text(encoding="utf-8"))
+    eval_results: list[dict[str, Any]] = []
+    raw_paths = config.get("report.eval_reports")
+    if not raw_paths:
+        raw_paths = [config.get("report.eval_report", "outputs/eval/eval_report.json")]
+    for raw in raw_paths:
+        eval_path = Path(str(raw))
+        if not eval_path.is_absolute():
+            eval_path = project_root / eval_path
+        if not eval_path.exists():
+            continue
+        payload = json.loads(eval_path.read_text(encoding="utf-8"))
+        # 记录来源文件名，报告里据此区分主集与自检集
+        payload["_source"] = f"{eval_path.parent.name}/{eval_path.name}"
+        eval_results.append(payload)
     selected_count = sum(1 for item in representatives if item.selected) or len(representatives)
     report_text = render_report(
         template,
@@ -265,7 +273,7 @@ def _write_outputs(
         decisions=decision_log.records,
         sources=sources,
         limitations=runtime_limitations(evidence, coverage),
-        eval_result=eval_result,
+        eval_results=eval_results,
     )
     report_path.write_text(report_text, encoding="utf-8")
     (output_dir / "report.html").write_text(

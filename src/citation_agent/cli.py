@@ -7,20 +7,65 @@ import json
 import sys
 from pathlib import Path
 
+import requests
+
 from .agent.llm import LLMClient
 from .agent.orchestrator import CitationAgent
 from .config import load_config
-from .judgment.evaluation import evaluate, format_summary, load_external, load_gold, write_evaluation
+from .judgment.evaluation import (
+    evaluate,
+    format_summary,
+    load_external,
+    load_gold,
+    run_ablations,
+    write_evaluation,
+)
 from .report.validators import validate_report
 from .schemas import EvidenceItem
+from .utils.env import load_env
+
+
+DBLP_PROBE = "https://dblp.org/search/publ/api?q=WebSRC&format=json&h=1"
+
+
+def _assert_online_sources_reachable(corpus: str) -> None:
+    """在线链路的第一跳是 dblp（学者作品列表）。
+
+    dblp 对脚本常返 202 反爬挑战页；一旦拿不到，在线线跑满预算也不会有任何候选。
+    与其等半小时交白卷，不如十秒内告诉用户换 `--corpus manual`。
+    放在 CLI 层而不是编排层，是为了不打扰用假 HttpClient 的单测。
+    """
+    if corpus != "online":
+        return
+    try:
+        response = requests.get(DBLP_PROBE, timeout=10, headers={"User-Agent": "citation-agent/0.1"})
+    except requests.RequestException as exc:
+        raise SystemExit(
+            f"在线采集入口 dblp.org 连接失败（{type(exc).__name__}）。"
+            "在线线依赖 dblp 取学者作品列表；请改用 --corpus manual，"
+            "或先恢复对 dblp 的访问后再跑在线线。"
+        ) from exc
+    if response.status_code != 200:
+        raise SystemExit(
+            f"在线采集入口 dblp.org 返回 HTTP {response.status_code}（多为反爬挑战页）。"
+            "在线线拿不到作品列表就无法产生候选；请改用 --corpus manual，"
+            "或在可访问 dblp 的网络下先执行 `citation-agent collect` 生成 cache 供 --replay 使用。"
+        )
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    agent = CitationAgent(args.config, offline=args.offline, output_dir=args.out or None)
+    _assert_online_sources_reachable("online" if args.corpus == "auto" and not args.offline else args.corpus)
+    agent = CitationAgent(
+        args.config,
+        offline=args.offline,
+        output_dir=args.out or None,
+        corpus=args.corpus,
+    )
     meta = agent.run(replay=args.replay)
     print(json.dumps(
         {
             "output_dir": str(agent.output_dir),
+            "corpus": agent.corpus,
             "evidence": meta["evidence_count"],
             "independent_support_units": meta["independent_support_units"],
             "validation_ok": meta["validation_ok"],
@@ -52,6 +97,18 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
             temperature=float(config.get("llm.temperature", 0.0)),
         )
     gold = load_external(args.gold, args.mapping) if args.mapping else load_gold(args.gold)
+    if args.ablations:
+        results = run_ablations(gold, llm)
+        out_dir = Path(args.out or "outputs/eval")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / "ablation_report.json"
+        path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("| 变体 | n | 模式 | macro-F1 |")
+        print("|---|---|---|---|")
+        for name, result in results.items():
+            print(f"| {name} | {result['n']} | {result['mode']} | {result['macro_f1']:.4f} |")
+        print(f"消融报告: {path}")
+        return 0
     result = evaluate(gold, llm)
     path = write_evaluation(result, args.out or "outputs/eval")
     print(format_summary(result))
@@ -80,12 +137,20 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # 先加载 .env：LLM/S2/OpenAlex 的密钥都在环境变量里读，不加载就等于没配
+    load_env()
     parser = argparse.ArgumentParser(prog="citation-agent", description="学者引用调研智能体")
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_parser = sub.add_parser("run", help="端到端运行")
     run_parser.add_argument("--config", default="configs/chenlu.yaml")
-    run_parser.add_argument("--offline", action="store_true", help="使用 examples/demo 的合成数据")
+    run_parser.add_argument("--offline", action="store_true", help="不访问网络（demo 语料）")
+    run_parser.add_argument(
+        "--corpus",
+        choices=["auto", "demo", "manual", "online"],
+        default="auto",
+        help="语料来源：auto（offline 用 demo）/ demo / manual（人工下载清单+本地 PDF）/ online",
+    )
     run_parser.add_argument("--out", default="", help="输出目录")
     run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
     run_parser.set_defaults(func=_cmd_run)
@@ -107,6 +172,11 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--config", default="configs/demo.yaml")
     eval_parser.add_argument("--out", default="outputs/eval")
     eval_parser.add_argument("--heuristic", action="store_true", help="强制使用关键词基线，不调用 LLM")
+    eval_parser.add_argument(
+        "--ablations",
+        action="store_true",
+        help="跑消融：去章节脚手架 / 只给引用句 / 关键词基线对照，写 ablation_report.json",
+    )
     eval_parser.add_argument(
         "--mapping",
         choices=["scicite", "aclarc"],

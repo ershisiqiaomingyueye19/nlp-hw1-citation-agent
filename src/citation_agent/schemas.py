@@ -133,6 +133,9 @@ class CitationSource:
     s2_id: str = ""
     openalex_id: str = ""
     authors: list[str] = field(default_factory=list)
+    # 作者名单的出处：bibliographic_metadata（DOI/标题在书目库查得）或空（未知）。
+    # 决定身份核验能否用“论文自身作者表”作为锚点，而不是退化到按姓名猜人。
+    authors_from: str = ""
     venue: str = ""
     author_details: list[dict] = field(default_factory=list)
     locations: list[dict] = field(default_factory=list)
@@ -166,6 +169,8 @@ class CitationPoint:
     matched_ref_id: str
     sentence: str
     target_ref_id: str = ""
+    # biblio_ref：经参考文献条目核对；keyword：无 GROBID 时按关键词+引用标记降级定位
+    match_method: str = "biblio_ref"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

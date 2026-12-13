@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -220,13 +221,65 @@ def parse_grobid_tei(xml_text: str, source_id: str = "unknown") -> ParsedDocumen
     )
 
 
-def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDocument:
-    """纯文本兜底：无引用锚点、无章节，只保留句子，供“不可结构化”路径使用。"""
+# ---- 纯文本兜底的章节标题启发式（无 GROBID 时给判定一点结构脚手架） ----
+
+_HEADING_HINT = re.compile(
+    r"^(?:\d+(?:\.\d+)*\.?\s*)?"
+    r"(abstract|introduction|related\s+work|background|preliminar|method|approach|"
+    r"experiment|evaluation|result|analysis|discussion|conclusion|limitation|"
+    r"references|bibliography|acknowledg)",
+    re.IGNORECASE,
+)
+_HEADING_STOP = ("references", "bibliography", "acknowledg")
+
+
+def _looks_like_heading(line: str) -> bool:
+    """PDF 纯文本的章节标题启发式：短行、无句末标点、命中常见章节名或编号小标题。"""
+    text = line.strip()
+    if not text or len(text) > 80 or len(text.split()) > 12:
+        return False
+    if text.endswith((".", ",", ";", ":")):
+        return False
+    if _HEADING_HINT.match(text):
+        return True
+    return bool(re.match(r"^\d+(?:\.\d+)+\s+\S", text))
+
+
+def _iter_pages(path: str | Path):
+    """逐页产出纯文本：优先 PyMuPDF，缺依赖时退到 pypdf。
+
+    两个库都在时才用前者；只有 pypdf 时行为一致，仅抽取质量略有差别。
+    """
     try:
         import fitz  # PyMuPDF
-    except ImportError as exc:  # pragma: no cover - 依赖缺失时给出明确提示
-        raise RuntimeError("需要安装 PyMuPDF 才能使用纯文本兜底解析") from exc
+    except ImportError:
+        fitz = None
+    if fitz is not None:
+        with fitz.open(path) as pdf:
+            for page in pdf:
+                yield page.get_text()
+        return
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:  # pragma: no cover - 两套依赖都缺时给出明确提示
+        raise RuntimeError("需要安装 PyMuPDF 或 pypdf 才能使用纯文本兜底解析") from exc
+    reader = PdfReader(str(path))
+    if reader.is_encrypted:
+        try:
+            reader.decrypt("")
+        except Exception:
+            pass
+    for page in reader.pages:
+        yield page.extract_text() or ""
 
+
+def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDocument:
+    """纯文本兜底：无引用锚点，按行启发式恢复章节标题，供"章节脚手架"使用。
+
+    健壮性来自 B 线：先校验 %PDF 魔数（落地页 HTML 会被 PyMuPDF 当成成功），
+    打开/解析异常一律转成带 parse_error 的空文档，不抛异常掀掉 run。
+    页码是 PDF 物理页，无精确坐标 → 下游标 is_approx。
+    """
     try:
         head = Path(path).read_bytes()[:64]
     except OSError as exc:
@@ -238,27 +291,53 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
     sentences: list[SpanSentence] = []
     sentence_id = 0
     cursor = 0
-    try:
-        pdf_handle = fitz.open(path)
-    except (RuntimeError, OSError, ValueError) as exc:
-        # PyMuPDF 的 FileDataError / EmptyFileError 均继承 RuntimeError
-        return _unparseable_document(Path(path), source_id, f"pdf_open_failed: {exc}")
-    with pdf_handle as pdf:
-        for page_index, page in enumerate(pdf, start=1):
-            for text in split_sentences(page.get_text()):
-                sentence_id += 1
-                sentences.append(
-                    SpanSentence(
-                        sentence_id=sentence_id,
-                        text=text,
-                        section_title="",
-                        paragraph=page_index,
-                        page=page_index,
-                        char_start=cursor,
-                        char_end=cursor + len(text),
-                    )
+    section = ""
+
+    def flush(buffer: list[str], page_no: int) -> None:
+        nonlocal sentence_id, cursor
+        if not buffer:
+            return
+        # 行尾连字符是排版断词，不是词内连字符：接回去再切句
+        joined = re.sub(r"([A-Za-z])-\s+([a-z])", r"\1\2", " ".join(buffer))
+        for text in split_sentences(joined):
+            sentence_id += 1
+            sentences.append(
+                SpanSentence(
+                    sentence_id=sentence_id,
+                    text=text,
+                    section_title=section,
+                    paragraph=page_no,
+                    page=page_no,
+                    char_start=cursor,
+                    char_end=cursor + len(text),
                 )
-                cursor += len(text) + 1
+            )
+            cursor += len(text) + 1
+        buffer.clear()
+
+    try:
+        pages = list(_iter_pages(path))
+    except (RuntimeError, OSError, ValueError) as exc:
+        # PyMuPDF 的 FileDataError / EmptyFileError 均继承 RuntimeError；
+        # _iter_pages 在两套依赖都缺时抛 RuntimeError
+        return _unparseable_document(Path(path), source_id, f"pdf_open_failed: {exc}")
+
+    for page_index, page_text in enumerate(pages, start=1):
+        buffer: list[str] = []
+        for line in page_text.splitlines():
+            stripped = line.strip()
+            if _looks_like_heading(stripped):
+                flush(buffer, page_index)
+                section = (
+                    "References"
+                    if stripped.lower().startswith(_HEADING_STOP)
+                    else stripped
+                )
+                continue
+            if stripped:
+                buffer.append(stripped)
+        flush(buffer, page_index)
+
     return ParsedDocument(
         source_id=source_id,
         sentences=sentences,

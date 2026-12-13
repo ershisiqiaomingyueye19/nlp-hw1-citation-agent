@@ -27,6 +27,7 @@ def stage_locate(
         target.year,
         min_similarity=min_similarity,
         year_tolerance=year_tolerance,
+        first_author=target.authors[0] if target.authors else "",
     )
     if not points:
         coverage["cited_but_no_context"] += 1

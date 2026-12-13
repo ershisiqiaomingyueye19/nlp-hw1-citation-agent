@@ -6,7 +6,29 @@ import re
 from difflib import SequenceMatcher
 
 _WS = re.compile(r"\s+")
-_SENT_SPLIT = re.compile(r"(?<=[。！？!?\.])\s*")
+# 只在“句末标点 + 空白 + 下一个大写/数字/括号/引号/汉字”处切句：
+# 小数（1.5）、缩写（et al.）与行内引用（(Chen et al., 2021)）因此不会被切开。
+_SENT_SPLIT = re.compile(
+    r"(?<=[。！？])\s*|(?<=[!?])\s+|(?<=\.)\s+(?=[A-Z0-9\"'(\u4e00-\u9fff])"
+)
+# 常见缩写：先把点保护起来，避免 "et al." 被当成句末
+_ABBREV = (
+    "et al.", "e.g.", "i.e.", "Fig.", "Figs.", "Eq.", "Eqs.", "vs.", "No.", "Nos.",
+    "Sec.", "Tab.", "Ref.", "Refs.", "cf.", "resp.", "approx.", "etc.", "Proc.",
+    "Conf.", "pp.", "vol.", "eds.", "ed.", "Dr.", "Prof.",
+)
+_ABBREV_MARK = "\u0001"
+
+
+def _protect_abbrev(text: str) -> tuple[str, dict[str, str]]:
+    marks: dict[str, str] = {}
+    for index, abbr in enumerate(_ABBREV):
+        if abbr not in text:
+            continue
+        token = f"{_ABBREV_MARK}{index}{_ABBREV_MARK}"
+        marks[token] = abbr
+        text = text.replace(abbr, token)
+    return text, marks
 
 
 def normalize_ws(text: str) -> str:
@@ -36,11 +58,18 @@ def year_compatible(left: int | None, right: int | None, tolerance: int = 1) -> 
 
 
 def split_sentences(text: str) -> list[str]:
-    """轻量切句，保留中英文句末标点。仅用于兜底解析。"""
+    """轻量切句，保留中英文句末标点。仅用于兜底解析。
+
+    先保护英文缩写，再按"句末标点 + 空白 + 大写起始"切分，切完还原缩写。
+    这样 `... and WebSRC (Chen et al., 2021); zero-shot ...` 不会被 `al.` 切断。
+    """
     normalized = normalize_ws(text)
     if not normalized:
         return []
-    parts = [p.strip() for p in _SENT_SPLIT.split(normalized)]
+    guarded, marks = _protect_abbrev(normalized)
+    parts = [p.strip() for p in _SENT_SPLIT.split(guarded)]
+    for token, abbr in marks.items():
+        parts = [p.replace(token, abbr) for p in parts]
     return [p for p in parts if p]
 
 

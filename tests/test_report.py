@@ -1,4 +1,4 @@
-from citation_agent.report.renderer import _conflict_refs
+from citation_agent.report.renderer import _conflict_refs, _high_impact_citers, evaluation_section
 from citation_agent.report.validators import validate_report
 from citation_agent.schemas import EvidenceItem
 
@@ -86,3 +86,55 @@ def test_conflict_refs_cross_reference():
     refs = _conflict_refs([positive, negative])
     assert refs["E01"] == ["E02"]
     assert refs["E02"] == ["E01"]
+
+
+def test_coauthor_only_is_excluded_from_high_impact():
+    coauthor = _item(
+        identity={
+            "name": "Demo Author",
+            "relation": "coauthor_only",
+            "anchor": "coauthor",
+            "confidence": "high",
+            "titles": [],
+        }
+    )
+    text = _high_impact_citers([coauthor])
+    # 仅共同署名不能进"个人明确评价/团队工作"两组
+    assert "Demo Author" in text
+    assert "仅共同署名" in text
+    assert "个人明确评价（计入高影响力）" in text
+    assert "  - Demo Author（锚点" not in text
+
+
+def test_high_impact_lists_individual_positive():
+    verified = _item(
+        identity={
+            "name": "Alice Fellow",
+            "relation": "individual_positive",
+            "anchor": "orcid:s2",
+            "confidence": "high",
+            "titles": ["ACL Fellow 2025"],
+        }
+    )
+    text = _high_impact_citers([verified])
+    assert "个人明确评价（计入高影响力）" in text
+    assert "Alice Fellow" in text
+    assert "ACL Fellow 2025" in text
+
+
+def test_evaluation_section_shows_all_sets():
+    text = evaluation_section(
+        [
+            {"_source": "eval_pdf_gold/eval_report.json", "n": 34, "mode": "heuristic",
+             "macro_f1": 0.1333, "macro_f1_ci95": [0.0571, 0.225], "quote_fidelity": None,
+             "per_class": []},
+            {"_source": "eval/eval_report.json", "n": 100, "mode": "heuristic",
+             "macro_f1": 0.7454, "macro_f1_ci95": [0.647, 0.821], "quote_fidelity": None,
+             "per_class": []},
+        ]
+    )
+    assert "eval_pdf_gold/eval_report.json" in text
+    assert "eval/eval_report.json" in text
+    assert "0.1333" in text and "0.7454" in text
+    assert "不适用" in text
+    assert "关键词基线" in text

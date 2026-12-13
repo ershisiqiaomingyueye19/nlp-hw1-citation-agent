@@ -1,29 +1,49 @@
 schema_version: "0.1.0"
 
-# 学者主页只列精选论文。下列论文可在 https://dblp.org/pid/69/157-2.html 核对。
+# 本文件的 scholar 字段已按官方页面核验（2026-12-09/12-11），出处与原文摘录见
+# docs/sources/verified_sources.md。核验结论：陈露为上海交通大学计算机学院副教授，
+# 不是北京邮电大学（原值有误，已更正）；ORCID 取自 dblp 作者记录并经 ORCID 接口核对。
 scholar:
   name: 陈露
   name_variants:
-    - Lu Chen
-    - Chen Lu
-    - L. Chen
-  homepage: https://coai-sjtu.github.io/
-  affiliation: Shanghai Jiao Tong University
-  orcid: "0000-0001-8687-4806"
+    - Lu Chen          # ACL Anthology 与 arXiv 上三篇代表作的署名词形
+  homepage: https://cs.sjtu.edu.cn/en/jiaoshiml/chenlu.html   # 学院官方教师页；个人主页链接为 https://coai-sjtu.github.io
+  affiliation: 上海交通大学
+  orcid: "0000-0001-8687-4806"   # 来自 dblp 作者记录（pid 69/157-2）自带的 ORCID 链接，并经 ORCID 公共接口核验，见 docs/sources/verified_sources.md
   year_from: 2015
   year_to: 2026
   focus: 方法采用优先
-  # LGESQL 及主页精选论文中的共同署名
-  collaborators: [Kai Yu, Su Zhu, Zhi Chen, Yanbin Zhao, Ruisheng Cao, Liangtai Sun,
-                  Hongshen Xu, Da Ma, Zihan Zhao, Zichen Zhu, Senyu Han, Danyang Zhang]
+  # 以下 22 人来自 dblp 记录（pid 69/157-2，158 条作品）中合作 ≥8 篇的作者，
+  # 用于 disambiguation 的共同作者加分，不是"团队成员"名单。全量 183 人见
+  # examples/manual/dblp/coauthors.csv。
+  collaborators:
+    - "Kai Yu"
+    - "Su Zhu"
+    - "Ruisheng Cao"
+    - "Hongshen Xu"
+    - "Zhi Chen"
+    - "Da Ma"
+    - "Zichen Zhu"
+    - "Zihan Zhao"
+    - "Hanqi Li"
+    - "Situo Zhang"
+    - "Hanchong Zhang"
+    - "Shuai Fan"
+    - "Danyang Zhang"
+    - "Xin Chen"
+    - "Liangtai Sun"
+    - "Yanbin Zhao"
+    - "Mengyue Wu"
+    - "Yuncong Liu"
+    - "Yang Han"
+    - "Hang Zheng"
+    - "Xingyu Chen"
+    - "Tiancheng Huang"
   whitelist_titles:
-    - "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"
-    - "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"
-    # DBLP 同一作者档案与 ACL Anthology 交叉核对的历史题名
-    # https://aclanthology.org/D18-1299/
-    - "Towards Universal Dialogue State Tracking"
-    # https://aclanthology.org/2024.lrec-main.816/
-    - "Is LLM a Reliable Reviewer? A Comprehensive Evaluation of LLM on Automatic Paper Reviewing Tasks"
+    - "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"   # ACL-IJCNLP 2021, 2021.acl-long.198
+    - "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"                         # EMNLP 2021, 2021.emnlp-main.343
+    - "ChemDFM: Dialogue Foundation Model for Chemistry"                                          # arXiv v1 标题；v6 已改名，见来源文档
+    - "Developing ChemDFM as a large language foundation model for chemistry"                      # 同上者的期刊版标题（Cell Rep. Phys. Sci. 2025），dblp 未单列，按别名收录
   budget:
     max_searches: 200
     max_downloads: 80
@@ -68,7 +88,8 @@ selection:
 judgment:
   default_window: 1
   window_ladder: [1, 3, paragraph]
-  max_consecutive_no_new: 10
+  # 人工语料一次可核查 45 篇来源，连续无新增正向的上限放宽到 25，避免中途收口
+  max_consecutive_no_new: 25
   no_fulltext_ratio_stop: 0.8
   vote_samples: 1  # 边界样本可调为 3；LLM 调用成本按倍数增加
 
@@ -78,12 +99,47 @@ identity:
 # B 线：全文获取与结构化解析
 fulltext:
   # GROBID 服务地址。留空 = 直连 PyMuPDF 纯文本兜底（无 ref 锚点，is_approx 全为 True）。
-  # 本地 Docker 起法见 README「真实运行」一节；改成远程地址只动这一行，代码不用改。
-  grobid_url: "http://localhost:8070"
+  # 当前值留空是显式决定：本机没起 GROBID，正式运行走 manual 语料也用不到它。
+  # 要启用 TEI 结构化解析：docker run -p 8070:8070 lfoppiano/grobid:0.8.1，
+  # 然后把下面一行改回 "http://localhost:8070"，代码不用动。
+  grobid_url: ""
   grobid_timeout: 120   # GROBID 解析单篇 PDF 较慢，别调到 30s 以下
   grobid_retries: 1
   download_dir: data/fulltext
 
 report:
   template: src/citation_agent/report/template.md
-  title: 上海交通大学陈露代表作引用影响力调研报告
+  title: 陈露副教授代表作引用影响力调研报告
+  # 报告评测节并排展示：第一个为主集（真实 PDF 语境），第二个是模板自造集，只作管线自检。
+  # 路径指向 examples/ 下的副本——outputs/ 被 .gitignore 排除，只留 outputs 路径的话，
+  # 换台机器 clone 后报告第六节会静默消失。
+  eval_reports:
+    - examples/eval/eval_pdf_gold/eval_report.json
+    - outputs/eval/eval_report.json
+
+# 人工下载语料（--corpus manual）：不联网重查，只用本地 PDF 与清单
+manual:
+  citlist: examples/manual/citlist/downloads.csv
+  fulltext_dir: examples/manual/fulltext
+  health: examples/manual/citlist/pdf_health.json
+  authors_csv: examples/manual/citlist/authors.csv   # 可选侧表；不存在则作者名留空、身份记未核验
+  representatives:
+    lgesql:
+      title: "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"
+      year: 2021
+      venue: ACL-IJCNLP
+      doi: "10.18653/v1/2021.acl-long.198"
+      # 首作者姓用于作者—年份引用定位（(Cao et al., 2021)）
+      authors: ["Ruisheng Cao", "Lu Chen", "Zhi Chen", "Yanbin Zhao", "Su Zhu", "Kai Yu"]
+    websrc:
+      title: "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"
+      year: 2021
+      venue: EMNLP
+      doi: "10.18653/v1/2021.emnlp-main.343"
+      authors: ["Xingyu Chen", "Zhaohao Zeng", "Bangzheng Li", "Tetsuya Sakai"]
+    chemdfm:
+      title: "ChemDFM: Dialogue Foundation Model for Chemistry"
+      year: 2024
+      venue: arXiv
+      doi: "10.48550/arXiv.2401.14818"
+      authors: ["Zihan Zhao", "Da Ma", "Lu Chen", "Liangtai Sun", "Zihao Li", "Yu Xia", "Kai Yu"]

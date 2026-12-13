@@ -5,6 +5,7 @@ from citation_agent.judgment.evaluation import (
     evaluate,
     load_external,
     load_gold,
+    run_ablations,
     write_evaluation,
 )
 
@@ -39,9 +40,19 @@ def test_evaluate_heuristic_returns_metrics():
     assert result["confusion_matrix"]
     assert "macro_f1_ci95" in result
     assert len(result["macro_f1_ci95"]) == 2
-    assert 0.0 <= result["quote_fidelity"] <= 1.0
+    # 关键词基线直接复制原句当短引，该指标不适用，避免用恒 1.0 冒充忠实度
+    assert result["quote_fidelity"] is None
     # 错误列表只包含判错的样本
     assert all(err["gold_category"] != err["pred_category"] for err in result["errors"])
+
+
+def test_ablations_cover_scaffold_and_window():
+    gold = load_gold(GOLD)
+    results = run_ablations(gold, None)
+    assert set(results) == {"baseline", "no_section", "no_window"}
+    for result in results.values():
+        assert result["n"] == 100
+        assert 0.0 <= result["macro_f1"] <= 1.0
 
 
 def test_load_external_maps_scicite_labels(tmp_path):

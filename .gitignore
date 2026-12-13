@@ -24,3 +24,6 @@ outputs/
 .idea/
 .vscode/
 .DS_Store
+
+# 数据备份（人工回滚用，不入库）
+*.bak*

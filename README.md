@@ -49,6 +49,7 @@ assignment1-citation-agent/
 │   │   └── orchestrator.py       # 显式阶段机与端到端编排
 │   ├── ingestion/                # A：采集与范围
 │   │   ├── clients.py            # Semantic Scholar / OpenAlex
+│   │   ├── manual_corpus.py      # 人工下载语料装配（清单 + 本地 PDF + 体检结果）
 │   │   ├── disambiguation.py     # 标题为主键的三态消歧
 │   │   ├── representative.py     # 代表作打分 + 权重扰动
 │   │   ├── citations.py          # 翻页采集 + 来源级去重/版本合并
@@ -95,6 +96,12 @@ pip install -e ".[dev,pdf]"
 # 离线 smoke test：不访问网络，使用 examples/demo 的合成数据
 citation-agent run --config configs/demo.yaml --offline --out outputs/demo
 
+# 真实语料：人工下载清单 + 本地 PDF，不联网重查
+citation-agent run --config configs/chenlu.yaml --corpus manual --out outputs/manual
+
+# 在真实引用语境标注集上评测（并跑消融）
+citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval_pdf_gold --heuristic --ablations
+
 # 校验报告与证据表
 citation-agent validate \
   --evidence outputs/demo/evidence.json \
@@ -114,10 +121,12 @@ pytest
 | 候选被引 | 6 |
 | 成功获取全文 | 5 |
 | 定位到目标语境 | 5 |
-| 计入正向 | 2（E01 方法采用、E02 方法扩展） |
+| 计入正向 | 0（关键词降级正向 2 条单列，不计入） |
 | 仅数据复用 | 1（E03） |
 | 背景/负向过滤 | 2（E04、E05） |
 | 无全文 | 1（E06） |
+
+`--corpus manual` 的真实语料预期：清单 63 行 → 版本归一后 45 条来源 → 45 篇全部尝试（其中 13 篇 PDF 截断，单列不可解析）→ 13 个支持单元、16 条证据；详见 `outputs/manual/coverage.json`。
 
 ## 5. 输入配置
 
@@ -157,11 +166,35 @@ citation-agent collect --config configs/chenlu.yaml --out outputs/chenlu-2015-20
 python scripts/check_collection.py outputs/chenlu-2015-2026
 ```
 
-完整运行可通过环境变量设置 S2_API_KEY、OPENALEX_API_KEY 和 LLM_API_KEY。已有采集快照时，在下面的命令末尾追加 `--replay outputs/chenlu-2015-2026` 即可复用 A 的结果，B、C 仍按配置执行。
+三种语料入口，由 `--corpus` 选择：
+
+| 入口 | 数据 | 是否联网 | 用途 |
+|---|---|---|---|
+| `demo`（`--offline`） | `examples/demo` 合成数据 | 否 | 管线自检 |
+| `manual` | `examples/manual/citlist/downloads.csv` + 本地 PDF | 否（可加 `--offline`） | **真实文献上的端到端运行** |
+| `online` | S2 / OpenAlex 实时采集 | 是 | 需要 API key |
 
 ```bash
+# 真实语料（推荐：不依赖任何密钥即可产出真实证据）
+citation-agent run --config configs/chenlu.yaml --corpus manual --out outputs/manual
+
+# 在线实时采集
+cp .env.example .env
+# 填入 LLM_API_KEY / S2_API_KEY / OPENALEX_MAILTO（至少配 S2）
+export S2_API_KEY=...            # Windows PowerShell: $env:S2_API_KEY="..."
 citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
 ```
+
+已有采集快照时，在 run/collect 命令末尾追加 `--replay outputs/chenlu-2015-2026` 即可复用 A 的结果，B、C 仍按配置执行。
+citation-agent run --config configs/chenlu.yaml --out outputs/chenlu
+```
+
+`--corpus manual` 的装配口径：
+
+- 只收 `status ∈ {ok, manual_ok}` 且本地存在的 PDF；同标题重复文件按版本归一去重；
+- `pdf_health.json` 里截断/无 EOF 的 PDF 单列 `pdf_corrupt`，**不计入成功获取全文**（原先下载脚本只校验 HTTP 200，把 13 篇截断文件记成了成功）；
+- 引用者作者名来自可选侧表 `examples/manual/citlist/authors.csv`；没有侧表就留空、身份一律 unverified，不从 PDF 元数据臆测作者；
+- 代表作来自 `manual.representatives` 人工核验清单，不重新拉被引数与打分（报告里会注明）。
 
 没有 LLM 密钥时会自动降级为关键词基线，报告仍可生成，但判定质量有限；证据的 `judge_method`（`llm` / `heuristic`）会写入 JSON/CSV，关键词判出的“正向”单列 `heuristic_positive`，不计入正向支持单元。
 
@@ -207,15 +240,22 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 |---|---|
 | S2 / OpenAlex 检索与引用翻页 | 已实现，含 429 退避、磁盘缓存、1.1s/域名限流 |
 | 三态消歧、代表作扰动 | 已实现并有单测 |
+| **人工下载语料模式** | 已实现：`--corpus manual` 读清单 + 本地 PDF，损坏文件单列，可完全离线复现 |
 | 五跳全文回退框架 | 已实现 URL 候选与原因码；第 4 跳（ACL Anthology / OpenReview / PMLR / arXiv）已按元数据定向推导，用标题检索会议库仍留 TODO |
 | GROBID TEI 解析与 ref→biblio 锚定 | 已实现并用合成 TEI 验证 |
 | 真实 PDF → TEI | **已接线**：配置 `fulltext.grobid_url` 后，下载的 PDF 交给 GROBID 转 TEI 并落盘为 `.xml`，由 `parser.load_document` 的后缀分流自动走 TEI 解析；服务不可用时退回 PyMuPDF 纯文本并在 `data/fulltext/attempts.jsonl` 记 `grobid_unavailable` |
 | 页码 / 坐标 | **已回填**：GROBID 8.x 实测不输出 `<pb>`（0 个），因此用 `paginate.py` 拿原始 PDF 逐页反查句子文本补页码（归一化抹平断行/连字符/大小写）；TEI 自带的 `<pb>` 优先。命中则 `is_approx=False`。坐标（`generateTeiCoordinates`）已请求但尚未消费 |
 | LLM 判定 + 短引校验 | 已实现；短引失败自动降级 `unclear` |
-| 身份核验 | 已实现：第一+末位作者都查；S2 ORCID 优先，ORCID 需通过 display_name 逐位匹配 + paperCount≥1 校验才给 high；机构别名表匹配（不做子串包含）；作者重叠 ≥3 为高置信；只查可用 `max_identity_calls`，不抢引文预算 |
-| 100 条标注集与 macro-F1 | 已实现；`citation-agent evaluate` 输出每类 P/R、混淆矩阵、bootstrap 95% CI 与短引忠实度；支持 SciCite / ACL-ARC（含 CompareOrContrast 与 dataset 线索） |
+| 身份核验 | 已实现：第一+末位作者都查；S2 ORCID 优先，ORCID 需通过 display_name 逐位匹配 + paperCount≥1 校验才给 high；机构别名表匹配（含上海交通大学/SJTU，不做子串包含）；作者重叠 ≥3 为高置信；只查可用 `max_identity_calls`，不抢引文预算 |
+| 高影响力引用者口径 | 只有 `individual_positive`（个人明确评价）与 `team_work`（团队工作）进高影响力；`coauthor_only`（仅共同署名）单列且不计入；未核验只列来源编号 |
+| 评测 | `citation-agent evaluate` 输出每类 P/R、混淆矩阵、bootstrap 95% CI；支持多标注集并排（真实 PDF 语境集为主集，模板自造集仅作管线自检）；支持 SciCite / ACL-ARC 映射 |
+| 消融 | `--ablations` 一键跑：去章节脚手架 / 只给引用句 / 关键词基线对照，写 `ablation_report.json` |
 | 复核与投票 | 已实现：四类正向/复用证据二次审查；复核失败标 `skipped` 并记“复核未执行”；`vote_samples > 1` 启用多次采样投票 |
 | 报告一致性与编号回查 | 已实现，`validation.json` 必须为 `ok: true`；正文/附录编号集合双向核对，编号连续；摘要/覆盖表/正文统一由支持单元导出 |
+
+### 短引忠实度为什么在关键词模式下写“不适用”
+
+关键词基线直接把引用句本身当短引，回查必然命中；这个 1.0 没有任何信息量。因此 `evaluate` 只在 LLM 模式输出该指标，关键词模式写 `null`，报告显示“不适用”。要证明“短引没编造”，请用 LLM 模式重跑同一批 gold。
 
 ## 7. 输出物
 
@@ -226,11 +266,12 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 | `report.html` | 中文调研报告（交付形态，带打印 CSS）：逐篇代表作一节 + 五要素证据块 + 适用条件 + 客观分析（评测错分对 + 运行内异常信号）+ 运行时局限 + 评测结果（含基线限定语） |
 | `report.md` | 报告 Markdown 中间产物，结论带 `[E01]` 编号 |
 | `evidence.json` / `evidence.csv` | 证据表：来源、所读版本、位置、短引、三维标签、导出类别、身份核验（relation/anchor/confidence/titles）、判定来源、复核状态、链接 |
-| `coverage.json` | 七段分母覆盖统计 + 冲突单元、独立来源数、关键词降级计数、身份未核验、近似位置、短引失败 |
-| `decisions.jsonl` | 触发条件 → 观察 → 动作 → 结论变化 |
-| `disambiguation.json` | 消歧三态表（确认/排除/待定） |
+| `coverage.json` | 七段分母覆盖统计 + 冲突单元、独立来源数、关键词降级计数、损坏 PDF、身份未核验、近似位置、短引失败 |
+| `decisions.jsonl` | 触发条件 → 观察 → 动作 → 结论变化（身份降级按汇总记一条，不再逐来源刷屏） |
+| `disambiguation.json` | 消歧三态表（确认/排除/待定）；manual 模式下为空表 |
 | `validation.json` | 报告一致性校验结果 |
 | `run_meta.json` | 预算用量、独立支持单元数、运行模式 |
+| `ablation_report.json`（`evaluate --ablations`） | 去章节脚手架 / 只给引用句 / 关键词基线对照的 macro-F1 |
 
 报告是**由证据表渲染**的，不是自由生成；模板槽位见 `src/citation_agent/report/template.md`。
 
@@ -263,23 +304,28 @@ unclear        = 证据不足 / 短引校验失败
 
 | 环节 | 指标 | 合理区间 | 当前脚手架 |
 |---|---|---|---|
-| 消歧 | 白名单内正确率 | ≥95% | 单测覆盖三态，真实集待人工抽检 |
-| 代表作 | 扰动后名单稳定率 | ≥2/3 篇稳定 | 已实现 |
-| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集 |
+| 消歧 | 白名单内正确率 | ≥95% | 单测覆盖三态；真实侧见 `docs/sources/verified_sources.md` 的同名案例（CNKI 8 条仅 1 条本人） |
+| 代表作 | 扰动后名单稳定率 | ≥2/3 篇稳定 | 已实现（在线模式）；manual 模式代表作来自核验清单 |
+| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集；manual 语料 63 行 → 45 条可用（13 篇截断单列 `pdf_corrupt`） |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
-| 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 用例通过，真实 PDF 待接 GROBID |
-| 判定 | macro-F1 | 60–75 正常 | 100 条 seed 集关键词基线 0.7454，95% CI [0.6470, 0.8211]；接 LLM 或替换 SciCite/ACL-ARC 子集后重跑 |
-| 判定 | 计入类精确率 | ≥80% | 短引校验 + 校验器兜底 |
+| 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 通过；真实 PDF 走关键词降级，**未人工抽检 30 条**，不能声称达标 |
+| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）关键词基线 **0.1333**，CI [0.0571, 0.2250]；模板自造集 0.7454 仅作管线自检，不代表真实质量 |
+| 判定 | 计入类精确率 | ≥80% | 短引校验 + 校验器兜底；真实集上 method_adopt/negative 支持为 0，无从计算 |
 
-评测数据说明：`examples/eval/gold_labels.jsonl` 是覆盖八类的 100 条 **seed 集**，只用于验证评测管线（含 bootstrap CI 与短引忠实度）。正式报告请替换为真实标注：
+评测数据说明：
+
+- `examples/eval/gold_pdf_contexts.jsonl`（34 条，**真实 PDF 语境**，主集）：从 44 篇可读被引文献正文定位得到，类别分布 background 15 / data_reuse 9 / comparison 7 / result_positive 2 / method_extend 1，method_adopt、negative、unclear 为 0。这是报告第六节的主集。
+- `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
 
 ```bash
+# 主集评测 + 消融
+citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval_pdf_gold --heuristic --ablations
 # SciCite / ACL-ARC 子集，自动映射到本项目八类
-citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out outputs/eval
-# 或两人独立标注后，用同一命令按八类 gold 评测，并另行报告 Cohen's kappa
+citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out outputs/eval_scicite
 ```
 
-消融建议（同一脚本重跑即可）：去章节标题、去扩窗、heuristic vs LLM、单次判定 vs 复核。
+已跑出的消融（真实主集，关键词模式）：baseline 0.1333 / no_window 0.1543 / no_section 0.1333。
+`no_section` 与 baseline 相同是数据性质导致的——真实集 34 条的 `section_title` 全为空，章节脚手架在这份 gold 上无从消融；要测这一项必须先回填章节标题（接 GROBID 或人工补标）。
 
 ## 10. 三人纵切分工
 
