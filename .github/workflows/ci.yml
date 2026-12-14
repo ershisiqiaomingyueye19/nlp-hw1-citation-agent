@@ -23,5 +23,13 @@ jobs:
           pip install -e ".[dev]"
       - name: Lint
         run: ruff check src tests
+      - name: Diagnostics
+        run: |
+          python --version
+          pip --version
+          pip list 2>&1 | head -30
+          python -c "import fitz; print('fitz:', fitz.__doc__)" 2>&1
+          python -c "import pymupdf; print('pymupdf OK')" 2>&1
+          python -m pytest tests/ --collect-only -q 2>&1 | tail -20
       - name: Test
-        run: pytest
+        run: pytest -v --tb=long 2>&1
