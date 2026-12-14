@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pdf = ["PyMuPDF>=1.24"]
-dev = ["pytest>=8.0", "ruff>=0.5"]
+dev = ["pytest>=8.0", "ruff>=0.12,<0.13"]
 
 [project.scripts]
 citation-agent = "citation_agent.cli:main"
