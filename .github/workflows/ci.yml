@@ -25,19 +25,28 @@ jobs:
         run: ruff check src tests
       - name: Diagnostics
         run: |
+          {
           echo "=== python ==="
-          python --version || true
-          which python || true
+          python --version 2>&1 || true
+          which python 2>&1 || true
           echo "=== pip ==="
-          pip --version || true
+          pip --version 2>&1 || true
           echo "=== pip list ==="
           pip list 2>&1 || true
           echo "=== fitz ==="
-          python -c "import fitz; print('fitz:', fitz.__doc__)" 2>&1 || echo "FITZ FAILED"
+          python -c "import fitz; print('fitz OK:', fitz.__doc__)" 2>&1 || echo "FITZ IMPORT FAILED"
           echo "=== pymupdf ==="
-          python -c "import pymupdf; print('pymupdf OK')" 2>&1 || echo "PYMUPDF FAILED"
+          python -c "import pymupdf; print('pymupdf OK')" 2>&1 || echo "PYMUPDF IMPORT FAILED"
           echo "=== pytest collect ==="
           python -m pytest tests/ --collect-only -q 2>&1 || echo "COLLECT FAILED"
-          echo "=== DONE ==="
+          } > /tmp/ci_diag.txt
+          cat /tmp/ci_diag.txt
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-diagnostics
+          path: /tmp/ci_diag.txt
+          retention-days: 7
       - name: Test
-        run: pytest -v --tb=long 2>&1
+        run: pytest -v --tb=long
