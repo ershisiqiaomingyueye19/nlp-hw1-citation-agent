@@ -25,11 +25,19 @@ jobs:
         run: ruff check src tests
       - name: Diagnostics
         run: |
-          python --version
-          pip --version
-          pip list 2>&1 | head -30
-          python -c "import fitz; print('fitz:', fitz.__doc__)" 2>&1
-          python -c "import pymupdf; print('pymupdf OK')" 2>&1
-          python -m pytest tests/ --collect-only -q 2>&1 | tail -20
+          echo "=== python ==="
+          python --version || true
+          which python || true
+          echo "=== pip ==="
+          pip --version || true
+          echo "=== pip list ==="
+          pip list 2>&1 || true
+          echo "=== fitz ==="
+          python -c "import fitz; print('fitz:', fitz.__doc__)" 2>&1 || echo "FITZ FAILED"
+          echo "=== pymupdf ==="
+          python -c "import pymupdf; print('pymupdf OK')" 2>&1 || echo "PYMUPDF FAILED"
+          echo "=== pytest collect ==="
+          python -m pytest tests/ --collect-only -q 2>&1 || echo "COLLECT FAILED"
+          echo "=== DONE ==="
       - name: Test
         run: pytest -v --tb=long 2>&1
