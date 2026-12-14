@@ -2,8 +2,12 @@
 
 import json
 
-import fitz
 import pytest
+
+try:
+    import fitz
+except ImportError:
+    pytest.skip("PyMuPDF (fitz) not available", allow_module_level=True)
 
 from citation_agent.fulltext.parser import load_document
 

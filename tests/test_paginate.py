@@ -1,7 +1,11 @@
 """页码回填测试：用 PyMuPDF 现场生成可控 PDF，不依赖外部文件。"""
 
-import fitz
 import pytest
+
+try:
+    import fitz
+except ImportError:
+    pytest.skip("PyMuPDF (fitz) not available", allow_module_level=True)
 
 from citation_agent.fulltext.anchor import locate_target_citations
 from citation_agent.fulltext.paginate import backfill_pages, normalise_for_match
