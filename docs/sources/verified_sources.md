@@ -612,3 +612,50 @@ $env:PYTHONPATH='src'
 
 规则基线对照请清空 `LLM_API_KEY` 后重跑，或直接读 `outputs/manual`。
 
+### 21. 修订后 canonical：`outputs/final_check`（2026-12-15）
+
+§20 的 `manual_run24` 已清理，由本节 `outputs/final_check` 取代。
+
+**修了什么**（相对 §20 的代码变更）：
+
+1. **LLM 客户端加磁盘缓存 + 指数退避重试**（`agent/llm.py`）：429/5xx 自动退避，缓存 key = model + prompt 哈希 + 温度，同参数复跑近乎瞬时。
+2. **point 级判定 ThreadPool 并发**（`agent/orchestrator.py`）：`max_workers=4`，source 级 identity 保持串行。
+3. **is_approx 条件判定**（`fulltext/anchor.py`）：`page<=0 or not section_title` 才标近似，不再恒 True。
+4. **data_reuse 提示词强化**（`agent/prompts.py`）：规则 3 补 "evaluate/train on X's dataset" 等显式句式 + 2 正 1 反 few-shot；规则 9 加"不含 evaluate/train/use 动词"前提。
+5. **第三次降级调用**（`judgment/classifier.py`）：LLM 两次不过校验后放宽 quote 要求，只校验三维标签。
+6. **复核范围修正**（`judgment/review.py` + `prompts.py`）：去掉 `object=data + function=background` 的复核（background 是过滤类不需要确认）；`REVIEW_SYSTEM` 区分类别标准（method_adopt 认"采用方法"、comparison 认"基线对比"等），不再一刀切用 data_reuse 白名单。
+7. **参考文献条目单列**（`report/renderer.py` + `agent/stages/aggregate.py`）：`in_bibliography` 标记，不计入正文统计。
+8. **短引回查容错**：回查失败先裁到"能回查的最长前缀"再判失败，不再整条剔除。
+9. **语境高亮**（`EvidenceItem.context` 字段 + `<mark>` 标签）：报告里短引高亮，读者不用回 PDF 自己找。
+10. **evaluate 接磁盘缓存**：同参数复跑从 5 分钟降到 3 秒。
+
+**结果**（与 §20 逐项对比）：
+
+| 指标 | §20 (run24) | §21 (final_check) |
+|---|---|---|
+| 候选 → 去重 | 77 → 72 | 77 → 72 |
+| 全文成功 | 72/72 | 72/72 |
+| 定位 | 39 | 39 |
+| 支持单元 | 39 | **31**（参考文献条目不算单元） |
+| 证据 | 48 | **48**（正文 39 + 参考文献 9） |
+| 正向 | 0 | **3**（method_extend 1 + method_adopt 2） |
+| data_reuse | 0 | **3** |
+| background | 34 | **26** |
+| unclear | 5 | **1**（单元级） |
+| pdf_corrupt | 0 | 0 |
+| quote_failed | 0 | 0 |
+| validation | ok | ok |
+| macro-F1 (LLM) | 0.4597 | **0.4665** |
+| 短引忠实度 | 1.0 | 1.0 |
+| 位置近似 | 48/48 | **39/48**（正文有 page+section，参考文献条目无） |
+
+**高影响力结论不变**：Jimmy Lin（ACL Fellow 2024）、Mohit Bansal（AAAI/ACL/IEEE Fellow 2025）个人层面；Qingsong Wen（IEEE Fellow 2027）、Ming Zhou、Yixin Chen（AAAI Fellow 2025）中间作者仅记参与；`chemdfm-07` 仅共同署名（Lu Chen 本人署名）。
+
+**复现命令**：
+
+```
+cd D:\homework\自然语言处理\assignment1-citation-agent
+$env:PYTHONPATH='src'
+python -m citation_agent.cli run --config configs/chenlu.yaml --corpus manual --out outputs/final_check
+```
+

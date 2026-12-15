@@ -101,6 +101,9 @@ def _locate_keyword_fallback(
         )
         if not (has_bracket or has_author_year):
             continue
+        # 关键词定位没有核对参考文献条目与年份，也没有 pb 坐标：位置一律按近似记。
+        # 只有 GROBID 的结构化锚点（下面 resolve_points）才有资格标"精确"。
+        is_approx = True
         points.append(
             CitationPoint(
                 source_id=document.source_id,
@@ -110,7 +113,7 @@ def _locate_keyword_fallback(
                 char_start=sentence.char_start,
                 char_end=sentence.char_end,
                 section_title=sentence.section_title,
-                is_approx=True,
+                is_approx=is_approx,
                 matched_ref_id="",
                 sentence=sentence.text,
                 target_ref_id="",
@@ -151,7 +154,8 @@ def locate_target_citations(
                 continue
             if not year_compatible(entry.year, target_year, year_tolerance):
                 continue
-            is_approx = sentence.page <= 0 or not sentence.section_title
+            # 结构化路径：ref 已落到参考文献条目，标题与年份都核对过，算精确
+            is_approx = sentence.page <= 0
             points.append(
                 CitationPoint(
                     source_id=document.source_id,

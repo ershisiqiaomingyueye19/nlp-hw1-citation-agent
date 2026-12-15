@@ -21,7 +21,7 @@ def apply_review(
     source_id: str = "",
     record_fn: Any = None,
 ) -> Judgment:
-    """复核四类证据。llm 不可用或调用失败时标记 review_status，预算耗尽向上抛。"""
+    """复核正向/复用证据。background 等过滤类不做复核（它们本就是"没采用也没比较"，无需二次确认）。"""
     if judgment.category not in REVIEWABLE_CATEGORIES:
         judgment.extra["review_status"] = "not_applicable"
         return judgment

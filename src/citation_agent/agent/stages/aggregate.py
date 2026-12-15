@@ -17,6 +17,7 @@ from ...ingestion.disambiguation import three_state_table
 from ...judgment.policy import PolicyEngine, PolicyState
 from ...report.renderer import markdown_to_html, render_report, runtime_limitations
 from ...report.validators import validate_report
+from ...utils.text import is_bibliography_evidence
 from ...schemas import (
     CitationSource,
     EvidenceItem,
@@ -50,6 +51,7 @@ def assign_support_units(
 
     同一支持单元内若某句判为正向而另一句判为负向，记录决策冲突；
     支持单元的最终类别取"最强证据"（正向 > 数据复用 > 背景/负向 > 待定）。
+    调用方只应传入正文引用语境：参考文献条目没有"用途/立场"，不参与聚合。
     """
     buckets: dict[tuple[str, str], list[EvidenceItem]] = {}
     for item in evidence:
@@ -136,15 +138,75 @@ def tally_support_units(evidence: list[EvidenceItem], coverage: dict[str, int]) 
     coverage["quote_failed"] = sum(1 for item in evidence if not item.quote_verified)
 
 
+def _quote_key(quote: str, keep: int = 80) -> str:
+    """短引去重用的归一化键：空白与大小写不敏感，只取前 80 字符。
+
+    同一句话在两处命中时，两边的短引可能一段长一段短（回查兜底会裁前缀），
+    按前缀比才不会漏掉重复。
+    """
+    from ...utils.text import normalize_ws
+
+    return normalize_ws(quote).casefold()[:keep]
+
+
 def stage_aggregate(
     evidence: list[EvidenceItem],
     coverage: dict[str, int],
     *,
     record_fn: Any = None,
 ) -> None:
-    """Stage 4 聚合：同 (来源, 代表作) 多处引用合并为支持单元 + 跨句一致性校验。"""
-    assign_support_units(evidence, record_fn=record_fn)
-    tally_support_units(evidence, coverage)
+    """Stage 4 聚合：同 (来源, 代表作) 多处引用合并为支持单元 + 跨句一致性校验。
+
+    只聚合正文引用语境；落在 References/Bibliography 的命中单列计数，
+    既不进单元、也不进类别统计——那里只有书名条目，没有用途与立场可言。
+    """
+    in_text = [
+        item
+        for item in evidence
+        if not is_bibliography_evidence(item.location.get("section_title"), item.quote)
+    ]
+    biblio = [item for item in evidence if is_bibliography_evidence(item.location.get("section_title"), item.quote)]
+
+    # 同一句话既在正文命中、又在参考文献区命中（参考文献条目里常带着标题句，
+    # 关键词会在两处各匹配一次）：附录里再列一遍属于重复计数，去掉参考文献那份。
+    in_text_keys = {(item.source_id, _quote_key(item.quote)) for item in in_text}
+    duplicated = [item for item in biblio if (item.source_id, _quote_key(item.quote)) in in_text_keys]
+    if duplicated:
+        drop_ids = {id(item) for item in duplicated}
+        evidence[:] = [item for item in evidence if id(item) not in drop_ids]
+        # 编号必须连续，否则报告校验与 evidence.json 会对不上
+        for number, item in enumerate(evidence, start=1):
+            item.evidence_id = f"E{number:02d}"
+        biblio = [item for item in biblio if id(item) not in drop_ids]
+        coverage["biblio_duplicates"] = len(duplicated)
+        if record_fn:
+            record_fn(
+                trigger="正文与参考文献重复命中",
+                observation=f"{len(duplicated)} 条证据的短引已作为正文语境计入",
+                action="删除附录里的参考文献重复条目，编号重排",
+                before=f"{coverage['in_bibliography']} 条参考文献条目",
+                after=f"{len(biblio)} 条参考文献条目",
+                phase="aggregate",
+            )
+
+    coverage["in_text_evidence"] = len(in_text)
+    # 定位方式按证据重算一遍：locate 阶段是按"每个代表作一次"累加的，
+    # 同一来源对上两个代表作会重复计数，和证据条数对不上。
+    coverage["keyword_located"] = sum(
+        1 for item in in_text if item.location.get("match_method") == "keyword"
+    )
+    coverage["author_year_located"] = sum(
+        1 for item in in_text if item.location.get("match_method") == "keyword_author_year"
+    )
+    coverage["in_bibliography"] = len(biblio)
+    coverage["bibliography_sources"] = len({item.source_id for item in biblio})
+    # "只剩参考文献条目"的来源：正文一条语境都没定位到，只在参考文献里出现过。
+    # 这个数字比"命中参考文献的来源数"更能说明覆盖缺口，单独给。
+    coverage["biblio_only_sources"] = len(
+        {item.source_id for item in biblio} - {item.source_id for item in in_text}
+    )
+    assign_support_units(in_text, record_fn=record_fn)
+    tally_support_units(in_text, coverage)
 
 
 def stage_final_stop_check(
@@ -305,7 +367,7 @@ def _write_outputs(
             "page", "paragraph", "section_title", "is_approx",
             "identity_relation", "identity_anchor", "identity_confidence",
             "titles", "verification_source", "link", "read_version", "quote_verified",
-            "judge_method", "review_status",
+            "judge_method", "review_status", "citation_scope",
         ])
         for item in evidence:
             identity = item.identity or {}
@@ -332,6 +394,9 @@ def _write_outputs(
                 item.quote_verified,
                 item.judge_method,
                 item.review_status,
+                "bibliography"
+                if is_bibliography_evidence(item.location.get("section_title"), item.quote)
+                else "in_text",
             ])
 
     (output_dir / "coverage.json").write_text(

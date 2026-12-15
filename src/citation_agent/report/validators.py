@@ -58,13 +58,22 @@ def validate_report(
     if sorted(index) != expected:
         issues.append(f"证据编号不连续: {sorted(index)} != {expected}")
 
-    # 正文/附录双向核对：逐篇正文出现的编号集合必须等于附录证据总表
+    # 正文/附录双向核对：逐篇正文出现的编号集合必须等于附录证据总表。
+    # 参考文献条目例外：它们只出现在附录（正文引用语境里没有它们的位置），
+    # 所以“附录有但正文未出现”只对正文证据成立。
     anchor = scan_text.find("证据总表（附录）")
     if anchor != -1:
+        from ..utils.text import is_bibliography_evidence
+
+        biblio_ids = {
+            item.evidence_id
+            for item in evidence
+            if is_bibliography_evidence(item.location.get("section_title"), item.quote)
+        }
         body_ids = set(_EVIDENCE_ID.findall(scan_text[:anchor]))
         appendix_ids = set(_EVIDENCE_ID.findall(scan_text[anchor:]))
         if body_ids != appendix_ids:
-            missing_in_body = sorted(appendix_ids - body_ids)
+            missing_in_body = sorted(appendix_ids - body_ids - biblio_ids)
             missing_in_appendix = sorted(body_ids - appendix_ids)
             if missing_in_body:
                 issues.append(f"附录有但正文未出现: {', '.join(missing_in_body)}")

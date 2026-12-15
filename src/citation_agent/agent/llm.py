@@ -1,12 +1,28 @@
-"""OpenAI 兼容 LLM 客户端。没有密钥时 available=False，调用方自动降级。"""
+"""统一 LLM 客户端（OpenAI 兼容接口）。
+
+复用 HttpClient 的 DiskCache 做请求级缓存：同参数复跑近乎瞬时。
+带指数退避重试：429/5xx 自动退避重试，不掀掉整个 run。
+"""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import os
-from typing import Any
+import time
+from typing import Any, Callable
 
 import requests
+
+from ..utils.cache import DiskCache
+
+logger = logging.getLogger(__name__)
+
+# 不设默认端点与默认模型：缺 LLM_BASE_URL / LLM_MODEL 时宁可当作"未配置"走规则兜底，
+# 也不要把请求（以及评审环境里可能存在的 key）发到第三方服务上。
+DEFAULT_BASE_URL = ""
+DEFAULT_MODEL = ""
 
 
 class LLMError(RuntimeError):
@@ -21,42 +37,124 @@ class LLMClient:
         model: str | None = None,
         timeout: int = 60,
         temperature: float = 0.0,
-        budget_spend: Any | None = None,
+        max_retries: int = 3,
+        backoff_base: float = 2.0,
+        budget_spend: Callable[[str, int], None] | None = None,
+        cache: DiskCache | None = None,
     ) -> None:
-        self.base_url = (base_url or os.getenv("LLM_BASE_URL", "")).rstrip("/")
-        self.api_key = api_key or os.getenv("LLM_API_KEY", "")
-        self.model = model or os.getenv("LLM_MODEL", "")
+        self.base_url = (base_url or os.environ.get("LLM_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+        # 只认 LLM_API_KEY：不再兜底读通用的 API_KEY，避免把别的服务的密钥误发到 LLM 端点
+        self.api_key = api_key or os.environ.get("LLM_API_KEY") or ""
+        self.model = model or os.environ.get("LLM_MODEL") or DEFAULT_MODEL
         self.timeout = timeout
         self.temperature = temperature
+        self.max_retries = max_retries
+        self.backoff_base = backoff_base
         self.budget_spend = budget_spend
+        self._cache = cache
 
     @property
     def available(self) -> bool:
         return bool(self.api_key and self.base_url and self.model)
 
-    def chat_json(self, system: str, user: str) -> dict[str, Any]:
-        if not self.available:
-            raise LLMError("LLM 未配置：请设置 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL")
-        if self.budget_spend is not None:
-            self.budget_spend("max_llm_calls")
-        response = requests.post(
-            f"{self.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
-                "model": self.model,
-                "temperature": self.temperature,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            },
-            timeout=self.timeout,
-        )
-        if response.status_code >= 400:
-            raise LLMError(f"LLM HTTP {response.status_code}: {response.text[:300]}")
-        content = response.json()["choices"][0]["message"]["content"]
+    def _cache_key(self, system: str, user: str) -> str:
+        payload = f"{self.model}|{self.temperature}|{system}|{user}"
+        digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        return f"llm_{digest}"
+
+    def _cached_get(self, key: str) -> dict[str, Any] | None:
+        if self._cache is None:
+            return None
         try:
-            return json.loads(content)
-        except json.JSONDecodeError as exc:
-            raise LLMError(f"LLM 未返回合法 JSON: {content[:200]}") from exc
+            return self._cache.get(key)
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            return None
+
+    def _cached_set(self, key: str, value: dict[str, Any]) -> None:
+        if self._cache is None:
+            return
+        try:
+            self._cache.set(key, value)
+        except OSError:
+            logger.debug("LLM 缓存写入失败（不影响运行）")
+
+    def chat_json(
+        self,
+        system: str,
+        user: str,
+        *,
+        use_cache: bool = True,
+        skip_budget: bool = False,
+    ) -> dict[str, Any]:
+        if not self.available:
+            raise LLMError("LLM 未配置（需要 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL）")
+
+        # 缓存命中：不消耗预算
+        cache_key = self._cache_key(system, user)
+        if use_cache:
+            cached = self._cached_get(cache_key)
+            if cached is not None:
+                logger.debug("LLM 缓存命中")
+                return cached
+
+        if not skip_budget and self.budget_spend is not None:
+            self.budget_spend("max_llm_calls", 1)
+
+        last_error: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = requests.post(
+                    f"{self.base_url}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": self.model,
+                        "messages": [
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                        "temperature": self.temperature,
+                        "response_format": {"type": "json_object"},
+                    },
+                    timeout=self.timeout,
+                )
+                if response.status_code >= 400:
+                    # 429/5xx 可重试；其他 4xx 不重试
+                    if response.status_code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
+                        wait = self.backoff_base ** (attempt + 1)
+                        retry_after = response.headers.get("Retry-After")
+                        if retry_after and retry_after.isdigit():
+                            wait = min(float(retry_after), 60.0)
+                        logger.warning(
+                            "LLM HTTP %s，退避 %.1fs 后重试（%d/%d）",
+                            response.status_code,
+                            wait,
+                            attempt + 1,
+                            self.max_retries,
+                        )
+                        time.sleep(wait)
+                        last_error = LLMError(f"LLM HTTP {response.status_code}: {response.text[:300]}")
+                        continue
+                    raise LLMError(f"LLM HTTP {response.status_code}: {response.text[:500]}")
+
+                payload = response.json()
+                content = payload["choices"][0]["message"]["content"]
+                result = json.loads(content)
+                if use_cache:
+                    self._cached_set(cache_key, result)
+                return result
+            except requests.RequestException as exc:
+                if attempt < self.max_retries:
+                    wait = self.backoff_base ** (attempt + 1)
+                    logger.warning("LLM 网络错误，退避 %.1fs 后重试（%d/%d）: %s", wait, attempt + 1, self.max_retries, exc)
+                    time.sleep(wait)
+                    last_error = exc
+                    continue
+                raise LLMError(f"LLM 请求失败（重试 {self.max_retries} 次后仍失败）: {exc}") from exc
+            except (json.JSONDecodeError, KeyError, IndexError) as exc:
+                raise LLMError(f"LLM 响应解析失败: {exc}") from exc
+
+        # 理论上不会到达这里（循环内 return 或 raise），保险起见
+        raise LLMError(f"LLM 请求失败: {last_error}")

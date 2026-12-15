@@ -234,24 +234,58 @@ def _validate_labels(data: dict[str, Any]) -> dict[str, str] | None:
     return labels
 
 
-def _llm_judgment(bundle: ContextBundle, llm: Any, verify_text: str | None) -> Judgment | None:
-    """单次 LLM 判定；输出不合法或短引无法回查时返回 None。"""
+# 兜底提示词 = 正式提示词 + 一条短引约束。之前这里另写了一份精简版，
+# 把 9 条边界规则全丢了，导致同一条语境在兜底时被判成 background；
+# 现在只加约束、不改判定规则，两轮的标签才可比。
+_QUOTE_FALLBACK_RULE = """
+短引兜底约束（本次必须遵守）：
+quote 必须逐字取自给定上下文：从【引用句】里原样复制一个能支撑判断的最短连续片段；
+若某个片段抄不准，就整句复制【引用句】。不得改写、不得省略词、不得拼接跨句内容。"""
+
+
+def _fallback_classify_system() -> str:
+    from ..agent.prompts import CLASSIFY_SYSTEM
+
+    return CLASSIFY_SYSTEM + _QUOTE_FALLBACK_RULE
+
+
+def _llm_judgment(
+    bundle: ContextBundle,
+    llm: Any,
+    verify_text: str | None,
+    *,
+    relaxed_quote: bool = False,
+) -> Judgment | None:
+    """单次 LLM 判定；输出不合法或短引无法回查时返回 None。
+
+    relaxed_quote=True 是第三次兜底：短引被改写时退回触发句本身（必在原文），
+    只用 LLM 给的三维标签，不再接受改写过的短引。
+    """
     from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
 
-    payload = llm.chat_json(CLASSIFY_SYSTEM, classify_user_prompt(bundle))
+    system = _fallback_classify_system() if relaxed_quote else CLASSIFY_SYSTEM
+    payload = llm.chat_json(system, classify_user_prompt(bundle))
     labels = _validate_labels(payload)
     quote = str(payload.get("quote", "")).strip()
     if labels is None or not quote:
         return None
+    verified = True
     if verify_text is not None and not verify_quote(quote, verify_text):
-        return None
+        if not relaxed_quote:
+            return None
+        # 兜底：模型改写过的短引一律不采信，直接退回触发句本身。
+        # 触发句一定在原文里，既能通过回查，也如实反映"我们读的是这一句"。
+        quote = bundle.point.sentence
+        verified = verify_quote(quote, verify_text)
+        if not verified:
+            return None
     return Judgment(
         labels=labels,
         category=export_category(labels),
         quote=quote,
         reason=str(payload.get("reason", "")),
-        source="llm",
-        quote_verified=True,
+        source="llm_fallback" if relaxed_quote else "llm",
+        quote_verified=verified,
     )
 
 
@@ -320,6 +354,16 @@ def classify(
 
     if votes:
         return _majority(votes) or votes[0]
+
+    # 第三次降级：放宽 quote 要求，只校验三维标签
+    try:
+        relaxed = _llm_judgment(bundle, llm, verify_text, relaxed_quote=True)
+        if relaxed is not None:
+            return relaxed
+    except BudgetExceeded:
+        raise
+    except Exception:
+        pass
 
     return Judgment(
         labels={"object": "none", "function": "background", "stance": "unclear"},

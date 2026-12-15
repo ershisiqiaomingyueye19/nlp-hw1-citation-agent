@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..ingestion.citations import merge_versions
 from ..schemas import CitationSource, EvidenceItem
-from ..utils.text import normalize_title
+from ..utils.text import is_bibliography_evidence, normalize_title
 
 
 def _arxiv_id(url: str) -> str:
@@ -80,8 +80,16 @@ def dedup_sources(sources: list[CitationSource]) -> list[CitationSource]:
 
 
 def support_units(evidence: list[EvidenceItem]) -> int:
-    """一个来源（已版本归一）× 一篇代表作 = 一个支持单元；多处引用只算 1。"""
-    keys = {(e.source_id, e.target_paper_id) for e in evidence}
+    """一个来源（已版本归一）× 一篇代表作 = 一个支持单元；多处引用只算 1。
+
+    参考文献条目不算单元：那里没有引用语境，只有"确实被引过"这一条信息，
+    计入会让 run_meta 的单元数比 coverage.judged（正文口径）多出一截。
+    """
+    keys = {
+        (e.source_id, e.target_paper_id)
+        for e in evidence
+        if not is_bibliography_evidence(e.location.get("section_title"), e.quote)
+    }
     return len(keys)
 
 

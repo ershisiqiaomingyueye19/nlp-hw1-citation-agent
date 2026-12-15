@@ -25,5 +25,9 @@ outputs/
 .vscode/
 .DS_Store
 
+# 原始 PDF（72 篇引用文献 + 3 篇代表作）
+examples/manual/fulltext/
+examples/identity/raw/
+
 # 数据备份（人工回滚用，不入库）
 *.bak*

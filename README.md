@@ -126,7 +126,7 @@ pytest
 | 背景/负向过滤 | 2（E04、E05） |
 | 无全文 | 1（E06） |
 
-`--corpus manual` 的真实语料预期：清单 63 行 → 版本归一后 45 条来源 → 45 篇全部尝试（其中 13 篇 PDF 截断，单列不可解析）→ 13 个支持单元、16 条证据；详见 `outputs/manual/coverage.json`。
+`--corpus manual` 的真实语料预期：清单 77 行 → 版本归一后 72 条来源 → 72 篇全部拿到全文 → 定位 39 篇 → 31 个支持单元、48 条证据（正文 39 + 参考文献条目 9）；详见 `outputs/final_check/coverage.json`。
 
 ## 5. 输入配置
 
@@ -336,17 +336,17 @@ unclear        = 证据不足 / 短引校验失败
 |---|---|---|---|
 | 消歧 | 白名单内正确率 | ≥95% | 单测覆盖三态；真实侧见 `docs/sources/verified_sources.md` 的同名案例（CNKI 8 条仅 1 条本人） |
 | 代表作 | 扰动后名单稳定率 | ≥2/3 篇稳定 | 已实现（在线模式）；manual 模式代表作来自核验清单 |
-| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集；manual 语料 63 行 → 45 条可用（13 篇截断单列 `pdf_corrupt`） |
+| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集；manual 语料 77 行 → 72 条可用（全部 PDF 完整） |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
 | 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 通过；真实 PDF 走关键词降级，**未人工抽检 30 条**，不能声称达标 |
-| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）：接交大 `deepseek-chat` **0.4597**，CI [0.3486, 0.7437]，短引忠实度 1.0；同一 batch 的关键词基线 0.1143，CI [0.0400, 0.2083]。模板自造集 0.7454 仅作管线自检，不代表真实质量 |
+| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）：接交大 `deepseek-chat` **0.4665**，CI [0.3539, 0.7656]，短引忠实度 1.0；同一 batch 的关键词基线 0.1143，CI [0.0400, 0.2083]。模板自造集 0.7454 仅作管线自检，不代表真实质量 |
 | 判定 | 计入类精确率 | ≥80% | LLM 模式：data_reuse P=1.000、comparison P=1.000、background P=0.737；method_adopt/negative 在真实集支持为 0，无从计算 |
 
 评测数据说明：
 
 - `examples/eval/gold_pdf_contexts.jsonl`（34 条，**真实 PDF 语境**，主集）：从 44 篇可读被引文献正文定位得到，类别分布 background 15 / data_reuse 9 / comparison 7 / result_positive 2 / method_extend 1，method_adopt、negative、unclear 为 0。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
-- canonical 全量运行：`outputs/manual_run24`（接交大 `deepseek-chat`，72 篇 / 定位 39 / 证据 48，`validation_ok=true`）；规则基线对照为 `outputs/manual`。真实语料上类别偏保守（48 条里 background 34、data_reuse 0），原因与后续改法见 `docs/sources/verified_sources.md` §20。
+- canonical 全量运行：`outputs/final_check`（接交大 `deepseek-chat`，72 篇 / 定位 39 / 48 条证据 = 正文 39 + 参考文献 9，31 个支持单元，`validation_ok=true`）；规则基线对照为 `outputs/manual`。
 
 ```bash
 # 主集评测 + 消融

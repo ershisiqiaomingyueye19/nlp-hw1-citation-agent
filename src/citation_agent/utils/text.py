@@ -98,6 +98,65 @@ def verify_quote(quote: str, source_text: str) -> bool:
     return bool(q2) and q2 in s2
 
 
+_BIBLIO_SECTIONS = {"references", "bibliography", "works cited", "references & notes"}
+
+
+def trim_to_verbatim(quote: str, source_text: str, min_chars: int = 40) -> str | None:
+    """把过长的短引从尾部逐词裁掉，直到能在原文里回查成功。
+
+    参考文献条目往往整行被当成一句抄下来，里面夹着页码、DOI 与断行，
+    整句回查必然失败。裁出来的仍是原文的连续片段（只是更短），
+    比"整条证据被校验剔除"更接近事实：这条引用确实存在，只是引不了那么长。
+    """
+    tokens = str(quote or "").split()
+    if not tokens:
+        return None
+    for end in range(len(tokens) - 1, 0, -1):
+        candidate = " ".join(tokens[:end])
+        if len(candidate) < min_chars:
+            return None
+        if verify_quote(candidate, source_text):
+            return candidate
+    return None
+
+
+def is_bibliography_section(section: object) -> bool:
+    """章节标题落在参考文献区 → 这条证据不是正文引用语境。
+
+    只按章节标题判定，不看短引内容：参考文献条目里的标题同样能被关键词命中，
+    但那里没有"采用/扩展/比较/评价"可言，不能和正文引用同权计入统计。
+    """
+    return str(section or "").strip().lower() in _BIBLIO_SECTIONS
+
+
+_PROSE_SIGNALS = re.compile(
+    r"\b(which|that|we|our|this|these|those|is|are|was|were|has|have|uses?|can|introduces?|introduced|improves?|improved)\b",
+    re.IGNORECASE,
+)
+
+
+def looks_like_reference_entry(text: str) -> bool:
+    """短引是否像一条参考文献条目（而不是被误标成 References 的正文句）。
+
+    章节标题来自解析器的标题启发式，页眉里出现 References 就可能把整页正文
+    挂到参考文献区。文献条目是书目字符串，没有"which/is/we"这类句子连接词；
+    正文句几乎必然带一个。宁可从宽认定为正文（多算覆盖），也不把真句子藏进附录。
+    """
+    body = normalize_ws(text or "")
+    if not body:
+        return False
+    return not _PROSE_SIGNALS.search(body)
+
+
+def is_bibliography_evidence(section: object, quote: str) -> bool:
+    """证据是否算"参考文献条目"：章节标题 + 短引形态两票都过才算。
+
+    只看标题会把页眉带 References 的整页正文误判成附录条目（正文覆盖率被低估）；
+    只看短引形态则会把正文里直接引用论文标题的句子误判成条目。两个条件同时成立才单列。
+    """
+    return is_bibliography_section(section) and looks_like_reference_entry(quote)
+
+
 def truncate(text: str, limit: int = 400) -> str:
     text = normalize_ws(text)
     return text if len(text) <= limit else text[: limit - 3] + "..."

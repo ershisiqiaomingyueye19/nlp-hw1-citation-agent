@@ -12,6 +12,7 @@ from typing import Any
 
 from ..judgment.classifier import POSITIVE_CATEGORIES
 from ..schemas import CitationSource, DecisionRecord, EvidenceItem, RepresentativePaper
+from ..utils.text import is_bibliography_evidence
 
 _RELATION_LABEL = {
     "individual_positive": "个人层面（第一/末位作者）",
@@ -44,28 +45,102 @@ def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
+_BIBLIO_SECTIONS = {"references", "bibliography", "works cited", "references & notes"}
+
+
+def _is_bibliography(item: EvidenceItem) -> bool:
+    """section_title 落在参考文献区时标记，单列区别于正文引用语境。"""
+    return is_bibliography_evidence(item.location.get("section_title"), item.quote)
+
+
+def _in_text(evidence: list[EvidenceItem]) -> list[EvidenceItem]:
+    """正文引用语境：参考文献条目不计入摘要、逐篇、证据总表与类别统计。"""
+    return [item for item in evidence if not _is_bibliography(item)]
+
+
+def _bibliography(evidence: list[EvidenceItem]) -> list[EvidenceItem]:
+    return [item for item in evidence if _is_bibliography(item)]
+
+
 def _location_text(item: EvidenceItem) -> str:
     location = item.location
     section = location.get("section_title") or "（章节未知）"
     approx = "，近似" if location.get("is_approx") else ""
+    biblio = "，参考文献条目" if _is_bibliography(item) else ""
+    paragraph = int(location.get("paragraph") or 0)
+    # ¶ 只在真正拿到段落序号时才写：纯文本兜底解析没有段落信息，写 0 会被误读成"第 0 段"
+    para = f" / ¶{paragraph}" if paragraph > 0 else ""
     return (
-        f"p.{location.get('page', 0)} / ¶{location.get('paragraph', 0)} / "
-        f"{section}（字符 {location.get('char_start', 0)}–{location.get('char_end', 0)}）{approx}"
+        f"p.{location.get('page', 0)}{para} / "
+        f"{section}（字符 {location.get('char_start', 0)}–{location.get('char_end', 0)}）{approx}{biblio}"
     )
 
 
+def _link_with_page(item: EvidenceItem) -> str:
+    """来源链接带页码锚点：PDF 链接追加 #page=N，报告里可一键跳转。"""
+    link = item.link or ""
+    page = int(item.location.get("page") or 0)
+    if not link or page <= 0 or "#" in link:
+        return link
+    return f"{link}#page={page}"
+
+
 def _identity_text(item: EvidenceItem) -> str:
+    """身份核验依据：先给"是谁、第几作者、凭什么"，头衔没有就明说没有。
+
+    之前只写 relation 标签，46 条里 45 条都是"个人层面（第一/末位作者）"，
+    读起来像每条都有著名学者背书；实际只有命中头衔的 1 条才算。
+    """
     identity = item.identity or {}
     relation = str(identity.get("relation", "unverified"))
-    parts = [f"{relation}（{_RELATION_LABEL.get(relation, '未知')}）"]
-    if identity.get("anchor"):
-        parts.append(f"锚点={identity.get('anchor')}/{identity.get('confidence', 'none')}")
-    titles = identity.get("titles") or []
-    parts.append("头衔=" + ("、".join(str(t) for t in titles) if titles else "无"))
+    titles = [str(t) for t in (identity.get("titles") or [])]
+    name = str(identity.get("name") or "")
+    position = int(identity.get("position") or 0)
+    evidence = str(identity.get("evidence_quote") or "")
+
+    if titles:
+        head = f"头衔={'、'.join(titles)}（{_RELATION_LABEL.get(relation, relation)}，计入高影响力）"
+    elif relation == "coauthor_only":
+        head = "目标学者本人参与该文（仅记参与，不计入个人评价）"
+    else:
+        head = f"未命中头衔（{_RELATION_LABEL.get(relation, relation)}，不计入高影响力）"
+
+    parts = [head]
+    who = name or "（无作者名）"
+    anchor = identity.get("anchor")
+    if position:
+        parts.append(f"引用文献 {who} 是第 {position} 作者")
+    elif who != "（无作者名）":
+        parts.append(f"引用文献作者 {who}")
+    if anchor:
+        parts.append(f"作者名单锚点={anchor}/{identity.get('confidence', 'none')}")
+    if identity.get("titles_match"):
+        parts.append(f"头衔核对={identity.get('titles_match')}")
+    # evidence_quote 是判定链的原始理由，里面已经重复了锚点与作者位次，
+    # 只保留它独有的信息（人工同名判定、未命中哪份名单），否则一行里同一件事写两遍。
+    for segment in (s.strip() for s in evidence.split("；")):
+        if not segment:
+            continue
+        if segment.startswith("锚点=") or "作者名单取自书目元数据" in segment:
+            continue
+        if re.search(r"是引用文献第 ?\d+ ?作者$", segment):
+            continue
+        parts.append(segment)
     parts.append("来源=" + (item.verification_source or "无"))
-    if relation == "unverified" and identity.get("evidence_quote"):
-        parts.append(str(identity["evidence_quote"]))
     return "；".join(parts)
+
+
+def _context_text(item: EvidenceItem) -> str:
+    """语境高亮：把短引在 ±1 句上下文里用 ==…== 标出（HTML 渲染成 <mark>）。"""
+    context = str(item.context or "").strip()
+    quote = str(item.quote or "").strip()
+    if not context:
+        return ""
+    if quote and quote in context:
+        marked = context.replace(quote, f"=={quote}==", 1)
+    else:
+        marked = f"=={quote}==" if quote else context
+    return marked if len(marked) <= 700 else marked[:700] + "…"
 
 
 def _evidence_block(
@@ -75,7 +150,7 @@ def _evidence_block(
 ) -> str:
     source = sources_by_id.get(item.source_id)
     alt = "、".join(source.alt_versions) if source and source.alt_versions else "无"
-    link = item.link or (source.url if source else "")
+    link = _link_with_page(item) or (source.url if source else "")
     lines = [
         f"**[{item.evidence_id}]** `{item.category}`（判定来源：{item.judge_method or '未知'}；"
         f"复核：{item.review_status}）",
@@ -85,6 +160,9 @@ def _evidence_block(
         f"- 来源链接：{link or '未提供'}",
         f"- 所读版本：{item.read_version or '未知'}（其他版本：{alt}）",
     ]
+    context = _context_text(item)
+    if context:
+        lines.append(f"- 语境（±1 句，高亮为短引）：{context}")
     if conflict_ids:
         lines.append(f"- 本单元另有相反判定：{'、'.join(f'[{eid}]' for eid in conflict_ids)}")
     return "\n".join(lines)
@@ -168,14 +246,14 @@ def _high_impact_citers(items: list[EvidenceItem]) -> str:
     lines: list[str] = []
     for relation, heading in labels:
         group = {n: i for n, i in seen.items() if i["relation"] == relation and notable(i)}
-        lines.append(f"{heading}：")
+        lines.append(f"**{heading}**")
         if not group:
-            lines.append("  - 无")
+            lines.append("- 无")
             continue
         for name, info in sorted(group.items()):
             titles = "、".join(str(t) for t in info["titles"]) if info["titles"] else "无"
             lines.append(
-                f"  - {name}（锚点={info['anchor']}/{info['confidence']}，"
+                f"- {name}（锚点={info['anchor']}/{info['confidence']}，"
                 f"头衔={titles}，机构已与引用文献首页核对，来源 {info['source']}）"
             )
 
@@ -268,19 +346,20 @@ def representative_sections(
     sources: list[CitationSource],
 ) -> str:
     sources_by_id = {s.source_id: s for s in sources}
+    in_text = _in_text(evidence)
     selected = [r for r in representatives if r.selected] or representatives
     blocks: list[str] = []
     for index, representative in enumerate(selected, start=1):
         paper = representative.paper
-        items = [e for e in evidence if e.target_paper_id == paper.paper_id]
+        items = [e for e in in_text if e.target_paper_id == paper.paper_id]
         stats = _rep_stats(items)
         conflict_refs = _conflict_refs(items)
         components = "、".join(f"{k}={v:.2f}" for k, v in representative.components.items())
         if paper.source == "manual":
-            heading = f"### 3.{index} 《{paper.title}》（{paper.year}；人工语料）"
+            heading = f"### 4.{index} 《{paper.title}》（{paper.year}；人工语料）"
             basis = "- 筛选依据：代表作来自人工核验清单，本轮不重新拉取被引数与打分。"
         else:
-            heading = f"### 3.{index} 《{paper.title}》（{paper.year}；被引 {paper.citation_count}）"
+            heading = f"### 4.{index} 《{paper.title}》（{paper.year}；被引 {paper.citation_count}）"
             basis = (
                 f"- 筛选依据：score={representative.score:.2f}，"
                 f"稳定性={representative.stability:.2f}，分项={components or '无'}"
@@ -330,19 +409,48 @@ def representative_sections(
 
 
 def evidence_table(evidence: list[EvidenceItem]) -> str:
+    items = _in_text(evidence)
     rows = [
         "| 编号 | 来源 | 类别 | 位置 | 身份 | 所读版本 | 链接 | 短引校验 | 短引 |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
-    for item in evidence:
+    for item in items:
         location = item.location
-        where = f"p.{location.get('page', 0)}/¶{location.get('paragraph', 0)}"
+        paragraph = int(location.get("paragraph") or 0)
+        where = f"p.{location.get('page', 0)}"
+        if paragraph > 0:
+            where += f"/¶{paragraph}"
         identity = item.identity or {}
+        relation = str(identity.get("relation", "unverified"))
+        titles = "、".join(str(t) for t in (identity.get("titles") or []))
+        badge = f"{relation}（{titles}）" if titles else f"{relation}（无头衔）"
         rows.append(
             f"| {item.evidence_id} | {_cell(item.source_id)} | {item.category} | {where} | "
-            f"{identity.get('relation', 'unverified')} | {_cell(item.read_version)} | "
-            f"{_cell(item.link)} | {'通过' if item.quote_verified else '失败'} | {_cell(item.quote)} |"
+            f"{_cell(badge)} | {_cell(item.read_version)} | "
+            f"{_cell(_link_with_page(item))} | {'通过' if item.quote_verified else '失败'} | {_cell(item.quote)} |"
         )
+    return "\n".join(rows)
+
+
+def bibliography_table(evidence: list[EvidenceItem]) -> str:
+    """参考文献条目单列：它们是"这篇论文确实引用了代表作"的书目证据，不是引用语境。"""
+    items = _bibliography(evidence)
+    if not items:
+        return "（本次没有命中落在参考文献区的条目。）"
+    rows = [
+        "| 编号 | 来源 | 章节 | 判定 | 短引 |",
+        "|---|---|---|---|---|",
+    ]
+    for item in items:
+        rows.append(
+            f"| {item.evidence_id} | {_cell(item.source_id)} | "
+            f"{_cell(item.location.get('section_title'))} | {item.category} | {_cell(item.quote)} |"
+        )
+    rows.append("")
+    rows.append(
+        f"> 共 {len(items)} 条。这类条目只说明被引，不能作为采用/比较/评价的依据，"
+        "因此不计入摘要、逐篇分析与覆盖统计；纯文献罗列一律按未判定处理。"
+    )
     return "\n".join(rows)
 
 
@@ -368,7 +476,9 @@ def applicability(meta: dict[str, str], coverage: dict[str, int]) -> str:
     lines = [
         "- 引用方向：仅统计后续论文对代表作的引用（outgoing citations），不含参考文献方向的反向引用。",
         "- 材料范围：仅限可获取全文的文献；无全文来源记 no_fulltext，不推断用途，也不计入正向。",
-        "- 引用体例：仅处理数字引用制（如 [12]）的正文语境；作者-年份制不在本次范围。",
+        "- 引用体例：方括号数字制（如 [12]）与作者-年份制（如 (Cao et al., 2021)）都处理；"
+        "作者-年份制要求姓氏与代表作首作者一致，否则不算命中。",
+        "- 引用语境：只统计正文；落在 References/Bibliography 的命中单列附录，不计入单元与类别统计。",
         f"- 检索截止：{meta.get('date', '')}；只覆盖 {meta.get('representative_count', '0')} 篇代表作、"
         f"{coverage.get('unique_sources', 0)} 条独立来源。",
         f"- 覆盖规模：支持单元 {coverage.get('judged', 0)} 个；版本归一后来源（按代表作累计）"
@@ -401,6 +511,9 @@ def misjudgment_analysis(
     """
     lines: list[str] = []
     primary = _as_eval_list(eval_results)
+    # 主集要跟系统实际运行的模式对齐：真实运行走 LLM，就把 LLM 那份评测放前面，
+    # 关键词基线只作对照，不能拿基线的错分对去解释系统表现。
+    primary.sort(key=lambda item: 0 if str(item.get("mode")) == "llm" else 1)
     primary_result = primary[0] if primary else {}
 
     # 评测错分对（仅数量 + 占比，不挂运行证据编号）
@@ -419,26 +532,35 @@ def misjudgment_analysis(
         )
         for index, ((gold, pred), count) in enumerate(top, start=1):
             pct = count / total * 100
-            lines.append(f"{index}. gold={gold} → pred={pred}（{count} 例，占 {pct:.0f}%）")
+            lines.append(f"{index}. gold={gold} → pred={pred}（{count} 例，占全部错分对 {pct:.0f}%）")
         lines.append("")
 
-    # 运行内可观察信号
-    heuristic = [it for it in evidence if it.judge_method == "heuristic"]
-    unclear = [it for it in evidence if it.category == "unclear"]
-    skipped = [it for it in evidence if it.review_status == "skipped"]
-    rejected = [it for it in evidence if it.review_status == "rejected"]
+    # 运行内可观察信号（只数正文引用语境，参考文献条目单列）
+    in_text = _in_text(evidence)
+    heuristic = [it for it in in_text if it.judge_method == "heuristic"]
+    unclear = [it for it in in_text if it.category == "unclear"]
+    skipped = [it for it in in_text if it.review_status == "skipped"]
+    rejected = [it for it in in_text if it.review_status == "rejected"]
 
     lines.append("**运行内异常信号**")
     lines.append(
         f"1. 关键词降级：{len(heuristic)} 条为 heuristic 判定"
-        f"（占 {len(heuristic) / max(len(evidence), 1) * 100:.0f}%），不计入正向支持单元。"
+        f"（占 {len(heuristic) / max(len(in_text), 1) * 100:.0f}%），不计入正向支持单元。"
+    )
+    # 单元级 unclear：该单元内所有证据都判不出来，才算真的"未能判定"
+    unit_categories: dict[str, list[str]] = {}
+    for item in in_text:
+        unit_categories.setdefault(item.support_unit or item.evidence_id, []).append(item.category)
+    unclear_units = sum(
+        1 for cats in unit_categories.values() if cats and all(c == "unclear" for c in cats)
     )
     lines.append(
-        f"2. 未能判定：{len(unclear)} 条判为 unclear（已尝试扩窗，仍证据不足）。"
+        f"2. 未能判定：{len(unclear)} 条证据判为 unclear（已尝试扩窗，仍证据不足）；"
+        f"按“来源×代表作取最强证据”归并后，纯 unclear 单元 {unclear_units} 个。"
     )
     lines.append(
         f"3. 复核未执行：{len(skipped)} 条标记 skipped；"
-        f"复核否决：{len(rejected)} 条标记 rejected 并降级 unclear。"
+        f"复核否决：{len(rejected)} 条标记 rejected（所在单元按最强证据重新归类）。"
     )
     lines.append(
         "4. 身份未核验：头衔留空，不放大为个人评价；仅姓名/弱信号锚点一律视为 unverified。"
@@ -457,6 +579,8 @@ def evaluation_section(eval_results: Any) -> str:
             "citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl "
             "--out outputs/eval_pdf_gold\n```\n\n评测产物会写入 `eval_report.json`。"
         )
+    # 主集对齐系统实际模式：LLM 在前，关键词基线只作对照
+    results.sort(key=lambda item: 0 if str(item.get("mode")) == "llm" else 1)
 
     def _fidelity(item: dict[str, Any]) -> str:
         value = item.get("quote_fidelity")
@@ -496,6 +620,35 @@ def evaluation_section(eval_results: Any) -> str:
         *rows,
         "",
     ]
+
+    # 三维标签拆开看：合成类别 macro-F1 会被零支持类别压低，
+    # 分维度准确率才说明每个轴到底判得怎么样。
+    dims = primary.get("label_accuracy") or {}
+    if dims:
+        lines.append(
+            "**主集分维度准确率**："
+            + "；".join(f"{name}={float(value):.3f}" for name, value in dims.items())
+            + "。"
+        )
+        lines.append("")
+
+    confusion = primary.get("confusion_matrix") or {}
+    if confusion:
+        labels = [
+            row["label"] for row in primary.get("per_class", []) if row.get("support", 0)
+        ]
+        all_labels = [row["label"] for row in primary.get("per_class", [])]
+        # 列要覆盖"被判成过的类别"，否则零支持但被误判进去的列（如 method_adopt / unclear）会整列消失
+        cols = [label for label in all_labels if any(confusion.get(r, {}).get(label, 0) for r in labels)]
+        if labels and cols:
+            lines.append("**主集混淆矩阵**（行=gold，列=pred；行只列有支持度的类别，列只列出现过的判定）")
+            lines.append("")
+            lines.append("| gold \\ pred | " + " | ".join(cols) + " |")
+            lines.append("|---" * (len(cols) + 1) + "|")
+            for row_label in labels:
+                counts = [str(int(confusion.get(row_label, {}).get(col, 0))) for col in cols]
+                lines.append(f"| {row_label} | " + " | ".join(counts) + " |")
+            lines.append("")
     if any(item.get("mode") == "heuristic" for item in results):
         lines.append(
             "- **限定**：`heuristic` 行是关键词基线，不是 LLM 判定质量；"
@@ -534,8 +687,14 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "cited_but_no_context": "有全文但无目标语境",
         "unverified_identity": "身份未核验证据条数",
         "approx_location": "位置近似证据条数",
-        "keyword_located": "关键词降级定位（无 GROBID，未核对参考文献条目）",
+        "keyword_located": "方括号制关键词定位（未核对参考文献条目/年份）",
+        "author_year_located": "作者-年份制关键词定位（同上，未核对条目）",
         "quote_failed": "短引未通过证据条数",
+        "in_text_evidence": "正文引用语境证据条数",
+        "in_bibliography": "落在参考文献区的命中（单列，不计入上述统计）",
+        "bibliography_sources": "命中参考文献区的来源数（去重）",
+        "biblio_only_sources": "正文无语境、只剩参考文献条目的来源数",
+        "biblio_duplicates": "与正文重复、已从附录去掉的参考文献条目",
     }
     rows = ["| 环节 | 数量 |", "|---|---|"]
     for key, label in labels.items():
@@ -548,7 +707,12 @@ def decisions_table(decisions: list[DecisionRecord]) -> str:
         "| 编号 | 触发条件 | 观察到什么 | 动作 | 结论变化 |",
         "|---|---|---|---|---|",
     ]
-    for item in decisions:
+    # 并发判定时写盘顺序取决于线程完成先后，渲染前按编号排序，保证表格可读且稳定
+    def _order(record: DecisionRecord) -> tuple[int, str]:
+        digits = re.sub(r"\D", "", str(record.decision_id))
+        return (int(digits) if digits else 0, str(record.decision_id))
+
+    for item in sorted(decisions, key=_order):
         rows.append(
             f"| {item.decision_id} | {_cell(item.trigger)} | {_cell(item.observation)} | "
             f"{_cell(item.action)} | {_cell(item.before)} → {_cell(item.after)} |"
@@ -561,7 +725,8 @@ def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str
     if not evidence and not coverage.get("no_fulltext"):
         return "本次运行未形成可判定的证据条目。"
     parts = [
-        f"本次共形成 {coverage.get('judged', 0)} 个支持单元（来源×代表作）。",
+        f"本次在正文命中 {coverage.get('in_text_evidence', len(evidence))} 处引用，"
+        f"按“来源×代表作”归并为 {coverage.get('judged', 0)} 个支持单元。",
         f"其中正向支持 {coverage.get('positive', 0)} 个、仅数据复用 {coverage.get('data_reuse', 0)} 个、"
         f"背景/对比/负向 {coverage.get('background_negative', 0)} 个、未能判定 {coverage.get('unclear', 0)} 个。",
     ]
@@ -573,12 +738,20 @@ def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str
         )
     if coverage.get("no_fulltext"):
         parts.append(f"{coverage['no_fulltext']} 篇未取得全文，用途未知，未纳入上述统计。")
+    if coverage.get("in_bibliography"):
+        parts.append(
+            f"另有 {coverage['in_bibliography']} 条命中落在参考文献区（涉及 "
+            f"{coverage.get('bibliography_sources', 0)} 个来源，其中 "
+            f"{coverage.get('biblio_only_sources', 0)} 个来源正文一条语境都没定位到），"
+            "只说明被引、无法判定用途，单列于附录。"
+        )
     parts.append(f"独立来源 {coverage.get('unique_sources', 0)} 条。")
     parts.append("结论严格限定于本次实际核查材料；未发现不等于不存在。")
     return "".join(parts)
 
 
 def runtime_limitations(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str:
+    in_text = _in_text(evidence)
     lines = ["- 无全文来源：{} 篇，统一进入 no_fulltext，不参与正向统计。".format(coverage.get("no_fulltext", 0))]
     if coverage.get("pdf_corrupt"):
         lines.append(
@@ -588,22 +761,34 @@ def runtime_limitations(evidence: list[EvidenceItem], coverage: dict[str, int]) 
         )
     lines.append("- 未能判定（unclear）：{} 个支持单元。".format(coverage.get("unclear", 0)))
     unverified = sum(
-        1 for item in evidence if (item.identity or {}).get("relation") == "unverified"
+        1 for item in in_text if (item.identity or {}).get("relation") == "unverified"
     )
     lines.append("- 身份未核验证据：{} 条，头衔一律留空。".format(unverified))
-    approx = sum(1 for item in evidence if item.location.get("is_approx"))
-    lines.append("- 位置近似证据：{} 条（无精确 pb 坐标时按段落回退）。".format(approx))
-    keyword = sum(
-        1 for item in evidence if item.location.get("match_method") == "keyword"
+    notable = sum(1 for item in in_text if (item.identity or {}).get("titles"))
+    lines.append(
+        "- 命中头衔的证据：{} 条，其余条目标注“未命中头衔”，不放大为著名学者评价。".format(notable)
     )
-    if keyword:
-        lines.append(
-            "- 关键词降级定位：{} 条未接 GROBID，按“代表作简称 + 方括号引用标记”定位，"
-            "未核对参考文献条目与年份，属近似匹配。".format(keyword)
-        )
-    failed = sum(1 for item in evidence if not item.quote_verified)
+    approx = sum(1 for item in in_text if item.location.get("is_approx"))
+    lines.append("- 位置近似证据：{} 条（关键词定位，未核对参考文献条目与年份）。".format(approx))
+    keyword = sum(
+        1 for item in in_text if item.location.get("match_method") == "keyword"
+    )
+    author_year = sum(
+        1 for item in in_text if item.location.get("match_method") == "keyword_author_year"
+    )
+    lines.append(
+        "- 关键词降级定位：{} 条按“代表作简称 + 方括号引用标记”、{} 条按作者-年份标记定位；"
+        "两者都不核对参考文献条目，属近似匹配。".format(keyword, author_year)
+    )
+    failed = sum(1 for item in in_text if not item.quote_verified)
     lines.append("- 短引未通过原文回查：{} 条（已剔除或降级）。".format(failed))
-    lines.append("- 页码来自 GROBID `<pb n>` 累计；无坐标时标记近似，不伪造。")
+    biblio = coverage.get("in_bibliography") or len(_bibliography(evidence))
+    if biblio:
+        lines.append(
+            "- 参考文献条目：{} 条命中落在 References/Bibliography，单列附录，"
+            "不计入摘要、逐篇与覆盖统计。".format(biblio)
+        )
+    lines.append("- 页码来自 PDF 物理页；未接 GROBID 时没有 pb 坐标，位置以页码 + 字符区间给出，不伪造。")
     return "\n".join(lines)
 
 
@@ -636,6 +821,7 @@ def render_report(
         "MISJUDGMENT": misjudgment_analysis(evidence, eval_results),
         "EVALUATION": evaluation_section(eval_results),
         "EVIDENCE_TABLE": evidence_table(evidence),
+        "BIBLIO_EVIDENCE": bibliography_table(evidence),
         "COVERAGE": coverage_table(coverage),
         "DECISIONS": decisions_table(decisions),
         "LIMITATIONS": limitations or runtime_limitations(evidence, coverage),
@@ -681,14 +867,18 @@ pre { background: #f6f8fa; padding: 12px; border-radius: 6px; overflow-x: auto; 
 _INLINE = (
     (re.compile(r"\*\*(.+?)\*\*"), r"<strong>\1</strong>"),
     (re.compile(r"`([^`]+)`"), r"<code>\1</code>"),
+    (re.compile(r"==(.+?)=="), r"<mark>\1</mark>"),
     (re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)"), r'<a href="\2">\1</a>'),
 )
+# 裸 URL（含 #page=N）转成可点链接：报告里的"来源链接"要能一键跳到 PDF 对应页
+_BARE_URL = re.compile(r"(?<![\"'>=])https?://[^\s<>\"）)]+")
 
 
 def _inline(text: str) -> str:
     escaped = html.escape(text)
     for pattern, repl in _INLINE:
         escaped = pattern.sub(repl, escaped)
+    escaped = _BARE_URL.sub(lambda m: f'<a href="{m.group(0)}">{m.group(0)}</a>', escaped)
     return escaped
 
 

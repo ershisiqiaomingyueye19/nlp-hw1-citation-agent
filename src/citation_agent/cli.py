@@ -119,11 +119,16 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     config = load_config(args.config) if args.config else load_config()
     llm = None
     if not args.heuristic:
+        # 评测也用同一份磁盘缓存：同一条 gold 复跑不再重打网络，
+        # 两次对照（改提示词前/后）才是可比的口径。
+        from .utils.cache import DiskCache
+
         llm = LLMClient(
             base_url=config.get("llm.base_url"),
             model=config.get("llm.model"),
             timeout=int(config.get("llm.timeout", 60)),
             temperature=float(config.get("llm.temperature", 0.0)),
+            cache=DiskCache(config.cache_dir, ttl=int(config.get("http.cache_ttl", 86400))),
         )
     gold = load_external(args.gold, args.mapping) if args.mapping else load_gold(args.gold)
     if args.ablations:

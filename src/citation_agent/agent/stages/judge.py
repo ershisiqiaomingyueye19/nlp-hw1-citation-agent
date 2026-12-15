@@ -19,6 +19,7 @@ from ...judgment.identity import (
 )
 from ...judgment.review import apply_review
 from ...schemas import EvidenceItem, CitationPoint, CitationSource, PaperRecord, new_evidence_id
+from ...utils.text import trim_to_verbatim
 
 _RELATION_RANK = {
     "individual_positive": 3,
@@ -248,6 +249,15 @@ def stage_judge_point(
         record_fn=record_fn,
     )
 
+    # 短引回查兜底：整句抄下来但回查不过（多见于参考文献条目整行），
+    # 就裁到能回查的最长前缀——仍是原文连续片段，不改成模糊匹配。
+    if not judgment.quote_verified:
+        trimmed = trim_to_verbatim(judgment.quote, document_text)
+        if trimmed:
+            judgment.quote = trimmed
+            judgment.quote_verified = True
+            judgment.reason = f"{judgment.reason}（短引裁到可回查前缀）"
+
     # 身份核验：单次调用（缺陷 3 修复）
     if identity_result is None:
         identity_result = _verify_identity_cached(
@@ -280,6 +290,9 @@ def stage_judge_point(
             "match_method": point.match_method,
         },
         quote=judgment.quote,
+        # 语境高亮用：存判定时读到的 ±1 句窗口（没有就退回本次实际窗口），
+        # 报告里把短引在原语境中高亮，读者不必自己回 PDF 找位置。
+        context=(bundle.windows.get("±1") or bundle.text or "")[:1200],
         labels=judgment.labels,
         category=judgment.category,
         identity=identity_result.to_dict(),

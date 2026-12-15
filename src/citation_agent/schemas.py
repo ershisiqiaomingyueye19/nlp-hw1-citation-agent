@@ -205,6 +205,7 @@ class EvidenceItem:
     verification_source: str
     link: str
     status: str
+    context: str = ""  # 判定时实际读的上下文（±1 句），报告里做语境高亮
     quote_verified: bool = False
     note: str = ""
     judge_method: str = ""  # llm / heuristic，报告与统计据此区分判定来源

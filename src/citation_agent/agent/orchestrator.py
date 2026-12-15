@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,10 @@ class CitationAgent:
         self.decision_log = DecisionLog(self.output_dir / "decisions.jsonl")
         self.policy = PolicyEngine(self.config.get("judgment", {}))
         self._decision_index = 0
+        # 判定阶段用线程池并发，record_fn 会被多个线程同时调用：
+        # 序号自增与写盘必须原子，否则会撞号或写出交错的行。
+        self._record_lock = threading.Lock()
+        self._coverage_lock = threading.Lock()
 
         self.http: HttpClient | None = None
         self.s2: SemanticScholarClient | None = None
@@ -124,7 +129,10 @@ class CitationAgent:
                 model=self.config.get("llm.model"),
                 timeout=int(self.config.get("llm.timeout", 60)),
                 temperature=float(self.config.get("llm.temperature", 0.0)),
+                max_retries=int(self.config.get("llm.max_retries", 3)),
+                backoff_base=float(self.config.get("llm.backoff_base", 2.0)),
                 budget_spend=self.budget.spend,
+                cache=DiskCache(self.config.cache_dir, ttl=int(self.config.get("http.cache_ttl", 86400))),
             )
         )
 
@@ -143,9 +151,10 @@ class CitationAgent:
         return {key: str(DEMO_DIR / value) for key, value in raw.items()}
 
     def _record(self, **kwargs: Any) -> None:
-        self._decision_index += 1
-        record = self.policy.record(self._decision_index, **kwargs)
-        self.decision_log.append(record)
+        with self._record_lock:
+            self._decision_index += 1
+            record = self.policy.record(self._decision_index, **kwargs)
+            self.decision_log.append(record)
 
     def _load_identity_fixture(self) -> dict[str, dict[str, Any]]:
         """离线模式的外部作者档案：用于演示“有来源才认头衔”的身份核验。"""
@@ -253,6 +262,7 @@ class CitationAgent:
             "quote_failed": 0,
             "pdf_corrupt": 0,
             "keyword_located": 0,
+            "author_year_located": 0,
         }
 
         fixture_map: dict[str, str] = {}
@@ -403,11 +413,17 @@ class CitationAgent:
                         document, target, coverage,
                         min_similarity=min_similarity,
                         year_tolerance=year_tolerance,
+                        lock=self._coverage_lock,
                     )
-                    coverage["keyword_located"] += sum(
-                        1 for point in points if point.match_method == "keyword"
-                    )
-                    # 身份核验：每个来源只查一次（跨代表作复用缓存）
+                    with self._coverage_lock:
+                        # 方括号制与作者-年份制分开计：两者都不核对参考文献条目，
+                        # 但定位靠的信号不同，混在一个数字里说不清为什么"近似"。
+                        coverage["keyword_located"] += sum(
+                            1 for point in points if point.match_method == "keyword"
+                        )
+                        coverage["author_year_located"] = coverage.get(
+                            "author_year_located", 0
+                        ) + sum(1 for point in points if point.match_method == "keyword_author_year")                    # 身份核验：每个来源只查一次（跨代表作复用缓存）
                     cache_key = source.source_id
                     if cache_key not in identity_cache:
                         from .stages.judge import _verify_identity_cached
@@ -449,31 +465,74 @@ class CitationAgent:
                                 after="同名待核（不计入）",
                                 phase="identity",
                             )
+                    max_workers = int(self.config.get("judgment.max_workers", 4))
                     try:
-                        for point in points:
-                            # 编号按已入证据数分配：判定成功后才 append，
-                            # BudgetExceeded 不会消耗编号，避免 E01→E03 空洞
-                            item = stage_judge_point(
-                                source, target, point, document, document.text,
-                                evidence_index=len(evidence) + 1,
-                                llm=self.llm,
-                                policy=self.policy,
-                                config=self.config,
-                                offline=self.offline,
-                                openalex=self.openalex,
-                                s2=self._s2_for_identity,
-                                target_scholar=profile.name,
-                                target_names=profile.name_variants,
-                                target_authors=target.authors,
-                                target_affiliation=profile.affiliation,
-                                external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
-                                registry=title_registry,
-                                identity_result=identity_cache[cache_key],
-                                record_fn=self._record,
-                                affiliation_overrides=affiliation_overrides,
-                            )
-                            item.note = f"target={target.title}; " + item.note
-                            evidence.append(item)
+                        if max_workers <= 1:
+                            # 串行路径（保持原行为）
+                            for point in points:
+                                item = stage_judge_point(
+                                    source, target, point, document, document.text,
+                                    evidence_index=len(evidence) + 1,
+                                    llm=self.llm,
+                                    policy=self.policy,
+                                    config=self.config,
+                                    offline=self.offline,
+                                    openalex=self.openalex,
+                                    s2=self._s2_for_identity,
+                                    target_scholar=profile.name,
+                                    target_names=profile.name_variants,
+                                    target_authors=target.authors,
+                                    target_affiliation=profile.affiliation,
+                                    external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
+                                    registry=title_registry,
+                                    identity_result=identity_cache[cache_key],
+                                    record_fn=self._record,
+                                    affiliation_overrides=affiliation_overrides,
+                                )
+                                item.note = f"target={target.title}; " + item.note
+                                with self._coverage_lock:
+                                    evidence.append(item)
+                        else:
+                            # 并发路径：同一 source 的所有 point 并行判定
+                            from concurrent.futures import ThreadPoolExecutor as TPE, as_completed
+
+                            with TPE(max_workers=max_workers) as executor:
+                                futures = {}
+                                for idx, point in enumerate(points):
+                                    future = executor.submit(
+                                        stage_judge_point,
+                                        source, target, point, document, document.text,
+                                        evidence_index=idx + 1,
+                                        llm=self.llm,
+                                        policy=self.policy,
+                                        config=self.config,
+                                        offline=self.offline,
+                                        openalex=self.openalex,
+                                        s2=self._s2_for_identity,
+                                        target_scholar=profile.name,
+                                        target_names=profile.name_variants,
+                                        target_authors=target.authors,
+                                        target_affiliation=profile.affiliation,
+                                        external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
+                                        registry=title_registry,
+                                        identity_result=identity_cache[cache_key],
+                                        record_fn=self._record,
+                                        affiliation_overrides=affiliation_overrides,
+                                    )
+                                    futures[future] = (idx, point)
+                                # 按完成顺序收集结果
+                                completed_items = []
+                                for future in as_completed(futures):
+                                    idx, point = futures[future]
+                                    item = future.result()
+                                    item.note = f"target={target.title}; " + item.note
+                                    completed_items.append((idx, item))
+                                # 按原始 point 顺序分配编号
+                                completed_items.sort(key=lambda x: x[0])
+                                for new_idx, (_, item) in enumerate(completed_items):
+                                    item.evidence_id = f"E{len(evidence) + new_idx + 1:02d}"
+                                with self._coverage_lock:
+                                    evidence.extend(item for _, item in completed_items)
                     except BudgetExceeded as exc:
                         # 预算耗尽必须停止并收口，不能继续用关键词法批量产出证据
                         budget_interrupted = True

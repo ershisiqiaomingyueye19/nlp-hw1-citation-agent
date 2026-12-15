@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from threading import Lock
 from typing import Any
 
 from ...fulltext.anchor import locate_target_citations
@@ -19,6 +20,7 @@ def stage_locate(
     *,
     min_similarity: float = 0.85,
     year_tolerance: int = 1,
+    lock: Lock | None = None,
 ) -> list[CitationPoint]:
     """定位一篇全文中所有命中目标论文的引用语境（每句一处）。"""
     points = locate_target_citations(
@@ -30,7 +32,15 @@ def stage_locate(
         first_author=target.authors[0] if target.authors else "",
     )
     if not points:
-        coverage["cited_but_no_context"] += 1
+        if lock:
+            with lock:
+                coverage["cited_but_no_context"] += 1
+        else:
+            coverage["cited_but_no_context"] += 1
         return []
-    coverage["located"] += 1
+    if lock:
+        with lock:
+            coverage["located"] += 1
+    else:
+        coverage["located"] += 1
     return points

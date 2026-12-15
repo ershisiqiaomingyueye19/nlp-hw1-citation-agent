@@ -234,11 +234,18 @@ _HEADING_STOP = ("references", "bibliography", "acknowledg")
 
 
 def _looks_like_heading(line: str) -> bool:
-    """PDF 纯文本的章节标题启发式：短行、无句末标点、命中常见章节名或编号小标题。"""
+    """PDF 纯文本的章节标题启发式：短行、无句末标点、命中常见章节名或编号小标题。
+
+    正文里以 "Evaluation metrics. We use ..." 开头的句子也满足"首词命中 + 不以句号结尾"
+    （PDF 断行会把句号换成行尾连字符），此前会被当成标题，导致报告里的章节名是半句话。
+    这里额外要求：不跨行断词、句内不出现 ". " 句界、词数不超过 8。
+    """
     text = line.strip()
-    if not text or len(text) > 80 or len(text.split()) > 12:
+    if not text or len(text) > 80 or len(text.split()) > 8:
         return False
-    if text.endswith((".", ",", ";", ":")):
+    if text.endswith((".", ",", ";", ":", "-")):
+        return False
+    if re.search(r"\.\s", text):  # "Evaluation metrics. We use" 这类是正文
         return False
     if _HEADING_HINT.match(text):
         return True
@@ -306,7 +313,9 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
                     sentence_id=sentence_id,
                     text=text,
                     section_title=section,
-                    paragraph=page_no,
+                    # 纯文本兜底没有段落结构：写 0 表示"未知"，报告里不渲染 ¶，
+                    # 避免出现 p.11 / ¶11 这种把页码当段落序号的假位置。
+                    paragraph=0,
                     page=page_no,
                     char_start=cursor,
                     char_end=cursor + len(text),
