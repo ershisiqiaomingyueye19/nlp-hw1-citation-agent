@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import os
 import sys
@@ -191,14 +193,129 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+class _AttrDict(dict):
+    """JSON dict 的属性访问视图：既能 .items()，也能 item.category。"""
+
+    def __getattr__(self, name: str):
+        try:
+            return self[name]
+        except KeyError:
+            return _AttrDict()
+
+
+def _ns(value):
+    """把 JSON 结构递归包成可属性访问的对象，供看板模板复用。"""
+    if isinstance(value, dict):
+        return _AttrDict({k: _ns(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return [_ns(v) for v in value]
+    return value
+
+
+def _cmd_republish(args: argparse.Namespace) -> int:
+    """只重渲染 dashboard.html：模板/脚本改过时不必重跑抓取。
+
+    数据全部读自该次运行自己写下的产物（representatives/evidence/source_snapshot/
+    coverage/ecosystem/snippet_leads），不引入任何新的结论。
+    """
+    from .report.dashboard import render_dashboard
+
+    run = Path(args.run)
+    if not (run / "run_meta.json").is_file():
+        print(f"{run} 下没有 run_meta.json，不是一次完整运行的产物", file=sys.stderr)
+        return 2
+    meta = json.loads((run / "run_meta.json").read_text(encoding="utf-8"))
+    profile = meta.get("profile") or {}
+
+    def load(name, default):
+        path = run / name
+        if not path.is_file():
+            return default
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    representatives = _ns(load("representatives.json", []))
+    evidence = _ns(load("evidence.json", []))
+    # 施引来源按代表作分组保存在 citing_papers.json，这里按 source_id 去重合并
+    source_map: dict[str, object] = {}
+    for group in load("citing_papers.json", []):
+        for item in group.get("sources") or []:
+            key = str(item.get("source_id") or "")
+            if key and key not in source_map:
+                source_map[key] = _ns(item)
+    sources = list(source_map.values())
+    coverage = load("coverage.json", {})
+    ecosystem = load("ecosystem.json", {})
+    snippet_leads = load("snippet_leads.json", [])
+    eval_results = None
+    if (run / "eval.json").is_file():
+        eval_results = load("eval.json", None)
+    html = render_dashboard(
+        profile=profile,
+        representatives=representatives,
+        evidence=evidence,
+        sources=sources,
+        coverage=coverage,
+        ecosystem=ecosystem,
+        eval_results=eval_results,
+        snippet_leads=snippet_leads,
+    )
+    (run / "dashboard.html").write_text(html, encoding="utf-8")
+    print(f"看板已重渲染: {run / 'dashboard.html'}")
+    return 0
+
+
+def _evidence_from_csv_row(row: dict[str, str]) -> EvidenceItem:
+    """把 evidence.csv（扁平导出）还原成 EvidenceItem，供 validate 使用。
+
+    CSV 是为人工核对导出的扁表，结构化字段被拆成列，不能直接当 JSON 反序列化。
+    """
+    def flag(name: str) -> bool:
+        return str(row.get(name, "")).strip().lower() in {"true", "1", "yes"}
+
+    return EvidenceItem(
+        evidence_id=row.get("evidence_id", ""),
+        source_id=row.get("source_id", ""),
+        target_paper_id=row.get("target_paper_id", ""),
+        read_version=row.get("read_version", ""),
+        location={
+            "page": row.get("page", ""),
+            "paragraph": row.get("paragraph", ""),
+            "section_title": row.get("section_title", ""),
+            "is_approx": flag("is_approx"),
+        },
+        quote=row.get("quote", ""),
+        labels={
+            "object": row.get("object", ""),
+            "function": row.get("function", ""),
+            "stance": row.get("stance", ""),
+        },
+        category=row.get("category", ""),
+        identity={
+            "relation": row.get("identity_relation", ""),
+            "anchor": row.get("identity_anchor", ""),
+            "confidence": row.get("identity_confidence", ""),
+            "titles": [t for t in row.get("titles", "").split(";") if t.strip()],
+        },
+        verification_source=row.get("verification_source", ""),
+        link=row.get("link", ""),
+        status=row.get("citation_scope", ""),
+        quote_verified=flag("quote_verified"),
+        judge_method=row.get("judge_method", ""),
+        review_status=row.get("review_status", "") or "not_run",
+    )
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
     evidence_path = Path(args.evidence)
     report_path = Path(args.report)
     if not evidence_path.exists() or not report_path.exists():
         print("证据表或报告不存在", file=sys.stderr)
         return 2
-    rows = json.loads(evidence_path.read_text(encoding="utf-8"))
-    evidence = [EvidenceItem(**row) for row in rows]
+    raw = evidence_path.read_text(encoding="utf-8-sig")
+    if evidence_path.suffix.lower() == ".csv":
+        evidence = [_evidence_from_csv_row(row) for row in csv.DictReader(io.StringIO(raw))]
+    else:
+        evidence = [EvidenceItem(**row) for row in json.loads(raw)]
     issues = validate_report(
         report_path.read_text(encoding="utf-8"),
         evidence,
@@ -235,9 +352,12 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
     if not name:
         raise SystemExit("必须用 --scholar 指定学者姓名，例如 --scholar 张伟")
     homepage = str(overrides["homepage"]).strip()
-    if not homepage:
+    orcid = str(overrides["orcid"]).strip()
+    affiliation = str(overrides["affiliation"]).strip()
+    if not homepage and not orcid and not affiliation:
         raise SystemExit(
-            "必须用 --homepage 指定学者主页或学院教师页：在线线首跳要读主页作品列表"
+            "机构、主页、ORCID 至少填一个：只给姓名无法确认同名作者"
+            "（--affiliation 机构 / --homepage URL / --orcid 0000-…）"
         )
     slug = re.sub(r"[^0-9a-zA-Z\u4e00-\u9fa5]+", "_", name).strip("_") or "scholar"
     out = Path(args.out or f"configs/{slug}.yaml")
@@ -333,6 +453,19 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
             print(f"LLM: 配置齐但调用失败（{type(exc).__name__}: {str(exc)[:120]}）")
     else:
         print("LLM: 未配置或缺少字段（需要 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL）")
+    print()
+    grobid = os.environ.get("GROBID_URL", "").strip()
+    if not grobid:
+        print("GROBID: 未配置 → 引用定位退化为 approx_location（页码 + 字符区间），报告会注明")
+        print("        想启用：tools\\grobid_start.ps1 -WriteEnv（需先装 Docker），见 docs/api_setup.md")
+    else:
+        alive = ""
+        try:
+            resp = requests.get(grobid.rstrip("/") + "/api/isalive", timeout=8)
+            alive = "true" if resp.ok and "true" in resp.text.lower() else f"HTTP {resp.status_code}"
+        except requests.RequestException as exc:
+            alive = type(exc).__name__
+        print(f"GROBID: {grobid} → {alive}" + ("（可用）" if alive == "true" else "（不可用，会按近似定位继续）"))
     print()
     if missing_required:
         print("仍有必填项缺失: " + "、".join(missing_required), file=sys.stderr)
@@ -436,6 +569,12 @@ def main(argv: list[str] | None = None) -> int:
         help="外部数据集类别映射（SciCite / ACL-ARC）；不填则按本项目八类 gold 读取",
     )
     eval_parser.set_defaults(func=_cmd_evaluate)
+
+    republish_parser = sub.add_parser(
+        "republish", help="只重渲染某次运行的 dashboard.html（模板或脚本改过时用）"
+    )
+    republish_parser.add_argument("--run", required=True, help="运行目录，如 outputs/live_v21")
+    republish_parser.set_defaults(func=_cmd_republish)
 
     args = parser.parse_args(argv)
     return args.func(args)

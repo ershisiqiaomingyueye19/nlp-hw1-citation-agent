@@ -827,7 +827,11 @@ def decisions_table(decisions: list[DecisionRecord]) -> str:
 def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str:
     """摘要数字全部来自支持单元统计，与覆盖表、正文保持同一口径。"""
     if not evidence and not coverage.get("no_fulltext"):
-        return "本次运行未形成可判定的证据条目。"
+        return (
+            "本次运行未形成可判定的证据条目。候选池里没有论文能同时对上姓名与机构，"
+            "系统没有用同名者的论文或任何本地资料来补足。"
+            "建议补充 ORCID、教师主页 URL，或把机构写成接口里的英文名（如 Tsinghua University）后重跑。"
+        )
     parts = [
         f"本次在正文命中 {coverage.get('in_text_evidence', len(evidence))} 处引用，"
         f"按“来源×代表作”归并为 {coverage.get('judged', 0)} 个支持单元。",

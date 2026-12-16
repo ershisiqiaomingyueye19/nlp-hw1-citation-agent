@@ -49,6 +49,81 @@ def test_year_mismatch_is_rejected():
     assert points == []
 
 
+# ------------------------------------------- 无 GROBID 时的参考文献区核验
+
+
+def _plain_document(with_reference_entry: bool) -> ParsedDocument:
+    sentences = [
+        SpanSentence(
+            sentence_id=1,
+            text="Our pipeline follows Target Paper [7] for the encoder.",
+            section_title="3 Method",
+            paragraph=0,
+            page=4,
+            char_start=0,
+            char_end=60,
+        )
+    ]
+    if with_reference_entry:
+        sentences.append(
+            SpanSentence(
+                sentence_id=2,
+                text="[7] Lu Chen, et al. Target Paper: A Study of Something. ACL, 2022.",
+                section_title="References",
+                paragraph=0,
+                page=11,
+                char_start=61,
+                char_end=135,
+            )
+        )
+    return ParsedDocument(
+        source_id="s2",
+        sentences=sentences,
+        references={},
+        structured=False,
+        text=" ".join(s.text for s in sentences),
+    )
+
+
+def test_unstructured_reference_entry_marks_location_precise():
+    points = locate_target_citations(
+        _plain_document(True), "Target Paper: A Study of Something", 2022, first_author="Lu Chen"
+    )
+    assert len(points) == 1
+    assert points[0].is_approx is False
+    assert points[0].match_method.endswith("+ref_verified")
+
+
+def test_unstructured_without_reference_entry_stays_approx():
+    points = locate_target_citations(
+        _plain_document(False), "Target Paper: A Study of Something", 2022, first_author="Lu Chen"
+    )
+    assert len(points) == 1
+    assert points[0].is_approx is True
+    assert points[0].match_method == "keyword"
+
+
+def test_reference_entry_for_other_number_does_not_count():
+    doc = _plain_document(False)
+    doc.sentences.append(
+        SpanSentence(
+            sentence_id=3,
+            text="[8] Other Author. Target Paper: A Study of Something. 2022.",
+            section_title="References",
+            paragraph=0,
+            page=12,
+            char_start=0,
+            char_end=60,
+        )
+    )
+    points = locate_target_citations(
+        doc, "Target Paper: A Study of Something", 2022, first_author="Lu Chen"
+    )
+    assert len(points) == 1
+    assert points[0].is_approx is True
+    assert points[0].match_method == "keyword"
+
+
 # --------------------------------------------------------------- ref 标签兼容
 
 _GROBID_TEI = """<?xml version="1.0" encoding="UTF-8"?>

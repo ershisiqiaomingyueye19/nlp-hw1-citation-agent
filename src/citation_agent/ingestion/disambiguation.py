@@ -76,6 +76,7 @@ def score_candidate(
     whitelist_titles: list[str],
     collaborators: list[str] | None = None,
     orcid_confirmed: bool = False,
+    topic_gate: bool = True,
 ) -> CandidateDecision:
     score = 0.0
     reasons: list[str] = []
@@ -141,7 +142,14 @@ def score_candidate(
         reasons.append("Crossref 该 DOI 的署名 ORCID 与目标学者一致")
     # 主题门：题名与研究主题词完全不沾边，且没有任何可核验归属证据时，不许凭姓名定格确认。
     # 这条挡的是同名混淆（实测 OpenAlex 作者档案里混进运筹、医学论文），不是收紧研究口径。
-    off_topic = not paper.is_whitelist and not orcid_confirmed and not paper.focus_match
+    # 主题门只在配置了研究主题词时启用：没有主题词就无法判断"是否跑题"，
+    # 强行套用会把换学者的候选全部压成待定。
+    off_topic = (
+        topic_gate
+        and not paper.is_whitelist
+        and not orcid_confirmed
+        and not paper.focus_match
+    )
     if off_topic:
         score = min(score, 1.0)
         reasons.append("题名不含研究主题词，且无 ORCID/清单证据（暂不确认）")
@@ -168,14 +176,17 @@ def disambiguate(
     papers: list[PaperRecord],
     llm_judge: Callable[[PaperRecord], bool | None] | None = None,
     collaborators: list[str] | None = None,
+    topic_gate: bool = True,
 ) -> list[CandidateDecision]:
     """对候选论文打分并给出三态。
 
     llm_judge 只允许裁 pending 的边界样本；返回 True/False/None（None 表示仍不确定）。
-    描述不符时保持 pending，绝不自动确认。
+    `topic_gate=False` 用于没配置研究主题词的学者：此时没有依据判断跑题，
+    不启用"题名不含主题词就压分"的挡板。
     """
     decisions = [
-        score_candidate(profile, p, profile.whitelist_titles, collaborators) for p in papers
+        score_candidate(profile, p, profile.whitelist_titles, collaborators, topic_gate=topic_gate)
+        for p in papers
     ]
     if llm_judge is not None:
         for decision in decisions:

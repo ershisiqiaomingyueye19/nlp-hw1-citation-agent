@@ -25,13 +25,17 @@ def require_fields(data: dict[str, Any], fields: tuple[str, ...], name: str) -> 
 
 @dataclass
 class ScholarProfile:
-    """学者档案（作业一输入契约）。"""
+    """学者档案（作业一输入契约）。
+
+    homepage / affiliation 允许为空：身份线索至少要有主页、ORCID、机构三者之一，
+    由 orchestrator 的 preflight 统一把关，schema 只强制姓名与年份范围。
+    """
 
     name: str
-    homepage: str
-    affiliation: str
     year_from: int
     year_to: int
+    homepage: str = ""
+    affiliation: str = ""
     orcid: str | None = None
     budget: dict[str, Any] = field(default_factory=dict)
     focus: str | None = None
@@ -42,8 +46,6 @@ class ScholarProfile:
 
     REQUIRED: ClassVar[tuple[str, ...]] = (
         "name",
-        "homepage",
-        "affiliation",
         "year_from",
         "year_to",
     )

@@ -35,7 +35,22 @@
 
 | 变量 | 作用 | 怎么配 |
 |---|---|---|
-| `GROBID_URL` | PDF 结构化解析（正文 + 参考文献锚点），比 PyMuPDF 纯文本多出段落/章节定位 | `docker run -p 8070:8070 lfoppiano/grobid:0.8.1`，然后在 `configs/*.yaml` 的 `fulltext.grobid_url` 填 `http://localhost:8070` |
+| `GROBID_URL` | PDF 结构化解析（正文 + 参考文献锚点），比 PyMuPDF 纯文本多出段落/章节定位 | 见下方“GROBID 三步走” |
+
+### GROBID 三步走（Windows）
+
+1. 装 Docker Desktop（`https://www.docker.com/products/docker-desktop/`），重启后确认 `docker version` 有 Server 段。
+   GROBID 默认只发 Docker 镜像；官方 zip 里的 `grobid-service-*.jar` 没有主清单，`java -jar` 直接跑会报“没有主清单属性”。
+2. 仓库根目录跑：
+   ```
+   powershell -ExecutionPolicy Bypass -File tools\grobid_start.ps1 -WriteEnv
+   ```
+   脚本会自动拉 `lfoppiano/grobid:0.8.1`、等 `/api/isalive` 返回 true、把 `GROBID_URL=http://127.0.0.1:8070` 写进 `.env`。
+   只想看环境是否就绪用 `-Check`；停掉用 `-Stop`；换端口 `-Port 8080`。
+3. `python -m citation_agent.cli env-check` 里应出现 `GROBID: http://127.0.0.1:8070 → true（可用）`，重启启动台后重跑即可。
+
+没装 Docker 也能跑主程序：引用定位退化为 `approx_location`（页码 + 字符区间），报告与校验会如实标注，不影响结果可复现；
+但 B 线“定位精度”会打折，能装就装。GROBID 常驻约 3–4 GB 内存，长任务期间别和 IDE 抢。
 
 ## 四、不需要密钥的公开接口
 

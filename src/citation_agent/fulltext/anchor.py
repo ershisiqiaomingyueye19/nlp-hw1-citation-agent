@@ -18,6 +18,8 @@ _AUTHOR_YEAR = re.compile(
     r"(?:\s+et\s+al\.?|\s+and\s+[A-Z][A-Za-z'’\-]{1,20})?"
     r"[^()]{0,60}?(?:19|20)\d{2}[a-z]?\s*\)"
 )
+_YEAR = re.compile(r"(?:19|20)\d{2}")
+_REF_NUMBER = re.compile(r"^\s*\[(\d{1,3})\]\s*")
 
 
 def _surname(name: str) -> str:
@@ -69,12 +71,113 @@ def _looks_like_table(text: str) -> bool:
     return text.count("[") >= 4 and digits > 0.05
 
 
+def _title_matches(text: str, target_title: str, threshold: float = 0.85) -> bool:
+    """标题核对：标题主体整段出现 → 用词覆盖率兜底 → 再退回相似度。"""
+    norm_text = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", text.lower()))
+    words = [
+        w
+        for w in re.sub(r"[^a-z0-9 ]+", " ", target_title.lower()).split()
+        if len(w) > 2
+    ]
+    if len(words) >= 3:
+        if " ".join(words[:12]) in norm_text:
+            return True
+        present = sum(1 for w in set(words) if w in norm_text.split())
+        if present / len(set(words)) >= 0.85:
+            return True
+    return title_similarity(text, target_title) >= threshold
+
+
+def _reference_entries(document: ParsedDocument) -> list[tuple[int | None, str]]:
+    """把参考文献区切成条目：优先按 [n] / “n.” 编号切，其次按“作者, 名”边界切。
+
+    PyMuPDF 兜底解析会把整段参考文献压成一句话，逐句合并拿不到条目边界，
+    所以这里在整段文本上按编号/作者边界重新切一次。
+    """
+    blob = " ".join(
+        sentence.text
+        for sentence in document.sentences
+        if (sentence.section_title or "").strip().lower().startswith(
+            ("reference", "bibliograph", "参考文献", "literature cited")
+        )
+    )
+    if not blob:
+        return []
+    entries: list[tuple[int | None, str]] = []
+    if re.search(r"\[\d{1,3}\]", blob):
+        parts = re.split(r"\[(\d{1,3})\]", blob)
+        for index in range(1, len(parts) - 1, 2):
+            text = parts[index + 1].strip()
+            if len(text) > 20:
+                entries.append((int(parts[index]), text[:600]))
+    if not entries and re.search(r"(?:^|\s)\d{1,3}\.\s+[A-Z]", blob):
+        chunks = re.split(r"(?:^|\s)(\d{1,3})\.\s+(?=[A-Z])", blob)
+        for index in range(1, len(chunks) - 1, 2):
+            text = chunks[index + 1].strip()
+            if len(text) > 20:
+                entries.append((int(chunks[index]), text[:600]))
+    if not entries:
+        chunks = re.split(r"(?<=[.!?])\s+(?=[A-Z][A-Za-z'’\-]+,\s)", blob)
+        entries = [(None, chunk.strip()[:600]) for chunk in chunks if len(chunk.strip()) > 40]
+    return entries
+
+
+def _entry_matches(
+    entry_text: str, target_title: str, target_year: int, year_tolerance: int
+) -> bool:
+    if not _title_matches(entry_text, target_title):
+        return False
+    years = [int(y) for y in _YEAR.findall(entry_text)]
+    return (not years) or any(
+        year_compatible(y, target_year, year_tolerance) for y in years
+    )
+
+
+def _marker_verified(
+    sentence_text: str,
+    entries: list[tuple[int | None, str]],
+    target_title: str,
+    target_year: int,
+    year_tolerance: int,
+) -> bool:
+    """引用标记能不能落到"目标论文自己的"参考文献条目。
+
+    方括号引用按编号核对；作者—年份按"姓 + 年份"核对，并要求该条目标题也是
+    目标论文。这样同一篇论文里引了同作者的其他工作时，不会跟着被标成精确。
+    """
+    for raw in re.findall(r"\[(\d{1,3})\]", sentence_text):
+        number = int(raw)
+        for entry_number, entry_text in entries:
+            if entry_number == number and _entry_matches(
+                entry_text, target_title, target_year, year_tolerance
+            ):
+                return True
+    for match in _AUTHOR_YEAR.finditer(sentence_text):
+        surname = (match.group(1) or "").lower()
+        marker_years = [int(y) for y in _YEAR.findall(match.group(0))]
+        for _, entry_text in entries:
+            if surname and surname not in entry_text.lower()[:60]:
+                continue
+            entry_years = [int(y) for y in _YEAR.findall(entry_text)]
+            if marker_years and entry_years and not any(
+                year_compatible(m, e, year_tolerance)
+                for m in marker_years
+                for e in entry_years
+            ):
+                continue
+            if _entry_matches(entry_text, target_title, target_year, year_tolerance):
+                return True
+    return False
+
+
 def _locate_keyword_fallback(
     document: ParsedDocument,
     target_title: str,
     *,
     min_keyword_len: int = 4,
     first_author: str = "",
+    target_year: int = 0,
+    year_tolerance: int = 1,
 ) -> list[CitationPoint]:
     """无 GROBID 时的降级定位：句子含代表作简称，且带方括号标记或作者—年份标记。
 
@@ -88,8 +191,12 @@ def _locate_keyword_fallback(
     if not keys:
         return []
     hint = _surname(first_author)
+    entries = _reference_entries(document) if target_year else []
     points: list[CitationPoint] = []
     for sentence in document.sentences:
+        section = (sentence.section_title or "").strip().lower()
+        if section.startswith(("reference", "bibliograph", "参考文献", "literature cited")):
+            continue  # 参考文献条目不是引用语境，不能当证据
         if _looks_like_table(sentence.text):
             continue
         if not any(_keyword_in(sentence.text, key) for key in keys):
@@ -101,9 +208,15 @@ def _locate_keyword_fallback(
         )
         if not (has_bracket or has_author_year):
             continue
-        # 关键词定位没有核对参考文献条目与年份，也没有 pb 坐标：位置一律按近似记。
-        # 只有 GROBID 的结构化锚点（下面 resolve_points）才有资格标"精确"。
-        is_approx = True
+        # 只有本句的引用标记能落到"目标论文自己的"参考文献条目时，位置才算精确。
+        verified = bool(entries) and _marker_verified(
+            expand_citation_ranges(sentence.text),
+            entries,
+            target_title,
+            target_year,
+            year_tolerance,
+        )
+        is_approx = not verified or sentence.page <= 0
         points.append(
             CitationPoint(
                 source_id=document.source_id,
@@ -117,7 +230,8 @@ def _locate_keyword_fallback(
                 matched_ref_id="",
                 sentence=sentence.text,
                 target_ref_id="",
-                match_method="keyword" if has_bracket else "keyword_author_year",
+                match_method=("keyword" if has_bracket else "keyword_author_year")
+                + ("+ref_verified" if verified else ""),
             )
         )
     return points
@@ -139,7 +253,11 @@ def locate_target_citations(
     """
     if not document.structured:
         return _locate_keyword_fallback(
-            document, target_title, first_author=first_author
+            document,
+            target_title,
+            first_author=first_author,
+            target_year=target_year,
+            year_tolerance=year_tolerance,
         )
 
     points: list[CitationPoint] = []

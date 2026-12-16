@@ -170,6 +170,9 @@ def apply_overrides(config: Config, overrides: dict[str, Any] | None) -> list[st
         scholar["collaborators"] = []
         scholar["orcid"] = ""
         scholar["focus"] = ""
+        # 主页与机构也是"陈露的"，不清就会拿陈露的教师页去解析别人的论文标题
+        scholar["homepage"] = ""
+        scholar["affiliation"] = ""
         applied.append("scholar.reset_for_new_name")
         # 报告标题里写死了旧学者姓名，不改就出现"陈露的报告 + 王小明的内容"；
         # 新学者的职称未知，标题只保留姓名，避免继承"副教授"。

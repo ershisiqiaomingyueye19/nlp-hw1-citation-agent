@@ -41,6 +41,7 @@ assignment1-citation-agent/
 │   └── chenlu.yaml               # 上海交通大学陈露，2015–2026
 ├── docs/
 │   ├── architecture.md           # 阶段机、决策规则、失败路径、模块边界与缓存布局
+│   ├── methodology.md            # 判定口径与指标解释（看板里不再写原理，统一看这里）
 │   ├── api_setup.md              # 密钥与公开接口怎么配（统一放 .env）
 │   ├── data_contracts.md         # A/B/C 交接字段与必填校验
 │   └── division_of_work.md       # 三人纵切分工与验收标准
@@ -113,9 +114,9 @@ pip install -e ".[dev,pdf]"
 # 运行：按配置里的学者信息与年份范围实时抓取（唯一的语料来源）
 citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/chenlu
 
-# 一键打开看板（默认取最近一次在线运行）
-python scripts/open_dashboard.py
-# Windows 也可以直接双击 open_dashboard.bat
+# 一键打开启动台（先填学者与范围，点“开始分析”才抓取）
+python scripts/open_dashboard.py --new
+# Windows 也可以直接双击 run_online.bat
 
 # 在真实引用语境标注集上评测（并跑消融）
 citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval --ablations
@@ -151,6 +152,7 @@ Windows 双击根目录 `open_dashboard.bat` 即可（内部按 `py -3` → `pyt
 实现分两层：`src/citation_agent/dashboard_view.py` 是包里唯一的逻辑（选目录、起服务、开浏览器），`scripts/open_dashboard.py` 只是给"没装包"场景用的薄包装。
 
 - 默认跳过 `_smoke*` 等临时运行，避免展示时点开半成品；`--list` 会标出 `[临时]`。
+- `--new` 强制先打开启动台（不看历史结果），`run_online.bat` 用的就是它。
 - 默认在 `127.0.0.1:8765` 起静态服务，端口被占用会自动往后试 20 个；同时给出 `report.html` 的地址。
 - 用本地服务而不是 `file://`，是因为部分浏览器会限制 `file://` 下的脚本，看板的筛选、搜索、溯源跳转可能失效。
 
@@ -161,9 +163,36 @@ Windows 双击根目录 `open_dashboard.bat` 即可（内部按 `py -3` → `pyt
 - 可一键再分析：`replay` 重放本次运行的接口快照（最快），`online` 正常联网但复用已下载且标题核对一致的 PDF。两条路都不读预置语料，候选、定位、判定重新执行。
 - `--file` 打开时这些按钮不生效，面板会提示改用本地服务。
 
-### 4.2 一键跑完再展示
+### 4.2 启动台：先出面板，再开跑
 
-不满足于"打开已有结果"时，根目录的 `run_online.bat` 会按 `configs/chenlu.yaml` 实时抓取、跑完全流程并直接起看板（产出到 `outputs/live_show`）。它按 `py -3` → `python` 找解释器，失败时暂停窗口；耗时受配额与网络影响，中断后可直接重跑，缓存会复用。
+`run_online.bat` 不再直接开跑。双击后只起本地服务并打开启动台（`GET /`），页面里填：学者姓名、机构、主页或 ORCID、年份范围；署名词形、研究主题关键词、高被引门槛在"高级选项"里。**在点"开始分析"之前，页面不会发出任何抓取请求**；默认学者陈露只作为"填入默认学者"按钮的提示值。
+
+- 提交后后台执行 `citation-agent run --config … --corpus online --out outputs/live_<slug>_<时间>`，页面每 4 秒拉一次进度（状态、候选判定条数、正文证据条数、日志末尾），完成后给出看板与报告链接。
+- 学者是陈露时沿用 `configs/chenlu.yaml`；换人时以它为模板生成 `configs/generated/<slug>.yaml`，只改身份与范围，不动流水线参数（预算、判定窗口、消融等）。
+- 换人时模板里属于陈露的东西会被清掉：主页、ORCID、`Lu Chen` 署名词形、题目白名单、锚点 DOI/dblp、16 个 NLP 主题词、会议词表；引用年份跟随面板填的年份。否则会拿陈露的身份去检索别人。
+- 身份线索放宽为"机构 / 主页 / ORCID 至少一项"：姓名 + 机构即可开跑，`_preflight` 会写一条降级告警（同名风险与漏检率上升），而不是拒绝启动；三者都没有时才报错。
+- 主题关键词留空则不启用"题名不含主题词"的同名挡板；填了才按关键词过滤。
+- 高被引门槛（默认 40）只影响"高被引引用者"标注，跨学科可调（如经济学 20、医学 60）。
+- 历史运行在启动台下方列出（按该轮 `report.md` 的产出时间从新到旧，附时间列），链接形如 `/runs/<目录>/dashboard.html`，由同一个本地服务代理，不需要另起进程。
+
+改了看板模板或前端脚本后，不必重跑抓取，直接按同一次运行的产物重渲染：
+
+```bash
+PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_v21
+```
+
+`republish` 只读该目录已有的 `run_meta.json`、`representatives.json`、`evidence.json`、`citing_papers.json`、`coverage.json`、`ecosystem.json`、`snippet_leads.json`，数字与结论完全不变，只换页面。
+
+### 4.3 看板怎么读
+
+看板只回答"这是什么、能点哪里"，判定口径与指标定义集中在 [docs/methodology.md](docs/methodology.md)（启动台与看板页脚的"口径说明"链接指向同一份文件，由本地服务以 `GET /docs/<file>` 直接读出）。
+
+- **顶部 KPI**：代表作数、独立施引来源、正文证据、正向支持、S2 具影响力引用、高被引引用者（h-index ≥ 门槛）、S2 意图一致。每个数字都能在下方证据区落到具体条目。
+- **代表作卡**：分数由 citations / venue / focus / last_author / first_author / review 六项加权，条形图右侧是该项的贡献值与稳定性（扰动重算的波动范围）。
+- **引用者关系图**：圆心是代表作，外环是去重后的施引文献，颜色是引用性质；支持滚轮缩放、拖动平移、悬停看详情（标题、年份、会议、作者、h-index、已核验头衔）。
+- **右侧"高影响力引用者"榜**：把图上最难读的信息列成条目（按已核验头衔 > S2 影响力 > h-index 排序），点任一条只看它名下的证据，再点取消。
+- **点节点 = 筛证据**：点外环节点筛选该来源的证据并跳到证据区，点圆心筛选该代表作；证据卡上的黄色高亮是已核验短引，"溯源到原文"直达 DOI / arXiv / OpenAlex。
+- 页面不写原理性长文；要改口径或写报告时看 `docs/methodology.md`，要改样式看 `src/citation_agent/report/dashboard.py`。
 
 ## 5. 输入配置
 

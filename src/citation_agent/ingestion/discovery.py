@@ -147,6 +147,27 @@ def _crossref_pool(client, profile) -> list[PaperRecord]:
     return papers
 
 
+def _resolve_institutions(client, affiliation: str) -> tuple[set[str], set[str]]:
+    """把机构名解析成 OpenAlex 机构 ID + 英文名，解决"清华大学"vs"Tsinghua University"。
+
+    只在运行时查接口，不在仓库里放中英对照表。
+    """
+    ids: set[str] = set()
+    names: set[str] = set()
+    if not affiliation:
+        return ids, names
+    data = client.get(
+        OA + "/institutions",
+        oa_params({"search": affiliation, "per_page": 5, "select": "id,display_name"}),
+    ) or {}
+    for row in data.get("results") or []:
+        if row.get("id"):
+            ids.add(str(row["id"]))
+        if row.get("display_name"):
+            names.add(norm(row["display_name"]))
+    return ids, names
+
+
 def resolve_author_ids(client, profile: ScholarProfile, record) -> list[str]:
     """运行时解析目标学者的 OpenAlex 作者 ID：ORCID 反查优先，其次姓名 + 机构检索。
 
@@ -179,19 +200,44 @@ def resolve_author_ids(client, profile: ScholarProfile, record) -> list[str]:
             }
         ),
     ) or {}
+    inst_ids, inst_names = _resolve_institutions(client, profile.affiliation)
+    if inst_ids or inst_names:
+        record(
+            trigger="机构名规范化",
+            observation=f"把机构“{profile.affiliation}”解析为 OpenAlex 机构 {sorted(inst_ids) or sorted(inst_names)}",
+            action="用它判断作者档案的所属机构是否一致（避免同名误配）",
+            before="机构名字符串直接比较",
+            after="机构 ID / 机构英文名比对",
+            phase="resolve",
+        )
     best: tuple[int, dict] | None = None
     for row in data.get("results", []):
         if norm(row.get("display_name")) not in names:
             continue
-        insts = [str(i.get("display_name") or "") for i in row.get("last_known_institutions") or []]
+        raw_insts = row.get("last_known_institutions") or []
+        insts = [str(i.get("display_name") or "") for i in raw_insts]
+        inst_ids_cand = {str(i.get("id") or "") for i in raw_insts if i.get("id")}
         score = 0
+        inst_match = False
         if profile.affiliation:
             target = norm(profile.affiliation)
-            if any(target and (target in norm(i) or norm(i) in target) for i in insts if i):
+            if inst_ids_cand & inst_ids:
+                inst_match = True
+            elif any(
+                target and (target in norm(i) or norm(i) in target or norm(i) in inst_names)
+                for i in insts
+                if i
+            ):
+                inst_match = True
+            if inst_match:
                 score += 2
         if row.get("orcid"):
             score += 1
         if not score:
+            continue
+        # 给了机构时，机构对不上就不采信：常见姓名（张伟/李娜/Wei Zhang）同名的
+        # 作者档案很多，只凭"有 ORCID"选人会把别人几百篇论文算到目标学者头上。
+        if profile.affiliation and not inst_match:
             continue
         if best is None or score > best[0]:
             best = (score, row)
@@ -208,8 +254,12 @@ def resolve_author_ids(client, profile: ScholarProfile, record) -> list[str]:
     else:
         record(
             trigger="作者档案未能定位",
-            observation="ORCID 与姓名+机构检索都没有唯一命中",
-            action="退回 ORCID / Crossref 作品列表与题名检索，不预置任何论文",
+            observation=(
+                "姓名 + 机构在 OpenAlex 没有找到机构对得上的同名作者"
+                if profile.affiliation
+                else "没有 ORCID 且姓名检索无唯一命中"
+            ),
+            action="不启用作者档案作品列表，改用 ORCID / Crossref 与题名检索兜底；结论置信度偏低",
             before="作者档案作品列表",
             after="作品列表兜底",
             phase="resolve",
@@ -343,6 +393,45 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
     author_ids = resolve_author_ids(client, profile, record)
     if author_ids:
         by_author(author_ids, "作者档案", True)
+    elif profile.affiliation:
+        # 作者档案对不上机构（常见姓名的同名者太多）时，按"原始署名 + 机构"直接检索论文，
+        # 逐篇再看这篇的作者里有没有目标姓名 + 目标机构，避免整份档案误用。
+        inst_ids, inst_names = _resolve_institutions(client, profile.affiliation)
+        if inst_ids:
+            before = len(records)
+            params = {
+                "filter": (
+                    f"raw_author_name.search:{profile.name},"
+                    f"institutions.id:{'|'.join(sorted(i.rsplit('/', 1)[-1] for i in inst_ids))},"
+                    f"{dates}"
+                ),
+                "select": OA_FIELDS,
+                "sort": "cited_by_count:desc",
+            }
+            for raw in client.pages("OA", OA + "/works", oa_params(params), options, "姓名+机构检索"):
+                paper = OpenAlexClient._to_paper(raw)
+                target = norm(profile.affiliation)
+                hit = False
+                for a in paper.author_details:
+                    if norm(a["name"]) not in names:
+                        continue
+                    insts = [i for i in a.get("institutions") or [] if i]
+                    # 论文本身没给机构时先收下（后续逐篇消歧），给了机构就必须对得上
+                    if not insts or any(
+                        norm(i) in inst_names or target in norm(i) or norm(i) in target for i in insts
+                    ):
+                        hit = True
+                        break
+                if hit:
+                    keep(paper)
+            record(
+                trigger="作者档案不采信，改用论文级检索",
+                observation=f"姓名+机构直查论文后候选 {before} → {len(records)} 条",
+                action="只收作者列表里同时命中姓名与机构的论文，避开整份同名档案",
+                before="作者档案作品列表",
+                after="论文级姓名+机构检索",
+                phase="resolve",
+            )
 
     # S2 侧：从已收集论文的作者列表反查作者 ID 再扩展（OpenAlex 作者档案常缺代表作）
     s2_id = bootstrap_s2_author(client, profile, records, names, record)

@@ -49,7 +49,10 @@ def prepare(client, profile, config, record):
         for p in papers:
             p.is_whitelist = normalize_title(p.title) in listed
             fill_features(p, options)
-        return disambiguate(profile, papers, collaborators=derived)
+        # 主题门只在配置了 focus_terms 时有意义；换学者不填关键词就不硬套。
+        return disambiguate(
+            profile, papers, collaborators=derived, topic_gate=bool(options.get("focus_terms"))
+        )
 
     preliminary = classify(rows)
     candidates = [d.paper for d in preliminary if d.state == "confirmed" or d.score > 2.5]

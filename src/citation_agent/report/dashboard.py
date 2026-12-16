@@ -1,6 +1,7 @@
 """交互式看板：代表作总览 / 引用者关系图谱 / 引用语境一键溯源 / 生态与评测。
 
-产物是单文件 HTML，不依赖 CDN，离线也能打开；布局在服务端算好，前端只做筛选与悬停。
+产物是单文件 HTML，不依赖 CDN，离线也能打开；布局在服务端算好，前端只做筛选、缩放与悬停。
+口径与实现细节写在 README / docs/methodology.md，页面只讲"这是什么、能点哪里"。
 """
 
 from __future__ import annotations
@@ -35,9 +36,9 @@ def _e(value: object) -> str:
     return html.escape(str(value or ""))
 
 
-def _card(label: str, value: str, hint: str = "") -> str:
+def _card(label: str, value: str, hint: str = "", tone: str = "blue") -> str:
     return (
-        f'<div class="kpi"><div class="kpi-label">{_e(label)}</div>'
+        f'<div class="kpi tone-{_e(tone)}"><div class="kpi-label">{_e(label)}</div>'
         f'<div class="kpi-value">{_e(value)}</div>'
         f'<div class="kpi-hint">{_e(hint)}</div></div>'
     )
@@ -74,7 +75,7 @@ def _rep_cards(representatives) -> str:
   <div class="rep-metrics">
     <div><b>{paper.citation_count}</b><span>被引</span></div>
     <div><b>{item.score:.2f}</b><span>得分</span></div>
-    <div><b>{item.stability:.2f}</b><span>扰动稳定性</span></div>
+    <div><b>{item.stability:.2f}</b><span>稳定性</span></div>
   </div>
   {_component_bars(item.components)}
 </article>"""
@@ -82,64 +83,213 @@ def _rep_cards(representatives) -> str:
     return "\n".join(cards)
 
 
-def _graph(representatives, evidence) -> str:
-    """同心圆布局：代表作在圆心，施引文献按类别分布在外环；高影响力引用者加粗描边。"""
+def _short_title(title: str, limit: int = 22) -> str:
+    head = (title or "").split(":")[0].strip() or (title or "")
+    return head if len(head) <= limit else head[: limit - 1] + "…"
+
+
+def _graph(representatives, evidence, sources=None) -> str:
+    """代表作在内环、施引文献在外环的关系图；节点带来源元数据，前端可悬停、点选、缩放。"""
     reps = [r for r in representatives if r.selected]
     if not reps:
         return "<p class='muted'>本轮没有入选代表作，无法绘图。</p>"
-    width, height = 880, 460
+    meta = {s.source_id: s for s in (sources or [])}
+    width, height = 1040, 640
     cx, cy = width / 2, height / 2
+    labels: list[tuple[float, str, str, float, str]] = []
     by_target: dict[str, list] = {r.paper.paper_id: [] for r in reps}
+    seen: set[tuple[str, str]] = set()
     for item in evidence:
+        key = (item.target_paper_id, item.source_id)
+        if key in seen:
+            continue
+        seen.add(key)
         by_target.setdefault(item.target_paper_id, []).append(item)
-    parts = [f'<svg viewBox="0 0 {width} {height}" class="graph" role="img" aria-label="代表作与引用者关系图">']
-    radius_c = min(120, 70 + 14 * len(reps))
-    reps_pos = []
+
+    def weight(ev) -> tuple:
+        identity = ev.identity or {}
+        return (
+            2 if identity.get("titles") else 0,
+            1 if (meta.get(ev.source_id) and meta[ev.source_id].s2_influential) else 0,
+            int(identity.get("h_index") or 0),
+            ev.category in {"method_adopt", "method_extend", "result_positive", "negative"},
+        )
+
+    n = len(reps)
+    span = 2 * math.pi / max(1, n)
+    rep_r = 96 if n > 1 else 0
+    parts = [
+        f'<svg id="graph-svg" viewBox="0 0 {width} {height}" class="graph" role="img" '
+        'aria-label="代表作与施引文献关系图">',
+        "<defs><pattern id='dots' width='26' height='26' patternUnits='userSpaceOnUse'>"
+        "<circle cx='1.4' cy='1.4' r='1.4' fill='#dfe5ec'/></pattern></defs>",
+        f'<rect width="{width}" height="{height}" fill="url(#dots)" opacity="0.55"/>',
+        '<g id="gviewport">',
+    ]
+    # 内环参考圈
+    if n > 1:
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{rep_r}" fill="none" stroke="#cfd8e3" '
+            'stroke-dasharray="4 6" stroke-width="1"/>'
+        )
+    label_count = 0
     for index, item in enumerate(reps):
-        angle = -math.pi / 2 + 2 * math.pi * index / len(reps)
-        x, y = cx + 0 * math.cos(angle), cy + 0 * math.sin(angle)
-        reps_pos.append((x, y, item))
-    # 代表作本身按圆环均布，避免重叠
-    for index, (x, y, item) in enumerate(reps_pos):
-        angle = -math.pi / 2 + 2 * math.pi * index / max(1, len(reps))
-        x = cx + radius_c * 0.45 * math.cos(angle) if len(reps) > 1 else cx
-        y = cy + radius_c * 0.45 * math.sin(angle) if len(reps) > 1 else cy
-        reps_pos[index] = (x, y, item)
-    ring = 190
-    for r_index, (rx, ry, item) in enumerate(reps_pos):
         paper = item.paper
-        items = by_target.get(paper.paper_id, [])
-        for j, ev in enumerate(items):
-            angle = 2 * math.pi * (j / max(1, len(items))) + r_index * 0.4
-            rr = ring + (12 if ev.identity.get("titles") else 0)
-            x, y = rx + rr * math.cos(angle), ry + rr * math.sin(angle)
+        base = -math.pi / 2 + index * span if n > 1 else -math.pi / 2
+        rx = cx + rep_r * math.cos(base) if n > 1 else cx
+        ry = cy + rep_r * math.sin(base) if n > 1 else cy
+        items = sorted(by_target.get(paper.paper_id, []), key=weight, reverse=True)
+        index_label = 0
+        parts.append(
+            f'<circle class="rep-halo" cx="{rx:.1f}" cy="{ry:.1f}" r="46" fill="#0b4f9e" opacity="0.06"/>'
+        )
+        for k, ev in enumerate(items):
+            extra = 0 if len(items) == 1 else (k / (len(items) - 1) - 0.5)
+            angle = base + extra * span * 0.86
+            hot_title = bool((ev.identity or {}).get("titles"))
+            src = meta.get(ev.source_id)
+            influential = bool(src and src.s2_influential)
+            frac = 0.5 if len(items) == 1 else k / (len(items) - 1)
+            radius = 168 + 104 * math.sqrt(frac) + (10 if hot_title else 0) + (4 if influential else 0)
+            x, y = rx + radius * math.cos(angle), ry + radius * math.sin(angle)
             color = CATEGORY_COLOR.get(ev.category, "#8c959f")
-            hot = bool(ev.identity.get("titles"))
+            node_r = 5.2 + (2.4 if hot_title else 0) + (1.6 if influential else 0)
+            href = ev.link or (src.url if src else "")
+            authors = ", ".join((src.authors or [])[:3]) if src else ""
+            titles = ", ".join(ev.identity.get("titles") or [])
             parts.append(
                 f'<line x1="{rx:.1f}" y1="{ry:.1f}" x2="{x:.1f}" y2="{y:.1f}" '
-                f'stroke="{color}" stroke-opacity="0.25" stroke-width="{2 if hot else 1}"/>'
+                f'stroke="{color}" stroke-opacity="{0.5 if hot_title else 0.22}" '
+                f'stroke-width="{2 if hot_title else 1}"/>'
             )
             parts.append(
-                f'<circle class="node" data-cat="{_e(ev.category)}" cx="{x:.1f}" cy="{y:.1f}" '
-                f'r="{8 if hot else 5}" fill="{color}" stroke="#fff" stroke-width="1.5">'
-                f"<title>{_e(ev.evidence_id)} · {_e(CATEGORY_LABEL.get(ev.category, ev.category))} · "
-                f"{_e(', '.join(ev.identity.get('titles') or [])) or '未核验头衔'}</title></circle>"
+                f'<g class="gnode" data-src="{_e(ev.source_id)}" data-cat="{_e(ev.category)}" '
+                f'data-rep="{_e(paper.paper_id)}" data-title="{_e(src.title if src else ev.source_id)}" '
+                f'data-year="{_e(src.year if src else "")}" data-venue="{_e(src.venue if src else "")}" '
+                f'data-authors="{_e(authors)}" data-titles="{_e(titles)}" '
+                f'data-h="{_e((ev.identity or {}).get("h_index") or "")}" '
+                f'data-label="{_e(CATEGORY_LABEL.get(ev.category, ev.category))}" '
+                f'data-link="{_e(href)}" tabindex="0">'
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{node_r:.1f}" fill="{color}" '
+                f'stroke="#fff" stroke-width="{2 if hot_title else 1.2}"/>'
+                f"</g>"
             )
+            if (hot_title or index_label < 3) and label_count < 9:
+                index_label += 1
+                label_count += 1
+                text = _short_title(src.title if src else ev.source_id, 24)
+                anchor = "start" if math.cos(angle) >= 0 else "end"
+                dx = node_r + 7 if anchor == "start" else -(node_r + 7)
+                labels.append((y, x + dx, anchor, text, x, y, color))
         parts.append(
-            f'<circle class="rep-node" cx="{rx:.1f}" cy="{ry:.1f}" r="26" fill="#0b4f9e" opacity="0.92">'
-            f"<title>{_e(paper.title)}</title></circle>"
+            f'<g class="rep-node" data-rep="{_e(paper.paper_id)}" tabindex="0">'
+            f'<circle cx="{rx:.1f}" cy="{ry:.1f}" r="34" fill="#0b4f9e" opacity="0.93"/>'
+            f'<text x="{rx:.1f}" y="{ry - 2:.1f}" text-anchor="middle" fill="#fff" '
+            f'font-size="11" font-weight="700">{_e(_short_title(paper.title, 12))}</text>'
+            f'<text x="{rx:.1f}" y="{ry + 13:.1f}" text-anchor="middle" fill="#c9dcff" '
+            f'font-size="9">{paper.citation_count} 被引 · {paper.year}</text>'
+            f"</g>"
         )
-        label = paper.title.split(":")[0][:18]
-        parts.append(
-            f'<text x="{rx:.1f}" y="{ry + 4:.1f}" text-anchor="middle" fill="#fff" '
-            f'font-size="9" font-weight="600">{_e(label)}</text>'
-        )
-    parts.append("</svg>")
+    # 标签防重叠：左右两列各自按 y 排序后错开，顶部/底部留出安全边距
+    for anchor in ("start", "end"):
+        column = sorted([lb for lb in labels if lb[2] == anchor], key=lambda lb: lb[0])
+        if not column:
+            continue
+        gap = 16.0
+        last = 14.0
+        placed = []
+        for lb in column:
+            ty = max(lb[0], last + gap)
+            placed.append((lb, ty))
+            last = ty
+        overflow = last - (height - 12)
+        if overflow > 0:
+            placed = [((lb), ty - overflow) for lb, ty in placed]
+        for (y0, lx, lanchor, text, nx, ny, color), ty in placed:
+            if abs(ty - y0) > 1.5:
+                parts.append(
+                    f'<line x1="{nx:.1f}" y1="{ny:.1f}" x2="{lx - (4 if lanchor == "start" else -4):.1f}" '
+                    f'y2="{ty - 3.5:.1f}" stroke="#c3ccd8" stroke-width="0.8" stroke-dasharray="2 3"/>'
+                )
+            parts.append(
+                f'<text class="nlabel" x="{lx:.1f}" y="{ty:.1f}" text-anchor="{lanchor}" '
+                f'font-size="10.5" fill="#3d4653">{_e(text)}</text>'
+            )
+    parts.append("</g></svg>")
     legend = "".join(
         f'<span class="chip"><i style="background:{color}"></i>{_e(CATEGORY_LABEL[cat])}</span>'
         for cat, color in CATEGORY_COLOR.items()
     )
-    return "\n".join(parts) + f'<div class="legend">{legend}</div>'
+    total = sum(len(v) for v in by_target.values())
+    # 右侧「高影响力引用者」榜单：把图上最难看清的信息列成可点条目
+    ranked: dict[str, dict] = {}
+    for item in evidence:
+        src = meta.get(item.source_id)
+        slot = ranked.setdefault(
+            item.source_id,
+            {
+                "title": (src.title if src else item.source_id),
+                "year": (src.year if src else ""),
+                "venue": (src.venue if src else ""),
+                "cat": item.category,
+                "h": int((item.identity or {}).get("h_index") or 0),
+                "titles": (item.identity or {}).get("titles") or [],
+                "influential": bool(src and src.s2_influential),
+                "count": 0,
+            },
+        )
+        slot["count"] += 1
+    top = sorted(
+        ranked.items(),
+        key=lambda kv: (
+            len(kv[1]["titles"]) > 0,
+            kv[1]["influential"],
+            kv[1]["h"],
+            kv[1]["count"],
+        ),
+        reverse=True,
+    )[:10]
+    rows = []
+    for rank, (sid, info) in enumerate(top, 1):
+        color = CATEGORY_COLOR.get(info["cat"], "#8c959f")
+        marks = []
+        if info["titles"]:
+            marks.append("已核验头衔")
+        if info["influential"]:
+            marks.append("S2 具影响力")
+        meta_bits = [b for b in (str(info["year"]), info["venue"]) if b]
+        detail = " · ".join(meta_bits + ([f"h-index {info['h']}"] if info["h"] else []))
+        rows.append(
+            f'<button class="gl-item" type="button" data-src="{_e(sid)}" '
+            f'data-title="{_e(info["title"])}">'
+            f'<span class="gl-rank">{rank}</span>'
+            f'<span class="gl-body"><span class="gl-title">{_e(_short_title(info["title"], 34))}</span>'
+            f'<span class="gl-meta"><i style="background:{color}"></i>'
+            f'{_e(CATEGORY_LABEL.get(info["cat"], info["cat"]))}'
+            f'{" · " + _e(detail) if detail else ""}'
+            f'{" · " + _e(" / ".join(marks)) if marks else ""}</span></span>'
+            "</button>"
+        )
+    sidebar = (
+        '<aside class="graph-side"><div class="side-head">高影响力引用者'
+        '<span>按已核验头衔、S2 影响力、h-index 排序</span></div>'
+        f'<div class="gl">{("".join(rows)) or "<p class=muted>本轮没有可排序的施引来源。</p>"}</div>'
+        '<p class="side-foot">点任一条只看它名下的证据；再点一次取消。</p></aside>'
+    )
+    toolbar = (
+        '<div class="gtools">'
+        '<button class="gbtn" type="button" data-graph="reset">重置视图</button>'
+        '<button class="gbtn" type="button" data-graph="labels">显示/隐藏标题</button>'
+        f'<span class="gmuted">节点 {total} 个 · 悬停看详情，点击只看该来源的证据</span>'
+        "</div>"
+    )
+    return (
+        '<div class="graph-panel">'
+        f'<div class="graph-main"><div class="graph-wrap">{toolbar}{"".join(parts)}'
+        f'<div id="gtip" class="gtip" hidden></div></div>'
+        f'<div class="legend">{legend}</div></div>'
+        f'{sidebar}</div>'
+    )
 
 
 def _evidence_cards(representatives, evidence, sources) -> str:
@@ -158,15 +308,16 @@ def _evidence_cards(representatives, evidence, sources) -> str:
         link = item.link or ""
         link_html = f'<a href="{_e(link)}" target="_blank" rel="noreferrer">溯源到原文</a>' if link else ""
         rows.append(
-            f"""<article class="ev" data-rep="{_e(item.target_paper_id)}" data-cat="{_e(item.category)}">
+            f"""<article class="ev" id="ev-{_e(item.evidence_id)}" data-rep="{_e(item.target_paper_id)}"
+  data-cat="{_e(item.category)}" data-src="{_e(item.source_id)}" style="--c:{color}">
   <div class="ev-head">
-    <span class="chip" style="--c:{color}">{_e(CATEGORY_LABEL.get(item.category, item.category))}</span>
+    <span class="chip cat" style="--c:{color}">{_e(CATEGORY_LABEL.get(item.category, item.category))}</span>
     <span class="ev-rep">{_e(titles.get(item.target_paper_id, ""))}</span>
     <span class="ev-id">{_e(item.evidence_id)}</span>
   </div>
   <blockquote>{body}</blockquote>
   <div class="ev-meta">
-    <span>{_e(source_titles.get(item.source_id, item.source_id))}</span>
+    <span class="ev-src">{_e(source_titles.get(item.source_id, item.source_id))}</span>
     <span>{_e(item.location.get("section") or "")}</span>
     <span>{_e(item.verification_source)}</span>
     <span>{_e(", ".join(item.identity.get("titles") or [])) or "头衔未核验"}</span>
@@ -252,9 +403,8 @@ def _ecosystem_block(ecosystem: dict) -> str:
     industry = ecosystem.get("industry") or {}
     if industry.get("share") is not None:
         out.append(
-            f"<p class='muted'>产业界引用：有机构信息的来源 {industry['sources_with_affiliation']} 条，"
-            f"其中 {industry['industry_sources']} 条来自公司（{industry['share']:.0%}）。"
-            f"{_e(industry.get('note'))}</p>"
+            f"<p class='footnote'>产业界引用：有机构信息的来源 {industry['sources_with_affiliation']} 条，"
+            f"其中 {industry['industry_sources']} 条来自公司（{industry['share']:.0%}）。</p>"
         )
     return "\n".join(out)
 
@@ -282,92 +432,321 @@ def _eval_block(eval_results) -> str:
 
 
 CSS = """
-:root{--ink:#1f2328;--muted:#6e7781;--line:#d0d7de;--bg:#f6f8fa;--blue:#0b4f9e}
+:root{
+  --ink:#1f2328; --muted:#6b7480; --line:#e3e8ef; --line-strong:#d3dae5;
+  --bg:#f7f9fc; --blue:#0b4f9e; --blue-soft:#eaf1fb;
+  --font:"Inter","Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono","Consolas","SFMono-Regular",monospace;
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#fff}
-header.top{border-bottom:1px solid var(--line);padding:28px 32px 18px;background:linear-gradient(180deg,#f6f9ff,#fff)}
-h1{margin:0 0 6px;font-size:24px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--font);font-size:14px;line-height:1.65;color:var(--ink);background:#fff;
+  -webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 0}
+a{color:var(--blue)}
+header.top{padding:26px 32px 20px;background:linear-gradient(135deg,#eef4ff 0%,#fbfdff 55%,#fff 100%);
+  border-bottom:1px solid var(--line)}
+.top-inner{max-width:1180px;margin:0 auto}
+.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#5a6b83;font-weight:600}
+h1{margin:6px 0 8px;font-size:26px;line-height:1.35;letter-spacing:-.01em}
 .sub{color:var(--muted);font-size:13px}
-main{padding:8px 32px 60px;max-width:1180px;margin:0 auto}
-section{margin:30px 0}
-h2{font-size:18px;border-left:4px solid var(--blue);padding-left:10px;margin:0 0 14px}
-h3{font-size:15px;margin:0}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}
-.kpi-label{font-size:12px;color:var(--muted)}
-.kpi-value{font-size:24px;font-weight:700;margin-top:4px}
-.kpi-hint{font-size:11px;color:var(--muted)}
-.kpi.small .kpi-value{font-size:18px}
+.sub .sep{margin:0 8px;color:#c3ccd8}
+.meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);
+  border-radius:999px;padding:3px 10px;font-size:12px;color:#425466}
+main{padding:6px 32px 64px;max-width:1180px;margin:0 auto}
+section{margin:34px 0}
+.sec-head{display:flex;align-items:baseline;gap:10px;margin:0 0 14px}
+h2{font-size:18px;margin:0;letter-spacing:-.01em}
+.sec-head .hint{font-size:12.5px;color:var(--muted)}
+h3{font-size:15px;margin:0;line-height:1.45}
+h4{font-size:14px;margin:16px 0 8px}
+.kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:#fff;
+  box-shadow:0 1px 2px rgba(16,24,40,.03)}
+.kpi-label{font-size:12px;color:var(--muted);white-space:nowrap}
+.kpi-value{font-size:22px;font-weight:700;margin-top:3px;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums}
+.kpi-hint{font-size:11.5px;color:#8a94a3;margin-top:2px}
+.kpi.small .kpi-value{font-size:19px}
+.kpi.tone-blue{border-top:3px solid #0b4f9e}
+.kpi.tone-green{border-top:3px solid #1a7f37}
+.kpi.tone-purple{border-top:3px solid #8250df}
+.kpi.tone-amber{border-top:3px solid #bf8700}
+.kpi.tone-gray{border-top:3px solid #8c959f}
+.warn{border:1px solid #f0c36d;background:#fffaf0;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.warn h2{color:#8a5a00}
+.warn p{margin:8px 0 0;font-size:13px;color:#6b4b0a;line-height:1.7}
 .reps{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
-.rep{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.rep header{display:flex;gap:8px;align-items:flex-start}
-.badge{background:#eef4ff;color:var(--blue);border-radius:6px;padding:1px 6px;font-size:12px}
-.rep-metrics{display:flex;gap:18px;margin:12px 0 6px}
-.rep-metrics b{display:block;font-size:20px}
-.rep-metrics span{font-size:11px;color:var(--muted)}
-.rep-basis{font-size:12px;color:var(--muted);margin:0}
-.bars{display:grid;gap:4px;margin-top:6px}
-.bar-row{display:grid;grid-template-columns:96px 1fr 52px;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+.rep{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:#fff;
+  box-shadow:0 1px 3px rgba(16,24,40,.04);transition:box-shadow .18s,transform .18s}
+.rep:hover{box-shadow:0 6px 20px rgba(16,24,40,.08);transform:translateY(-1px)}
+.rep header{display:flex;gap:9px;align-items:flex-start}
+.rep h3{font-size:14.5px;font-weight:650}
+.badge{background:var(--blue-soft);color:var(--blue);border-radius:7px;padding:2px 7px;font-size:12px;
+  font-weight:600;white-space:nowrap}
+.rep-metrics{display:flex;gap:22px;margin:14px 0 6px}
+.rep-metrics b{display:block;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.rep-metrics span{font-size:11.5px;color:var(--muted)}
+.bars{display:grid;gap:5px;margin-top:8px}
+.bar-row{display:grid;grid-template-columns:92px 1fr 54px;align-items:center;gap:8px;font-size:11.5px;
+  color:var(--muted)}
 .bar-name{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar-track{height:6px;background:#eef1f4;border-radius:3px;overflow:hidden}
-.bar-track i{display:block;height:100%;border-radius:3px}
+.bar-track{height:6px;background:#eef1f6;border-radius:4px;overflow:hidden}
+.bar-track i{display:block;height:100%;border-radius:4px}
 .bar-track i.pos{background:#1a7f37}
 .bar-track i.neg{background:#cf222e}
-.bar-val{font-variant-numeric:tabular-nums;color:var(--fg,#1f2328)}
-.graph{width:100%;height:auto;background:var(--bg);border-radius:12px}
-.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);margin-top:8px}
-.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;background:#fff}
+.bar-val{font-variant-numeric:tabular-nums;color:var(--ink);font-family:var(--mono);font-size:11px}
+.graph-wrap{position:relative;border:1px solid var(--line);border-radius:14px;background:#fff;
+  padding:8px 8px 0;box-shadow:0 1px 3px rgba(16,24,40,.04)}
+.graph{width:100%;height:auto;border-radius:10px;cursor:grab;touch-action:none}
+.graph.dragging{cursor:grabbing}
+.graph.hide-labels .nlabel{display:none}
+.nlabel{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.gnode{cursor:pointer;outline:none}
+.graph-panel{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:14px;align-items:start}
+.graph-main{min-width:0}
+.graph-side{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 12px 10px;
+  box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.side-head{font-size:12.5px;font-weight:700;color:#1f2b3d}
+.side-head span{display:block;font-weight:400;font-size:11.5px;color:var(--muted);margin-top:2px}
+.gl{display:grid;gap:2px;margin-top:10px;max-height:430px;overflow:auto}
+.gl-item{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;align-items:start;width:100%;
+  text-align:left;background:none;border:none;border-radius:8px;padding:6px 6px;cursor:pointer;font:inherit}
+.gl-item:hover{background:var(--blue-soft)}
+.gl-item.on{background:#e8f0fe;box-shadow:inset 2px 0 0 var(--blue)}
+.gl-rank{font-size:11px;color:#94a3b8;font-variant-numeric:tabular-nums;padding-top:2px}
+.gl-body{min-width:0}
+.gl-title{display:block;font-size:12.3px;color:#1f2b3d;line-height:1.45}
+.gl-meta{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
+.gl-meta i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:.5px}
+.side-foot{margin:8px 0 0;font-size:11px;color:#94a3b8}
+@media (max-width:1080px){
+  .graph-panel{grid-template-columns:1fr}
+  .gl{max-height:none}
+}
+.gnode:hover circle,.gnode:focus circle{stroke:#0b4f9e;stroke-width:3}
+.gnode.dim{opacity:.16}
+.rep-node{cursor:pointer}
+.rep-node:hover circle{fill:#063a75}
+.gtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 8px 8px}
+.gbtn{padding:5px 11px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;
+  font-size:12.5px;cursor:pointer;color:#37424f;font-family:inherit}
+.gbtn:hover{border-color:var(--blue);color:var(--blue);background:#fbfdff}
+.gmuted{font-size:12px;color:#8a94a3;margin-left:auto}
+.gtip{position:fixed;z-index:50;max-width:340px;background:#101828;color:#f4f7fb;border-radius:10px;
+  padding:10px 12px;font-size:12.5px;line-height:1.55;box-shadow:0 10px 30px rgba(16,24,40,.28);
+  pointer-events:none}
+.gtip b{display:block;font-size:13px;margin-bottom:4px;font-weight:600}
+.gtip .row{color:#c6d0dd}
+.gtip .tag{display:inline-block;border-radius:5px;padding:0 6px;font-size:11px;margin-right:6px;
+  background:rgba(255,255,255,.14)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
+  border-radius:999px;padding:2px 9px;font-size:12px;background:#fff;color:#425466}
 .chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
-.chip[style*="--c"]{border-color:var(--c);color:var(--c)}
-.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.filters input,.filters select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px}
-.ev{border:1px solid var(--line);border-left:4px solid var(--c,#d0d7de);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.chip.cat{border-color:var(--c);color:var(--c);background:#fff}
+.chip.eminence{border-color:#bf8700;color:#8a5a00;background:#fff8e6}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.filters input,.filters select{padding:7px 11px;border:1px solid var(--line-strong);border-radius:9px;
+  font-size:13px;font-family:inherit;background:#fff;color:var(--ink)}
+.filters input{min-width:260px}
+.filters input:focus,.filters select:focus{outline:none;border-color:var(--blue);
+  box-shadow:0 0 0 3px rgba(11,79,158,.12)}
+.active-src{display:none;align-items:center;gap:8px;font-size:12.5px;color:#37424f;
+  background:var(--blue-soft);border:1px solid #cddffa;border-radius:999px;padding:3px 10px}
+.active-src.on{display:inline-flex}
+.active-src button{border:none;background:none;color:var(--blue);cursor:pointer;font-size:14px;
+  line-height:1;padding:0}
+.ev{border:1px solid var(--line);border-left:4px solid var(--c,#d0d7de);border-radius:12px;
+  padding:13px 16px;margin-bottom:12px;background:#fff}
+.ev:hover{box-shadow:0 4px 14px rgba(16,24,40,.06)}
+.ev.target{box-shadow:0 0 0 3px rgba(11,79,158,.14)}
 .ev-head{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted)}
-.ev-id{margin-left:auto;font-weight:600;color:var(--ink)}
-.ev-rep{color:var(--blue)}
-.ev blockquote{margin:10px 0;padding:8px 12px;background:var(--bg);border-radius:8px;font-size:13px;line-height:1.7}
+.ev-id{margin-left:auto;font-weight:650;color:#5a6572;font-family:var(--mono);font-size:11.5px}
+.ev-rep{color:var(--blue);font-weight:600}
+.ev blockquote{margin:10px 0;padding:10px 13px;background:var(--bg);border-radius:9px;font-size:13.5px;
+  line-height:1.75}
 .ev mark{background:#fff1a8;padding:0 2px;border-radius:3px}
 .ev-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
-.ev-meta a{color:var(--blue);text-decoration:none}
-.table{width:100%;border-collapse:collapse;font-size:13px}
-.table th,.table td{border:1px solid var(--line);padding:7px 9px;text-align:left}
-.table th{background:var(--bg)}
-.repos{margin:8px 0 0;padding-left:20px;font-size:13px}
-.repos a{color:var(--blue);text-decoration:none}
-.muted{color:var(--muted);font-size:12px}
-.bar{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:12px}
+.ev-meta a{color:var(--blue);text-decoration:none;font-weight:500}
+.ev-src{color:#37424f;font-weight:500}
+.table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.8px;
+  border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.table th,.table td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.table th{background:#f7f9fc;font-size:12px;color:#5a6572;font-weight:600;white-space:nowrap}
+.table tr:last-child td{border-bottom:none}
+.table tbody tr:hover{background:#fbfdff}
+.snippet{color:#42505f;margin:2px 0;font-size:12px}
+.repos{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.9}
+.repos a{text-decoration:none}
+.muted{color:var(--muted);font-size:12.5px}
+.footnote{color:#8a94a3;font-size:12px;line-height:1.7;margin:10px 0 0}
+.bar{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:12px}
 .bar span{width:64px;color:var(--muted)}
-.bar-track{flex:1;height:8px;background:var(--bg);border-radius:999px;overflow:hidden}
+.bar-track{flex:1;height:8px;background:#eef1f6;border-radius:999px;overflow:hidden}
 .bar-track i{display:block;height:100%;background:#2da44e}
-footer{padding:20px 32px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
-.cache-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:10px 0}
-.cache-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px}
-.cache-card b{display:block;font-size:18px;margin:2px 0}
-.cache-card code{display:block;color:var(--muted);font-size:11px;word-break:break-all;margin-top:4px}
-.cbtn{padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;cursor:pointer}
-.cbtn:hover{border-color:var(--blue);color:var(--blue)}
+.bar b{font-variant-numeric:tabular-nums}
+footer{padding:22px 32px 30px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;
+  background:#fbfcfe}
+footer .foot-inner{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 18px}
+.cache-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:10px 0}
+.cache-card{border:1px solid var(--line);border-radius:11px;padding:11px 13px;font-size:12.5px;background:#fff}
+.cache-card b{display:block;font-size:19px;margin:3px 0;font-variant-numeric:tabular-nums}
+.cache-card code{display:block;color:#8a94a3;font-size:11px;word-break:break-all;margin-top:4px;
+  font-family:var(--mono)}
+.cbtn{padding:6px 12px;border:1px solid var(--line-strong);border-radius:9px;background:#fff;font-size:13px;
+  cursor:pointer;font-family:inherit;color:#37424f}
+.cbtn:hover{border-color:var(--blue);color:var(--blue);background:#fbfdff}
 .cbtn:disabled{opacity:.5;cursor:not-allowed}
-pre.cache-log{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.6;white-space:pre-wrap;margin:10px 0 0}
+pre.cache-log{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+  font-size:12px;line-height:1.65;white-space:pre-wrap;margin:10px 0 0;font-family:var(--mono);
+  color:#42505f;max-height:240px;overflow:auto}
+@media (max-width:1180px){
+  .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  header.top{padding:20px 18px 16px}
+  main{padding:4px 18px 48px}
+  h1{font-size:21px}
+  .filters input{min-width:0;width:100%}
+  .gmuted{margin-left:0;width:100%}
+}
 """
 
-JS = """
+JS = r"""
 const q = document.getElementById('q');
 const repSel = document.getElementById('rep');
 const catSel = document.getElementById('cat');
+const srcChip = document.getElementById('active-src');
+const srcName = document.getElementById('active-src-name');
+let activeSource = '';
 function apply(){
   const text = (q.value || '').toLowerCase();
   document.querySelectorAll('.ev').forEach(el => {
     const okText = !text || el.textContent.toLowerCase().includes(text);
     const okRep = !repSel.value || el.dataset.rep === repSel.value;
     const okCat = !catSel.value || el.dataset.cat === catSel.value;
-    el.style.display = (okText && okRep && okCat) ? '' : 'none';
+    const okSrc = !activeSource || el.dataset.src === activeSource;
+    el.style.display = (okText && okRep && okCat && okSrc) ? '' : 'none';
   });
-  document.querySelectorAll('.graph .node').forEach(n => {
+  document.querySelectorAll('.gnode').forEach(n => {
     const okCat = !catSel.value || n.dataset.cat === catSel.value;
-    n.style.opacity = okCat ? 1 : 0.15;
+    const okRep = !repSel.value || n.dataset.rep === repSel.value;
+    const okSrc = !activeSource || n.dataset.src === activeSource;
+    n.classList.toggle('dim', !(okCat && okRep && okSrc));
+  });
+  if(srcChip){ srcChip.classList.toggle('on', !!activeSource); }
+  document.querySelectorAll('.gl-item').forEach(it => {
+    it.classList.toggle('on', !!activeSource && it.dataset.src === activeSource);
   });
 }
 [q, repSel, catSel].forEach(el => el && el.addEventListener('input', apply));
+
+// ---- 关系图：缩放 / 拖动 / 悬停详情 / 点选来源 ----
+const svg = document.getElementById('graph-svg');
+const vp = document.getElementById('gviewport');
+const tip = document.getElementById('gtip');
+if(svg && vp){
+  let scale = 1, tx = 0, ty = 0, drag = null;
+  const W = 1040, H = 640;
+  function paint(){ vp.setAttribute('transform', `translate(${tx} ${ty}) scale(${scale})`); }
+  function resetView(){ scale = 1; tx = 0; ty = 0; paint(); }
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width * W;
+    const py = (e.clientY - rect.top) / rect.height * H;
+    const k = e.deltaY < 0 ? 1.12 : 0.89;
+    const next = Math.min(3.2, Math.max(0.55, scale * k));
+    const ratio = next / scale;
+    tx = px - (px - tx) * ratio;
+    ty = py - (py - ty) * ratio;
+    scale = next;
+    paint();
+  }, {passive: false});
+  svg.addEventListener('pointerdown', e => {
+    drag = {x: e.clientX, y: e.clientY, tx: tx, ty: ty};
+    svg.classList.add('dragging');
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener('pointermove', e => {
+    if(!drag) return;
+    const rect = svg.getBoundingClientRect();
+    tx = drag.tx + (e.clientX - drag.x) * (W / rect.width);
+    ty = drag.ty + (e.clientY - drag.y) * (H / rect.height);
+    paint();
+  });
+  svg.addEventListener('pointerup', () => { drag = null; svg.classList.remove('dragging'); });
+  svg.addEventListener('pointercancel', () => { drag = null; svg.classList.remove('dragging'); });
+
+  function showTip(node, e){
+    if(!tip) return;
+    const rows = [];
+    if(node.dataset.year) rows.push(node.dataset.year + (node.dataset.venue ? ' · ' + node.dataset.venue : ''));
+    if(node.dataset.authors) rows.push(node.dataset.authors);
+    if(node.dataset.titles) rows.push('头衔：' + node.dataset.titles);
+    else if(node.dataset.h) rows.push('h-index ' + node.dataset.h);
+    tip.innerHTML = '<b>' + (node.dataset.title || '') + '</b>' +
+      '<div><span class="tag" style="background:' + (node.querySelector('circle').getAttribute('fill')) + '"></span>' +
+      (node.dataset.label || '') + '</div>' +
+      rows.map(r => '<div class="row">' + r + '</div>').join('') +
+      '<div class="row" style="margin-top:6px;color:#9fb0c6">点击查看该来源的证据</div>';
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let left = e.clientX + 16, top = e.clientY + 16;
+    if(left + w > window.innerWidth - 12) left = e.clientX - w - 16;
+    if(top + h > window.innerHeight - 12) top = e.clientY - h - 16;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  function hideTip(){ if(tip) tip.hidden = true; }
+  svg.querySelectorAll('.gnode').forEach(node => {
+    node.addEventListener('pointerenter', e => showTip(node, e));
+    node.addEventListener('pointermove', e => showTip(node, e));
+    node.addEventListener('pointerleave', hideTip);
+    node.addEventListener('click', e => {
+      e.stopPropagation();
+      activeSource = (activeSource === node.dataset.src) ? '' : node.dataset.src;
+      if(srcName) srcName.textContent = node.dataset.title || node.dataset.src;
+      apply();
+      document.getElementById('evidence').scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
+  svg.querySelectorAll('.rep-node').forEach(node => {
+    node.addEventListener('click', e => {
+      e.stopPropagation();
+      if(repSel){ repSel.value = node.dataset.rep; apply(); }
+      document.getElementById('evidence').scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
+  document.querySelectorAll('[data-graph]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if(btn.dataset.graph === 'reset'){
+        resetView();
+        if(q) q.value = '';
+        if(repSel) repSel.value = '';
+        if(catSel) catSel.value = '';
+        activeSource = '';
+        hideTip();
+        apply();
+      }else{
+        svg.classList.toggle('hide-labels');
+      }
+    });
+  });
+  const clearBtn = document.getElementById('active-src-clear');
+  if(clearBtn) clearBtn.addEventListener('click', () => { activeSource = ''; apply(); });
+  document.querySelectorAll('.gl-item').forEach(item => {
+    item.addEventListener('click', () => {
+      activeSource = (activeSource === item.dataset.src) ? '' : item.dataset.src;
+      if(srcName) srcName.textContent = item.dataset.title || item.dataset.src;
+      apply();
+      document.getElementById('evidence').scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
+  resetView();
+}
 
 // ---- 本地缓存管理（需通过本地服务打开，file:// 下只读提示）----
 const cacheLog = document.getElementById('cache-log');
@@ -472,28 +851,26 @@ def render_dashboard(
     )
     kpis = "".join(
         [
-            _card("入选代表作", str(len(selected)), "按打分与扰动稳定性筛出"),
-            _card("独立施引来源", str(coverage.get("unique_sources", 0)), "跨代表作去重后"),
-            _card("正文证据", str(coverage.get("in_text_evidence", len(evidence))), "命中并核验的短引"),
-            _card("正向支持单元", str(coverage.get("positive", 0)), f"阳性证据 {positive} 条"),
-            _card(
-                "S2 具影响力引用",
-                str(coverage.get("s2_influential_sources", 0)),
-                "第三方标记，用于排序不是结论",
-            ),
+            _card("代表作", str(len(selected)), "按打分与稳定性筛出", "blue"),
+            _card("施引来源", str(coverage.get("unique_sources", 0)), "跨代表作去重", "gray"),
+            _card("正文证据", str(coverage.get("in_text_evidence", len(evidence))), "已核验短引", "purple"),
+            _card("正向支持", str(coverage.get("positive", 0)), f"阳性证据 {positive} 条", "green"),
+            _card("具影响力引用", str(coverage.get("s2_influential_sources", 0)), "第三方标记", "amber"),
             _card(
                 "高被引引用者",
                 str(coverage.get("highly_cited_sources", 0)),
-                f"h-index ≥ {coverage.get('highly_cited_cutoff', 40)} 且锚点 ≥ medium",
+                f"h-index ≥ {coverage.get('highly_cited_cutoff', 40)}",
+                "amber",
             ),
             _card(
-                "S2 意图一致率",
+                "S2 意图一致",
                 (
                     f"{coverage.get('s2_intent_agree', 0)}/{coverage.get('s2_intent_compared', 0)}"
                     if coverage.get("s2_intent_compared")
                     else "—"
                 ),
-                "与第三方意图标签交叉核验",
+                "交叉核验",
+                "gray",
             ),
         ]
     )
@@ -504,59 +881,94 @@ def render_dashboard(
     cat_options = "".join(
         f'<option value="{cat}">{_e(label)}</option>' for cat, label in CATEGORY_LABEL.items()
     )
+    empty_banner = (
+        ""
+        if selected
+        else """
+  <section class="warn">
+    <h2>本轮没有确证的代表作</h2>
+    <p>候选池里没有论文能同时对上“姓名 + 机构”并稳定进入排序，因此没有可核查的引用证据。
+    这不是程序故障：系统不会用同名者的论文或本地资料来凑数。</p>
+    <p>建议按以下顺序补充线索后重跑：① 填 ORCID（最可靠）；② 填教师主页／学院页 URL（可从页面解析代表性论文题名）；
+    ③ 把机构写成接口里的英文名（如 Tsinghua University）；④ 在“其他署名词形”里补上拼写变体（如 Wei Zhang / W. Zhang）。</p>
+  </section>"""
+    )
     return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_e(profile.get('name'))} 代表作影响力看板</title>
 <style>{CSS}</style></head>
 <body>
-<header class="top">
+<header class="top"><div class="top-inner">
+  <div class="kicker">Citation Agent · 代表作影响力</div>
   <h1>{_e(profile.get('name'))} 代表作影响力看板</h1>
-  <div class="sub">{_e(profile.get('affiliation'))} · 生成于 {date.today().isoformat()} ·
-  数据来源：运行时抓取的 OpenAlex / Semantic Scholar / ORCID / Crossref / GitHub</div>
-</header>
+  <div class="sub">{_e(profile.get('affiliation')) or '机构未填写'}<span class="sep">·</span>{date.today().isoformat()}
+    <span class="sep">·</span>数据由程序运行时抓取，无本地预置语料</div>
+  <div class="meta-row">
+    <span class="pill">代表作 {len(selected)} 篇</span>
+    <span class="pill">证据 {coverage.get('in_text_evidence', len(evidence))} 条</span>
+    <span class="pill">施引来源 {coverage.get('unique_sources', 0)}</span>
+    <span class="pill">OpenAlex · Semantic Scholar · ORCID · Crossref · GitHub</span>
+  </div>
+</div></header>
 <main>
+  {empty_banner}
   <section><div class="kpis">{kpis}</div></section>
 
-  <section><h2>代表作总览</h2><div class="reps">{_rep_cards(representatives)}</div></section>
-
-  <section><h2>引用者关系图谱</h2>{_graph(representatives, evidence)}
-    <p class="muted">圆心是代表作，外环是核查过的施引文献；颜色表示引用性质，加粗描边的节点是已核验头衔的高影响力引用者。</p>
+  <section>
+    <div class="sec-head"><h2>代表作</h2><span class="hint">被引、得分与稳定性</span></div>
+    <div class="reps">{_rep_cards(representatives)}</div>
   </section>
 
-  <section><h2>引用语境与一键溯源</h2>
+  <section>
+    <div class="sec-head"><h2>引用者关系图</h2><span class="hint">滚轮缩放 · 拖动平移 · 悬停看详情 · 点击节点筛选证据</span></div>
+    {_graph(representatives, evidence, sources)}
+  </section>
+
+  <section id="evidence">
+    <div class="sec-head"><h2>引用语境与溯源</h2><span class="hint">黄色高亮是已核验短引，点“溯源到原文”回查</span></div>
     <div class="filters">
       <input id="q" placeholder="搜索短引 / 来源 / 头衔">
       <select id="rep"><option value="">全部代表作</option>{rep_options}</select>
       <select id="cat"><option value="">全部性质</option>{cat_options}</select>
+      <span class="active-src" id="active-src">正在看：<b id="active-src-name"></b>
+        <button type="button" id="active-src-clear" title="取消">✕</button></span>
     </div>
     {_evidence_cards(representatives, evidence, sources)}
   </section>
 
-  <section><h2>未读正文的候选线索（不计入证据）</h2>
-    <p class="muted">这些来源的全文五跳均失败，只有 S2 返回的引用片段。片段可以提示方向，但不能当作正文证据，因此不计入正向统计。</p>
+  <section>
+    <div class="sec-head"><h2>未读正文的线索</h2><span class="hint">只有片段、未读正文，不计入证据</span></div>
     {_snippet_leads_block(snippet_leads or [])}
   </section>
 
-  <section><h2>论文之外的影响力：开源生态与产业界</h2>{_ecosystem_block(ecosystem or {})}</section>
+  <section>
+    <div class="sec-head"><h2>论文之外的影响力</h2><span class="hint">开源仓库、托管模型与产业界引用</span></div>
+    {_ecosystem_block(ecosystem or {})}
+  </section>
 
-  <section><h2>系统评测</h2>{_eval_block(eval_results)}</section>
+  <section>
+    <div class="sec-head"><h2>系统评测</h2><span class="hint">与人工标注对照的自动指标</span></div>
+    {_eval_block(eval_results)}
+  </section>
 
-  <section id="cache-section"><h2>本地缓存管理（只用来看护下载物，不替代智能体）</h2>
-    <p class="muted">缓存保存的是程序自己抓到的接口响应与耗时较长的论文原文 PDF，避免每轮重复下载。
-    候选检索、引用语境定位与性质判定仍由程序在运行时联网完成，缓存不提供任何结论。
-    通过 open_dashboard.bat 启动本地服务后，可在本页查看、裁剪、清空缓存，或用本次快照 + 已下载 PDF 再跑一遍分析。</p>
+  <section id="cache-section">
+    <div class="sec-head"><h2>本地缓存</h2><span class="hint">只保存下载物，不参与结论</span></div>
     <div id="cache-grid" class="cache-grid"></div>
     <div class="filters">
       <button class="cbtn" id="cache-refresh" type="button">刷新缓存状态</button>
       <button class="cbtn" id="cache-prune" type="button">裁剪到 200 MB</button>
       <button class="cbtn" id="cache-clear-http" type="button">清空接口缓存</button>
-      <button class="cbtn" id="cache-analyse" type="button">重放快照再分析（最快）</button>
-      <button class="cbtn" id="cache-analyse-online" type="button">在线增量再分析（复用 PDF）</button>
+      <button class="cbtn" id="cache-analyse" type="button">重放快照再分析</button>
+      <button class="cbtn" id="cache-analyse-online" type="button">在线增量再分析</button>
     </div>
     <pre id="cache-log" class="cache-log">正在检查本地服务…</pre>
   </section>
 </main>
-<footer>看板与 report.html、evidence.json 同源：所有数字都由同一次运行的产物生成，未做手工调整。</footer>
+<footer><div class="foot-inner">
+  <span>数字均由同一次运行的产物生成，未做手工调整。</span>
+  <a href="/launcher.html">回到启动台换学者</a>
+  <span>口径与实现细节见 <a href="/docs/methodology.md" target="_blank" rel="noopener">docs/methodology.md</a></span>
+</div></footer>
 <script>{JS}</script>
 </body></html>"""

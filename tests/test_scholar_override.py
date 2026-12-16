@@ -50,6 +50,16 @@ def test_overrides_replace_scholar_fields():
     assert "scholar.name" in applied
 
 
+def test_renaming_drops_previous_scholar_identity_fields():
+    """换人时不能留着陈露的主页/机构，否则会拿她的教师页去解析别人的论文。"""
+    config = load_config("configs/chenlu.yaml")
+    apply_overrides(config, {"name": "俞凯", "affiliation": "上海交通大学"})
+    assert config.get("scholar.homepage") == ""
+    assert config.get("scholar.affiliation") == "上海交通大学"
+    assert config.get("scholar.orcid") == ""
+    assert config.get("scholar.name_variants") == []
+
+
 def test_overrides_ignore_blank_values():
     config = Config(data={"scholar": {"name": "陈露"}})
     applied = apply_overrides(config, {"name": "", "homepage": None, "variants": []})

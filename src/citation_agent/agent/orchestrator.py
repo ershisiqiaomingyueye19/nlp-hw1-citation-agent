@@ -188,15 +188,38 @@ class CitationAgent:
         problems: list[str] = []
         if not profile.name:
             problems.append("scholar.name 为空")
-        homepage = profile.homepage or ""
-        if not homepage or "example.org" in homepage or "replace-with" in homepage:
-            problems.append("scholar.homepage 仍是占位地址，在线线首跳要读主页作品列表")
+        homepage = (profile.homepage or "").strip()
+        placeholder = "example.org" in homepage or "replace-with" in homepage
+        if placeholder:
+            problems.append("scholar.homepage 仍是占位地址，请换成真实主页或学院教师页")
+        # 主页 / ORCID / 机构都是消歧线索，三者至少要有其一；只有姓名时无法排除同名作者。
+        # 机构单独作锚点时召回与置信度都会下降，但不应因此拒绝启动。
+        affiliation = (profile.affiliation or "").strip()
+        if not homepage and not profile.orcid and not affiliation:
+            problems.append("主页、ORCID 与机构都为空，无法确认同名作者（至少填一项）")
         if problems:
             raise RuntimeError(
                 "真实运行输入未就绪："
                 + "；".join(problems)
-                + "。可用 --scholar NAME --homepage URL 等参数覆盖配置，"
-                "流程自检可用 configs/demo.yaml --offline。"
+                + "。可用 --scholar NAME --homepage URL --orcid ... 等参数覆盖配置。"
+            )
+        if not homepage and profile.orcid:
+            self._record(
+                trigger="输入配置告警",
+                observation="目标学者未提供主页，仅用 ORCID 与姓名/机构消歧",
+                action="继续运行；作者档案由 ORCID 反查，主页作品列表这一路跳过",
+                before="主页 + ORCID 双线索",
+                after="仅 ORCID 单线索（召回可能略低）",
+                phase="preflight",
+            )
+        if not homepage and not profile.orcid and affiliation:
+            self._record(
+                trigger="输入配置告警",
+                observation=f"目标学者只给了姓名与机构（{affiliation}），没有主页与 ORCID",
+                action="继续运行；以机构 + 姓名在 OpenAlex/S2 检索并做同名打分，结论里标注置信度偏低",
+                before="主页 / ORCID 锚点",
+                after="姓名 + 机构弱锚点（同名风险与漏检率上升）",
+                phase="preflight",
             )
         if not getattr(self.llm, "api_key", None) and not self.config.get(
             "judgment.allow_heuristic", False
@@ -289,7 +312,16 @@ class CitationAgent:
             if collect_only:
                 return summary
         if not selected:
-            raise RuntimeError("没有稳定入选的代表作，请检查消歧表、排名和检索预算")
+            # 换学者时可能出现"机构与姓名都没对上任何候选"（例如超常见姓名 + 机构英文名缺失）。
+            # 这时不中断，产出空证据报告并明确写清未确证原因，交由用户补充 ORCID/主页后重跑。
+            self._record(
+                trigger="代表性论文为空",
+                observation="候选池里没有通过消歧的代表作（姓名/机构线索不足或同名者过多）",
+                action="跳过引用检索与判定，直接产出空证据结果，并在结论与校验里标注“未确证”",
+                before="代表作 Top-k",
+                after="空集（置信度低）",
+                phase="select",
+            )
         fixture_map = {}
 
         # Stage 2+3 定位 + 判定：按 (target, sources) 成对迭代

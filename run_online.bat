@@ -1,5 +1,6 @@
 @echo off
-rem One-click online run: crawl the live APIs, then open the dashboard.
+rem One-click entry: open the launcher first. Nothing is crawled until the user
+rem fills in the scholar and range and presses "开始分析" in the browser.
 rem Needs .env with LLM key + contacts; see docs\api_setup.md
 setlocal
 chcp 65001 >nul
@@ -10,15 +11,12 @@ set "PYTHON=py -3"
 py -3 -c "import sys" >nul 2>&1
 if errorlevel 1 set "PYTHON=python"
 
-echo [1/2] running online corpus (this takes minutes) ...
-%PYTHON% -m citation_agent.cli run --config configs\chenlu.yaml --corpus online --out outputs\live_show
+echo Opening launcher (no crawling yet) ...
+%PYTHON% -m citation_agent.dashboard_view --new
 if errorlevel 1 (
   echo.
-  echo Run failed. Check outputs\live_show and outputs\_logs for details.
+  echo Failed to open the launcher. Check the message above.
   pause
   exit /b 1
 )
-
-echo [2/2] opening dashboard ...
-%PYTHON% -m citation_agent.dashboard_view --run outputs\live_show
 exit /b 0
