@@ -19,10 +19,10 @@ scholar:
 
 budget:
   max_searches: 200
-  max_downloads: 80
+  max_downloads: 160
   max_identity_calls: 1200
   max_llm_calls: 2000
-  max_wall_seconds: 1800
+  max_wall_seconds: 2700
 
 http:
   max_retries: 3
@@ -119,8 +119,7 @@ report:
   # 路径指向 examples/ 下的副本——outputs/ 被 .gitignore 排除，只留 outputs 路径的话，
   # 换台机器 clone 后报告第六节会静默消失。
   eval_reports:
-    - examples/eval/eval_pdf_gold/eval_report.json
     - examples/eval/eval_pdf_gold/eval_report_llm.json
-    - outputs/eval/eval_report.json
+    - examples/eval/eval_pdf_gold/eval_report.json
   # 消融与对照（加分项 3）：由 evaluate --ablations 生成，存在即渲染进报告
   ablation_report: outputs/eval/ablation_report.json

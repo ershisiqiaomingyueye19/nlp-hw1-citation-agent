@@ -249,6 +249,16 @@ def _cmd_republish(args: argparse.Namespace) -> int:
     eval_results = None
     if (run / "eval.json").is_file():
         eval_results = load("eval.json", None)
+    else:
+        # 旧运行目录没有 eval.json：按配置里登记的评测产物补一份，保证"系统评测"不空着
+        try:
+            from .config import load_config
+            from .report.publish import load_eval_reports
+
+            cfg = load_config(args.config)
+            eval_results = load_eval_reports(cfg, Path(args.config).resolve().parent.parent) or None
+        except Exception:  # noqa: BLE001 - 补不到就不显示，不影响重渲染
+            eval_results = None
     html = render_dashboard(
         profile=profile,
         representatives=representatives,
@@ -574,6 +584,11 @@ def main(argv: list[str] | None = None) -> int:
         "republish", help="只重渲染某次运行的 dashboard.html（模板或脚本改过时用）"
     )
     republish_parser.add_argument("--run", required=True, help="运行目录，如 outputs/live_v21")
+    republish_parser.add_argument(
+        "--config",
+        default="configs/chenlu.yaml",
+        help="运行配置，用于补齐旧运行目录缺失的评测报告",
+    )
     republish_parser.set_defaults(func=_cmd_republish)
 
     args = parser.parse_args(argv)

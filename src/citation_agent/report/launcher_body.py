@@ -1,0 +1,192 @@
+"""启动台页面正文模板：内容与样式分离，占位符在渲染时替换。"""
+
+BODY = r"""<nav class="nav"><div class="nav-inner">
+  <a class="brand" href="#top"><span class="mark">CA</span><span>Citation Agent<em>学者引用影响力智能体</em></span></a>
+  <span class="nav-links">
+    <a href="#quickstart">快速开始</a>
+    <a href="#form-card">开始分析</a>
+    <a href="#runs-card">运行记录</a>
+    <a href="#artifacts">产出物</a>
+    <a href="/docs/methodology.md">口径文档</a>
+  </span>
+</div></nav>
+
+<header class="hero" id="top">
+  <div class="hero-inner">
+    <div>
+      <span class="kicker"><i></i>NLP 课程作业 · 端到端智能体</span>
+      <h1>输入一位学者，<br>沿着引用链找出<span>真实影响力</span></h1>
+      <div class="sub">运行时联网召回代表作与施引文献，逐条读正文、定位引用语境、判定引用性质，
+        再把每条结论溯源回原文。没有本地预置语料，也没有预填结论。</div>
+      <div class="badges">
+        __LLM__
+        <span class="badge">Python 3.12</span>
+        <span class="badge ok">240 tests passed</span>
+        <span class="badge">MIT License</span>
+      </div>
+      <div class="hero-actions">
+        <a class="btn primary" href="#form-card">开始一次分析 →</a>
+        <a class="btn ghost" href="/runs/test_yukai/dashboard.html" target="_blank" rel="noopener">查看示例看板</a>
+        <a class="btn ghost" href="/docs/methodology.md" target="_blank" rel="noopener">口径与实现</a>
+      </div>
+    </div>
+    <div class="term" id="quickstart">
+      <div class="term-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="term-title">快速开始</span>
+        <button class="copy" type="button" data-copy="pip install -r requirements.txt">复制</button>
+      </div>
+      <pre><span class="c"># 1 安装依赖（Python 3.10+）</span>
+pip install -r requirements.txt
+
+<span class="c"># 2 填接口密钥：模型服务 / OpenAlex / GitHub</span>
+cp .env.example .env
+
+<span class="c"># 3 跑一位学者，产物落在 outputs/&lt;名字&gt;</span>
+python -m citation_agent run \
+  --config configs/chenlu.yaml \
+  --corpus online \
+  --out outputs/chenlu
+
+<span class="c"># 4 起本地服务，浏览器里看看板与缓存</span>
+open_dashboard.bat</pre>
+    </div>
+  </div>
+</header>
+
+<div class="stats"><div class="stats-inner">
+  <div class="stat"><b>6</b><span>运行时数据源（OpenAlex / S2 / Crossref / ORCID / GitHub / dblp）</span></div>
+  <div class="stat"><b>8</b><span>引用性质类别，逐条由模型判定</span></div>
+  <div class="stat"><b>__RUNCOUNT__</b><span>已完成运行</span></div>
+  <div class="stat"><b>__LASTEVID__</b><span>最近一次运行的正文证据</span></div>
+</div></div>
+
+<main>
+  <section class="features">
+    <div class="feature"><span class="icon">◎</span><h3>运行时抓取</h3>
+      <p>候选论文、施引文献、PDF 全文都在这一轮现场获取；接口挂了就记失败原因，不拿旧数据顶替。</p></div>
+    <div class="feature"><span class="icon">⌕</span><h3>逐条可回查</h3>
+      <p>每条证据带页码、章节、原文短引；短引逐字回核，点开就是施引论文原文。</p></div>
+    <div class="feature"><span class="icon">⇄</span><h3>多源交叉核验</h3>
+      <p>身份用 ORCID 与机构对齐，引用意图与 h-index 作旁证；冲突时保留分歧，不强行合并。</p></div>
+  </section>
+
+  <div class="layout">
+    <section class="card" id="form-card">
+      <h2><span class="step">1</span>学者与调查范围</h2>
+      <p class="lead">姓名必填；机构、主页、ORCID 至少给一项。给得越具体，同名消歧越稳。</p>
+      <form onsubmit="return false">
+        <div class="field">
+          <label for="name">学者姓名 <span class="opt">必填</span></label>
+          <input id="name" placeholder="例如 陈露 / Geoffrey Hinton">
+          <span class="tip">中文、英文、带中间名都可以</span>
+        </div>
+        <div class="field">
+          <label for="affiliation">机构</label>
+          <input id="affiliation" placeholder="例如 上海交通大学 / SJTU">
+          <span class="tip">用于排除同名作者</span>
+        </div>
+        <div class="field">
+          <label for="homepage">主页 / 教师页 <span class="opt">可选</span></label>
+          <input id="homepage" placeholder="https://...">
+          <span class="tip">有教师页时作品列表召回更全</span>
+        </div>
+        <div class="field">
+          <label for="orcid">ORCID <span class="opt">可选</span></label>
+          <input id="orcid" placeholder="0000-0000-0000-0000">
+          <span class="tip">最硬的身份锚点</span>
+        </div>
+        <div class="field">
+          <label for="year_from">起始年份</label>
+          <input id="year_from" type="number" min="1950" max="2030" placeholder="2015">
+        </div>
+        <div class="field">
+          <label for="year_to">截止年份</label>
+          <input id="year_to" type="number" min="1950" max="2030" placeholder="2026">
+        </div>
+
+        <details class="advanced">
+          <summary>高级选项：署名词形、研究主题、高被引门槛</summary>
+          <div class="inner">
+            <div class="field">
+              <label for="variants">其他署名词形 <span class="opt">逗号分隔</span></label>
+              <input id="variants" placeholder="Lu Chen, L. Chen">
+              <span class="tip">中文名常有英文署名，补上可减少漏检</span>
+            </div>
+            <div class="field">
+              <label for="hindex">高被引门槛（h-index）</label>
+              <input id="hindex" type="number" min="0" max="300" placeholder="40">
+              <span class="tip">只影响"高被引引用者"标注</span>
+            </div>
+            <div class="field wide">
+              <label for="focus">研究主题关键词 <span class="opt">逗号分隔，可留空</span></label>
+              <input id="focus" placeholder="language, dialogue, SQL, reasoning">
+              <span class="tip">只用于同名论文的题目过滤，不参与代表作排序</span>
+            </div>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button id="start" class="btn primary" type="button">
+            <span class="spinner"></span><span id="start-label">开始分析</span>
+          </button>
+          <button id="fill" class="btn ghost" type="button">填入默认学者</button>
+          <button id="clear" class="btn ghost" type="button">清空</button>
+        </div>
+      </form>
+      <div id="hint-box" class="alert" style="display:none"></div>
+    </section>
+
+    <div>
+      <section class="card" id="progress-card">
+        <h2><span class="step">2</span>运行进度</h2>
+        <p class="lead">后台任务实时计数；跑完直接从这里打开看板与报告。</p>
+        <div class="progress-head">
+          <span id="st-pill" class="pill"><span class="dot"></span>未开始</span>
+          <span class="elapsed" id="elapsed" style="display:none"><span id="st-elapsed"></span></span>
+        </div>
+        <div class="bar" id="bar"><i></i></div>
+        <div class="metrics">
+          <div class="metric"><div class="k">候选判定</div><div class="v"><span id="st-decisions">0</span><span class="u">条</span></div></div>
+          <div class="metric"><div class="k">正文证据</div><div class="v"><span id="st-evidence">0</span><span class="u">条</span></div></div>
+          <div class="metric"><div class="k">调查范围</div><div class="v" id="st-range" style="font-size:14px">—</div></div>
+        </div>
+        <div id="result" class="result"></div>
+        <details class="log-box">
+          <summary><span>运行日志（末尾 4000 字符）</span><span style="color:#8b949e">展开</span></summary>
+          <pre class="log" id="log">等待开始。这里会显示后台任务的标准输出。</pre>
+        </details>
+      </section>
+
+      <section class="card" id="runs-card">
+        <h2><span class="step">3</span>运行记录</h2>
+        <p class="lead">同一目录下的看板与报告，都出自这一轮抓取。</p>
+        <div class="table-wrap">
+          <table class="runs"><thead><tr><th>运行目录</th><th>时间</th><th>证据</th><th>页面</th></tr></thead>
+            <tbody id="runs-body">__ROWS__</tbody></table>
+        </div>
+      </section>
+
+      <section class="card" id="artifacts">
+        <h2><span class="step">i</span>一轮跑完得到什么</h2>
+        <p class="lead">产物可直接复核，也可整段贴进报告。</p>
+        <div class="artifacts">
+          <div class="artifact"><b>dashboard.html</b><span>关系图、打分、证据原文</span></div>
+          <div class="artifact"><b>report.md / .html</b><span>结论文字版</span></div>
+          <div class="artifact"><b>evidence.json / .csv</b><span>结构化证据，可校验</span></div>
+          <div class="artifact"><b>decisions.jsonl</b><span>筛选与判定留痕</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>缓存只存程序自己抓到的接口响应与论文原文，检索与判定每轮重做。</span>
+  <span class="sep">·</span>
+  <a href="/docs/methodology.md">口径与实现</a>
+  <span class="sep">·</span>
+  <a href="/launcher.html">刷新首页</a>
+</footer>
+<script>const DEFAULT_SCHOLAR = __DEFAULT__;</script>
+<script>__JS__</script>"""

@@ -167,3 +167,87 @@ def test_tei_has_biblio_anchors_accepts_both_labels():
     assert tei_has_biblio_anchors(_GROBID_TEI.format(ref_type="bibr")) is True
     assert tei_has_biblio_anchors(_GROBID_TEI.format(ref_type="biblio")) is True
     assert tei_has_biblio_anchors(_GROBID_TEI.format(ref_type="figure")) is False
+
+
+# ------------------------------------ 正文枚举句不能被当成表格行误杀
+
+
+def test_prose_with_many_brackets_is_not_dropped_as_table():
+    """Related Work 里常见的枚举句有 4+ 个标记，但仍是有内容的正文句子。"""
+    sentences = [
+        SpanSentence(
+            sentence_id=1,
+            text=(
+                "Works such as RATSQL [1], LGESQL [23], R2SQL [24], SDSQL [3], "
+                "S2SQL [25], and STAR [26] refine structural reasoning in text-to-SQL."
+            ),
+            section_title="2 Related Work",
+            paragraph=0,
+            page=2,
+            char_start=0,
+            char_end=160,
+        )
+    ]
+    document = ParsedDocument(
+        source_id="s3",
+        sentences=sentences,
+        references={},
+        structured=False,
+        text=sentences[0].text,
+    )
+    points = locate_target_citations(
+        document, "LGESQL: Line Graph Enhanced Text-to-SQL Model", 2021, first_author="Cao"
+    )
+    assert len(points) == 1
+    assert points[0].match_method == "keyword"
+
+
+# ------------------------------- 正文只写编号时靠参考文献条目反查语境
+
+
+def _number_only_document() -> ParsedDocument:
+    sentences = [
+        SpanSentence(
+            sentence_id=1,
+            text="Following the semantic parser of [7], our encoder adds a relation graph.",
+            section_title="3 Method",
+            paragraph=0,
+            page=5,
+            char_start=0,
+            char_end=80,
+        ),
+        SpanSentence(
+            sentence_id=2,
+            text="[7] Lu Chen, et al. Target Paper: A Study of Something. ACL, 2022.",
+            section_title="References",
+            paragraph=0,
+            page=12,
+            char_start=81,
+            char_end=155,
+        ),
+    ]
+    return ParsedDocument(
+        source_id="s4",
+        sentences=sentences,
+        references={},
+        structured=False,
+        text=" ".join(s.text for s in sentences),
+    )
+
+
+def test_number_only_citation_is_located_via_reference_entry():
+    points = locate_target_citations(
+        _number_only_document(), "Target Paper: A Study of Something", 2022, first_author="Lu Chen"
+    )
+    assert len(points) == 1
+    assert points[0].match_method == "ref_entry"
+    assert points[0].is_approx is False
+
+
+def test_number_only_citation_rejects_other_reference():
+    document = _number_only_document()
+    document.sentences[1].text = "[7] Other Author. A Completely Different Work. ACL, 2022."
+    points = locate_target_citations(
+        document, "Target Paper: A Study of Something", 2022, first_author="Lu Chen"
+    )
+    assert points == []

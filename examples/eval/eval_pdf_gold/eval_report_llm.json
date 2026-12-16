@@ -1,10 +1,10 @@
 {
   "n": 34,
   "mode": "llm",
-  "macro_f1": 0.4665,
+  "macro_f1": 0.5752,
   "macro_f1_ci95": [
-    0.3539,
-    0.7656
+    0.4156,
+    0.875
   ],
   "quote_fidelity": 1.0,
   "per_class": [
@@ -22,31 +22,31 @@
       "recall": 0.0,
       "f1": 0.0,
       "support": 1,
-      "predicted": 1
-    },
-    {
-      "label": "result_positive",
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "support": 2,
       "predicted": 0
     },
     {
+      "label": "result_positive",
+      "precision": 0.5,
+      "recall": 0.5,
+      "f1": 0.5,
+      "support": 2,
+      "predicted": 2
+    },
+    {
       "label": "data_reuse",
-      "precision": 0.875,
-      "recall": 0.7778,
-      "f1": 0.8235,
+      "precision": 1.0,
+      "recall": 0.6667,
+      "f1": 0.8,
       "support": 9,
-      "predicted": 8
+      "predicted": 6
     },
     {
       "label": "comparison",
-      "precision": 1.0,
-      "recall": 0.4286,
-      "f1": 0.6,
+      "precision": 0.8,
+      "recall": 0.5714,
+      "f1": 0.6667,
       "support": 7,
-      "predicted": 3
+      "predicted": 5
     },
     {
       "label": "background",
@@ -70,13 +70,13 @@
       "recall": 0.0,
       "f1": 0.0,
       "support": 0,
-      "predicted": 2
+      "predicted": 1
     }
   ],
   "label_accuracy": {
-    "object": 0.6765,
-    "function": 0.7353,
-    "stance": 0.9118
+    "object": 0.8529,
+    "function": 0.7647,
+    "stance": 0.8824
   },
   "confusion_matrix": {
     "method_adopt": {
@@ -101,8 +101,8 @@
     },
     "result_positive": {
       "method_adopt": 0,
-      "method_extend": 1,
-      "result_positive": 0,
+      "method_extend": 0,
+      "result_positive": 1,
       "data_reuse": 0,
       "comparison": 0,
       "background": 1,
@@ -113,8 +113,8 @@
       "method_adopt": 0,
       "method_extend": 0,
       "result_positive": 0,
-      "data_reuse": 7,
-      "comparison": 0,
+      "data_reuse": 6,
+      "comparison": 1,
       "background": 2,
       "negative": 0,
       "unclear": 0
@@ -122,12 +122,12 @@
     "comparison": {
       "method_adopt": 1,
       "method_extend": 0,
-      "result_positive": 0,
-      "data_reuse": 1,
-      "comparison": 3,
+      "result_positive": 1,
+      "data_reuse": 0,
+      "comparison": 4,
       "background": 0,
       "negative": 0,
-      "unclear": 2
+      "unclear": 1
     },
     "background": {
       "method_adopt": 0,
@@ -164,7 +164,7 @@
     {
       "id": "G010",
       "gold_category": "result_positive",
-      "pred_category": "method_extend",
+      "pred_category": "background",
       "gold_labels": {
         "object": "result",
         "function": "use",
@@ -172,11 +172,11 @@
       },
       "pred_labels": {
         "object": "method",
-        "function": "extend",
-        "stance": "positive"
+        "function": "background",
+        "stance": "neutral"
       },
       "source": "llm",
-      "reason": "The sentence explicitly states that LGESQL and SADGA 'further improve' the approach by applying graph neural networks, indicating an extension of the method. The positive stance is supported by the phrase 'further improve' and the subsequent claim of achieving higher accuracy."
+      "reason": "该句属于相关工作段落中的模型罗列，客观介绍LGESQL和SADGA对RAT-SQL方法的改进，没有本文自己的实验或对照动作，因此判为background。"
     },
     {
       "id": "G011",
@@ -193,7 +193,24 @@
         "stance": "neutral"
       },
       "source": "llm",
-      "reason": "句子客观介绍HTML数据来源，未出现evaluate/train/use/build等采用性动词，属于背景介绍。"
+      "reason": "句子客观介绍数据来源（WebSRC）的构成，未出现evaluate/train/use/build等采用性动词，属于背景介绍。"
+    },
+    {
+      "id": "G015",
+      "gold_category": "data_reuse",
+      "pred_category": "comparison",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "句子明确提到'Performance Comparison'，且表格中列出了多个被引方法（如LayoutLMv3、MarkupLM、WebLM）与本文方法（AXE）进行对比，属于实验对照，符合comparison判定条件。"
     },
     {
       "id": "G019",
@@ -210,24 +227,7 @@
         "stance": "neutral"
       },
       "source": "llm",
-      "reason": "The sentence merely lists datasets and describes their purpose, without any verbs indicating adoption, evaluation, or comparison. Therefore, it is classified as background with neutral stance."
-    },
-    {
-      "id": "G026",
-      "gold_category": "result_positive",
-      "pred_category": "background",
-      "gold_labels": {
-        "object": "result",
-        "function": "use",
-        "stance": "positive"
-      },
-      "pred_labels": {
-        "object": "result",
-        "function": "background",
-        "stance": "positive"
-      },
-      "source": "llm",
-      "reason": "The sentence describes ChemDFM's performance positively, but does not indicate that the authors adopted or compared with its method. It is an objective introduction of the cited work's results, so object=result, function=background, stance=positive."
+      "reason": "The sentence merely lists datasets and describes their purpose, without any adoption or comparison verbs like evaluate, train, use, or build. Therefore, it is a background description of data."
     },
     {
       "id": "G029",
@@ -244,24 +244,24 @@
         "stance": "positive"
       },
       "source": "llm",
-      "reason": "明确采用被引方法（ASL）作为监督损失，未提及改进，属于方法采用；同时指出其有效性，故stance为positive。"
+      "reason": "明确采用被引方法（ASL）且未提及改动，属于 method_adopt；同时指出其有效性，stance 为 positive。"
     },
     {
       "id": "G030",
       "gold_category": "comparison",
-      "pred_category": "data_reuse",
+      "pred_category": "result_positive",
       "gold_labels": {
         "object": "method",
         "function": "compare",
         "stance": "neutral"
       },
       "pred_labels": {
-        "object": "data",
+        "object": "result",
         "function": "use",
-        "stance": "neutral"
+        "stance": "positive"
       },
       "source": "llm",
-      "reason": "The sentence indicates that results are shown for a specific model (ChemDFM-v2.0-14B) from the cited work, implying the use of that model's data or outputs for illustration, without adopting or extending its method. This aligns with data_reuse (rule 3) as it involves using the cited work's data/results for evaluation or demonstration."
+      "reason": "句子提到展示ChemDFM-v2.0-14B的代表性结果，属于引用其结果，且未明确批评，故stance为positive。"
     },
     {
       "id": "G031",
@@ -278,24 +278,7 @@
         "stance": "positive"
       },
       "source": "llm",
-      "reason": "作者直接选用ChemDFM-v1.5-8B作为基础模型，属于采用被引方法，且明确说明其性能优秀，因此stance为positive。"
-    },
-    {
-      "id": "G033",
-      "gold_category": "comparison",
-      "pred_category": "unclear",
-      "gold_labels": {
-        "object": "method",
-        "function": "compare",
-        "stance": "neutral"
-      },
-      "pred_labels": {
-        "object": "none",
-        "function": "background",
-        "stance": "unclear"
-      },
-      "source": "llm_fallback",
-      "reason": "引用句仅为表格数据，未提及任何具体被引文献，也没有采用、比较或评价某篇论文的方法、数据或结果，因此无法判断引用关系，按规则输出none/background/unclear。"
+      "reason": "明确采用被引模型作为基础模型，未提及改进，属于方法采用；同时正面评价其性能，stance为positive。"
     },
     {
       "id": "G034",
@@ -312,7 +295,7 @@
         "stance": "unclear"
       },
       "source": "llm",
-      "reason": "该引用句仅描述表格内容，未提及具体被引论文或采用、比较、扩展等行为，无法判断引用关系。"
+      "reason": "该引用句是表格标题，没有谓语动词，无法判断具体的引用关系，因此按规则7判为unclear。"
     }
   ]
 }

@@ -430,7 +430,7 @@ def cache_status(run_dir: Path | None) -> dict:
         "fulltext": pdfs,
         "snapshot": snapshot,
         "run": str(run_dir) if run_dir else "",
-        "policy": "缓存只保存程序自己抓到的接口响应与耗时较长的论文原文；候选检索、语境定位、引用判定仍由智能体在运行时完成。",
+        "policy": "只存程序自己抓到的接口响应与论文原文，候选检索与判定都在运行时完成。",
     }
 
 

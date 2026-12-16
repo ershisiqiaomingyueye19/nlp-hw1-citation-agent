@@ -88,15 +88,24 @@ def _short_title(title: str, limit: int = 22) -> str:
     return head if len(head) <= limit else head[: limit - 1] + "…"
 
 
+def _author_short(authors) -> str:
+    """作者串取第一作者姓 + 等；接口给的是 "Given Family" 或单串姓名。"""
+    names = [a for a in (authors or []) if a]
+    if not names:
+        return ""
+    first = names[0].replace(",", " ").split()
+    surname = first[-1] if first else names[0]
+    return surname + (" 等" if len(names) > 1 else "")
+
+
 def _graph(representatives, evidence, sources=None) -> str:
-    """代表作在内环、施引文献在外环的关系图；节点带来源元数据，前端可悬停、点选、缩放。"""
+    """代表作在内环、施引文献在外环。每个节点都带可读标签与完整元数据。"""
     reps = [r for r in representatives if r.selected]
     if not reps:
         return "<p class='muted'>本轮没有入选代表作，无法绘图。</p>"
     meta = {s.source_id: s for s in (sources or [])}
-    width, height = 1040, 640
+    width, height = 980, 720
     cx, cy = width / 2, height / 2
-    labels: list[tuple[float, str, str, float, str]] = []
     by_target: dict[str, list] = {r.paper.paper_id: [] for r in reps}
     seen: set[tuple[str, str]] = set()
     for item in evidence:
@@ -117,7 +126,7 @@ def _graph(representatives, evidence, sources=None) -> str:
 
     n = len(reps)
     span = 2 * math.pi / max(1, n)
-    rep_r = 96 if n > 1 else 0
+    rep_r = 104 if n > 1 else 0
     parts = [
         f'<svg id="graph-svg" viewBox="0 0 {width} {height}" class="graph" role="img" '
         'aria-label="代表作与施引文献关系图">',
@@ -126,102 +135,102 @@ def _graph(representatives, evidence, sources=None) -> str:
         f'<rect width="{width}" height="{height}" fill="url(#dots)" opacity="0.55"/>',
         '<g id="gviewport">',
     ]
-    # 内环参考圈
     if n > 1:
         parts.append(
             f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{rep_r}" fill="none" stroke="#cfd8e3" '
             'stroke-dasharray="4 6" stroke-width="1"/>'
         )
-    label_count = 0
+    labels: list[tuple[float, float, str, str, float, float, str]] = []
+    cat_count = {cat: 0 for cat in CATEGORY_LABEL}
     for index, item in enumerate(reps):
         paper = item.paper
         base = -math.pi / 2 + index * span if n > 1 else -math.pi / 2
         rx = cx + rep_r * math.cos(base) if n > 1 else cx
         ry = cy + rep_r * math.sin(base) if n > 1 else cy
         items = sorted(by_target.get(paper.paper_id, []), key=weight, reverse=True)
-        index_label = 0
         parts.append(
-            f'<circle class="rep-halo" cx="{rx:.1f}" cy="{ry:.1f}" r="46" fill="#0b4f9e" opacity="0.06"/>'
+            f'<circle class="rep-halo" cx="{rx:.1f}" cy="{ry:.1f}" r="52" fill="#0b4f9e" opacity="0.06"/>'
         )
         for k, ev in enumerate(items):
             extra = 0 if len(items) == 1 else (k / (len(items) - 1) - 0.5)
-            angle = base + extra * span * 0.86
+            angle = base + extra * span * 0.92
             hot_title = bool((ev.identity or {}).get("titles"))
             src = meta.get(ev.source_id)
             influential = bool(src and src.s2_influential)
             frac = 0.5 if len(items) == 1 else k / (len(items) - 1)
-            radius = 168 + 104 * math.sqrt(frac) + (10 if hot_title else 0) + (4 if influential else 0)
+            radius = 168 + 118 * math.sqrt(frac) + (11 if hot_title else 0) + (5 if influential else 0)
             x, y = rx + radius * math.cos(angle), ry + radius * math.sin(angle)
             color = CATEGORY_COLOR.get(ev.category, "#8c959f")
-            node_r = 5.2 + (2.4 if hot_title else 0) + (1.6 if influential else 0)
+            cat_count[ev.category] = cat_count.get(ev.category, 0) + 1
+            node_r = 5.4 + (2.6 if hot_title else 0) + (1.6 if influential else 0)
             href = ev.link or (src.url if src else "")
-            authors = ", ".join((src.authors or [])[:3]) if src else ""
+            authors_full = ", ".join((src.authors or [])[:3]) if src else ""
+            if src and len(src.authors or []) > 3:
+                authors_full += " 等"
             titles = ", ".join(ev.identity.get("titles") or [])
+            short_authors = _author_short(src.authors if src else [])
+            year = str(src.year) if (src and src.year) else ""
+            quote = (ev.context or ev.quote or "").replace("\n", " ").strip()
             parts.append(
                 f'<line x1="{rx:.1f}" y1="{ry:.1f}" x2="{x:.1f}" y2="{y:.1f}" '
                 f'stroke="{color}" stroke-opacity="{0.5 if hot_title else 0.22}" '
-                f'stroke-width="{2 if hot_title else 1}"/>'
+                f'stroke-width="{2.2 if hot_title else 1}"/>'
             )
             parts.append(
                 f'<g class="gnode" data-src="{_e(ev.source_id)}" data-cat="{_e(ev.category)}" '
                 f'data-rep="{_e(paper.paper_id)}" data-title="{_e(src.title if src else ev.source_id)}" '
-                f'data-year="{_e(src.year if src else "")}" data-venue="{_e(src.venue if src else "")}" '
-                f'data-authors="{_e(authors)}" data-titles="{_e(titles)}" '
+                f'data-year="{_e(year)}" data-venue="{_e(src.venue if src else "")}" '
+                f'data-authors="{_e(authors_full)}" data-titles="{_e(titles)}" '
                 f'data-h="{_e((ev.identity or {}).get("h_index") or "")}" '
-                f'data-label="{_e(CATEGORY_LABEL.get(ev.category, ev.category))}" '
-                f'data-link="{_e(href)}" tabindex="0">'
+                f'data-quote="{_e(quote[:280])}" data-link="{_e(href)}" '
+                f'data-label="{_e(CATEGORY_LABEL.get(ev.category, ev.category))}" tabindex="0">'
                 f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{node_r:.1f}" fill="{color}" '
                 f'stroke="#fff" stroke-width="{2 if hot_title else 1.2}"/>'
                 f"</g>"
             )
-            if (hot_title or index_label < 3) and label_count < 9:
-                index_label += 1
-                label_count += 1
-                text = _short_title(src.title if src else ev.source_id, 24)
-                anchor = "start" if math.cos(angle) >= 0 else "end"
-                dx = node_r + 7 if anchor == "start" else -(node_r + 7)
-                labels.append((y, x + dx, anchor, text, x, y, color))
+            text = " ".join(b for b in (short_authors, year) if b) or _short_title(
+                src.title if src else ev.source_id, 14
+            )
+            labels.append((y, x, ("start" if math.cos(angle) >= 0 else "end"), text, x, y, color))
         parts.append(
             f'<g class="rep-node" data-rep="{_e(paper.paper_id)}" tabindex="0">'
-            f'<circle cx="{rx:.1f}" cy="{ry:.1f}" r="34" fill="#0b4f9e" opacity="0.93"/>'
-            f'<text x="{rx:.1f}" y="{ry - 2:.1f}" text-anchor="middle" fill="#fff" '
-            f'font-size="11" font-weight="700">{_e(_short_title(paper.title, 12))}</text>'
+            f'<circle cx="{rx:.1f}" cy="{ry:.1f}" r="36" fill="#0b4f9e" opacity="0.93"/>'
+            f'<text x="{rx:.1f}" y="{ry - 3:.1f}" text-anchor="middle" fill="#fff" '
+            f'font-size="11" font-weight="700">{_e(_short_title(paper.title, 13))}</text>'
             f'<text x="{rx:.1f}" y="{ry + 13:.1f}" text-anchor="middle" fill="#c9dcff" '
-            f'font-size="9">{paper.citation_count} 被引 · {paper.year}</text>'
+            f'font-size="9.5">{paper.citation_count} 被引 · {paper.year}</text>'
             f"</g>"
         )
-    # 标签防重叠：左右两列各自按 y 排序后错开，顶部/底部留出安全边距
-    for anchor in ("start", "end"):
-        column = sorted([lb for lb in labels if lb[2] == anchor], key=lambda lb: lb[0])
+    # 标签放到左右两侧的固定栏位：按节点纵坐标排序后等距排布，避免压住图形
+    for side, lanchor in ((0, "start"), (1, "end")):
+        column = sorted([lb for lb in labels if (lb[2] == "start") == (side == 0)], key=lambda lb: lb[0])
         if not column:
             continue
-        gap = 16.0
-        last = 14.0
-        placed = []
-        for lb in column:
-            ty = max(lb[0], last + gap)
-            placed.append((lb, ty))
-            last = ty
-        overflow = last - (height - 12)
-        if overflow > 0:
-            placed = [((lb), ty - overflow) for lb, ty in placed]
-        for (y0, lx, lanchor, text, nx, ny, color), ty in placed:
-            if abs(ty - y0) > 1.5:
-                parts.append(
-                    f'<line x1="{nx:.1f}" y1="{ny:.1f}" x2="{lx - (4 if lanchor == "start" else -4):.1f}" '
-                    f'y2="{ty - 3.5:.1f}" stroke="#c3ccd8" stroke-width="0.8" stroke-dasharray="2 3"/>'
-                )
+        gap = (height - 108) / max(1, len(column) - 1) if len(column) > 1 else 0
+        gap = min(24.0, gap)
+        total = gap * (len(column) - 1)
+        top = 54 + (height - 108 - total) / 2
+        text_x = 16 if side == 0 else width - 16
+        text_anchor = "start" if side == 0 else "end"
+        for i, (_y0, _lx, _lanchor, text, nx, ny, _color) in enumerate(column):
+            ty = top + i * gap
+            edge_x = 104 if side == 0 else width - 104
             parts.append(
-                f'<text class="nlabel" x="{lx:.1f}" y="{ty:.1f}" text-anchor="{lanchor}" '
-                f'font-size="10.5" fill="#3d4653">{_e(text)}</text>'
+                f'<path d="M{nx:.1f} {ny:.1f} L{edge_x:.1f} {ty - 3.5:.1f} L{text_x + (10 if side == 0 else -10):.1f} {ty - 3.5:.1f}" '
+                f'fill="none" stroke="#d5dde7" stroke-width="0.7" opacity="0.75"/>'
+            )
+            parts.append(
+                f'<text class="nlabel" x="{text_x}" y="{ty:.1f}" text-anchor="{text_anchor}" '
+                f'font-size="13" fill="#33404f">{_e(text)}</text>'
             )
     parts.append("</g></svg>")
     legend = "".join(
-        f'<span class="chip"><i style="background:{color}"></i>{_e(CATEGORY_LABEL[cat])}</span>'
+        f'<button class="chip legend-chip" type="button" data-cat="{cat}">'
+        f'<i style="background:{color}"></i>{_e(CATEGORY_LABEL[cat])}'
+        f'<b>{cat_count.get(cat, 0)}</b></button>'
         for cat, color in CATEGORY_COLOR.items()
     )
     total = sum(len(v) for v in by_target.values())
-    # 右侧「高影响力引用者」榜单：把图上最难看清的信息列成可点条目
     ranked: dict[str, dict] = {}
     for item in evidence:
         src = meta.get(item.source_id)
@@ -257,8 +266,9 @@ def _graph(representatives, evidence, sources=None) -> str:
             marks.append("已核验头衔")
         if info["influential"]:
             marks.append("S2 具影响力")
-        meta_bits = [b for b in (str(info["year"]), info["venue"]) if b]
-        detail = " · ".join(meta_bits + ([f"h-index {info['h']}"] if info["h"] else []))
+        venue = _short_title(info["venue"], 34) if info["venue"] else ""
+        bits = [b for b in (str(info["year"]), venue) if b]
+        detail = " · ".join(bits + ([f"h-index {info['h']}"] if info["h"] else []))
         rows.append(
             f'<button class="gl-item" type="button" data-src="{_e(sid)}" '
             f'data-title="{_e(info["title"])}">'
@@ -274,20 +284,22 @@ def _graph(representatives, evidence, sources=None) -> str:
         '<aside class="graph-side"><div class="side-head">高影响力引用者'
         '<span>按已核验头衔、S2 影响力、h-index 排序</span></div>'
         f'<div class="gl">{("".join(rows)) or "<p class=muted>本轮没有可排序的施引来源。</p>"}</div>'
-        '<p class="side-foot">点任一条只看它名下的证据；再点一次取消。</p></aside>'
+        '<p class="side-foot">点任一条，只看它名下的证据。</p></aside>'
     )
     toolbar = (
         '<div class="gtools">'
         '<button class="gbtn" type="button" data-graph="reset">重置视图</button>'
-        '<button class="gbtn" type="button" data-graph="labels">显示/隐藏标题</button>'
-        f'<span class="gmuted">节点 {total} 个 · 悬停看详情，点击只看该来源的证据</span>'
+        '<button class="gbtn" type="button" data-graph="labels">显示/隐藏标签</button>'
+        f'<span class="gmuted">{total} 篇已取得引用语境'
+        f'{f" / 共 {len(sources)} 篇施引来源" if sources else ""} · 悬停看标题、作者与短引</span>'
         "</div>"
     )
     return (
         '<div class="graph-panel">'
         f'<div class="graph-main"><div class="graph-wrap">{toolbar}{"".join(parts)}'
         f'<div id="gtip" class="gtip" hidden></div></div>'
-        f'<div class="legend">{legend}</div></div>'
+        f'<div class="legend" role="group" aria-label="按引用性质筛选">{legend}'
+        '<span class="legend-tip">点图例只看某一类</span></div></div>'
         f'{sidebar}</div>'
     )
 
@@ -414,21 +426,54 @@ def _eval_block(eval_results) -> str:
         return "<p class='muted'>未加载评测报告。</p>"
     first = eval_results[0] if isinstance(eval_results, list) else eval_results
     rows = [
-        ("macro-F1", f"{first.get('macro_f1', 0):.4f}"),
+        ("macro-F1", f"{first.get('macro_f1', 0):.3f}"),
         ("95% 区间", "–".join(f"{v:.3f}" for v in (first.get("macro_f1_ci95") or [])) or "—"),
-        ("短引忠实度", f"{first.get('quote_fidelity'):.4f}" if first.get("quote_fidelity") is not None else "—"),
-        ("样本量", str(first.get("n", "—"))),
+        ("短引忠实度", f"{first.get('quote_fidelity'):.0%}" if first.get("quote_fidelity") is not None else "—"),
+        ("标注条数", str(first.get("n", "—"))),
     ]
     cells = "".join(f"<div class='kpi small'><div class='kpi-label'>{_e(k)}</div>"
                     f"<div class='kpi-value'>{_e(v)}</div></div>" for k, v in rows)
+    dim_names = {"object": "研究对象", "function": "引用功能", "stance": "立场倾向"}
     labels = first.get("label_accuracy") or {}
     bars = "".join(
-        f"<div class='bar'><span>{_e(dim)}</span>"
+        f"<div class='bar'><span>{_e(dim_names.get(dim, dim))}</span>"
         f"<div class='bar-track'><i style='width:{float(value) * 100:.0f}%'></i></div>"
-        f"<b>{float(value):.2f}</b></div>"
+        f"<b>{float(value):.0%}</b></div>"
         for dim, value in labels.items()
     )
-    return f"<div class='kpis'>{cells}</div>{bars}"
+    per_class = first.get("per_class") or []
+    table = ""
+    if per_class:
+        def cell(row, key):
+            # 该类别没有标注样本时不是"判错"，只是没测到，显示为 —
+            if int(row.get("support") or 0) == 0:
+                return "<span class='muted'>—</span>"
+            return f"{float(row.get(key) or 0):.2f}"
+
+        body = "".join(
+            f"<tr><td>{_e(CATEGORY_LABEL.get(row.get('label'), row.get('label')))}</td>"
+            f"<td>{cell(row, 'precision')}</td>"
+            f"<td>{cell(row, 'recall')}</td>"
+            f"<td><b>{cell(row, 'f1')}</b></td>"
+            f"<td>{int(row.get('support') or 0)}</td></tr>"
+            for row in per_class
+        )
+        table = (
+            "<table class='table eval-table'><thead><tr><th>引用性质</th><th>精确率</th>"
+            "<th>召回率</th><th>F1</th><th>标注条数</th></tr></thead><tbody>"
+            f"{body}</tbody></table>"
+        )
+    mode = "模型判定" if first.get("mode") == "llm" else "关键词基线"
+    return (
+        f"<p class='eval-tag'><span class='pill'>{_e(mode)}</span>八类引用性质的判定结果，"
+        "混淆矩阵与逐条错误见报告</p>"
+        f"<div class='kpis kpis-4'>{cells}</div>"
+        f"<div class='eval-dims'>{bars}</div>"
+        f"{table}"
+        "<p class='footnote'>评测集是 <b>"
+        f"{_e(first.get('n', '—'))} 条来自真实论文正文的人工标注语境</b>；八类样本量不均，"
+        "宏 F1 的区间较宽，个别类别仅 1–2 条，单看某一类不足以说明整体水平。</p>"
+    )
 
 
 CSS = """
@@ -456,6 +501,8 @@ h1{margin:6px 0 8px;font-size:26px;line-height:1.35;letter-spacing:-.01em}
 main{padding:6px 32px 64px;max-width:1180px;margin:0 auto}
 section{margin:34px 0}
 .sec-head{display:flex;align-items:baseline;gap:10px;margin:0 0 14px}
+.sec-head h2{display:flex;align-items:center;gap:9px}
+.sec-head h2::before{content:"";width:3px;height:15px;border-radius:2px;background:var(--blue)}
 h2{font-size:18px;margin:0;letter-spacing:-.01em}
 .sec-head .hint{font-size:12.5px;color:var(--muted)}
 h3{font-size:15px;margin:0;line-height:1.45}
@@ -538,9 +585,18 @@ h4{font-size:14px;margin:16px 0 8px}
   pointer-events:none}
 .gtip b{display:block;font-size:13px;margin-bottom:4px;font-weight:600}
 .gtip .row{color:#c6d0dd}
+.gtip .quote{margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.09);
+  color:#e7edf6;font-size:12px;line-height:1.6;max-height:118px;overflow:hidden}
 .gtip .tag{display:inline-block;border-radius:5px;padding:0 6px;font-size:11px;margin-right:6px;
   background:rgba(255,255,255,.14)}
-.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);margin-top:10px}
+.legend{display:flex;flex-wrap:wrap;gap:7px;font-size:12px;color:var(--muted);margin-top:10px;
+  align-items:center}
+.legend-chip{font:inherit;cursor:pointer;background:#fff;transition:border-color .15s,background .15s}
+.legend-chip b{font-weight:600;color:#8a94a3;font-variant-numeric:tabular-nums}
+.legend-chip:hover{border-color:var(--blue);color:var(--blue)}
+.legend-chip.on{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:600}
+.legend-chip.on b{color:var(--blue)}
+.legend-tip{font-size:11.5px;color:#9aa5b4}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
   border-radius:999px;padding:2px 9px;font-size:12px;background:#fff;color:#425466}
 .chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
@@ -583,6 +639,11 @@ h4{font-size:14px;margin:16px 0 8px}
 .footnote{color:#8a94a3;font-size:12px;line-height:1.7;margin:10px 0 0}
 .bar{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:12px}
 .bar span{width:64px;color:var(--muted)}
+.kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.eval-dims{margin:16px 0 14px;max-width:520px}
+.eval-table{max-width:640px;margin-bottom:4px}
+.clink{font-size:12.5px;color:var(--blue);text-decoration:none;margin-left:auto;align-self:center}
+.clink:hover{text-decoration:underline}
 .bar-track{flex:1;height:8px;background:#eef1f6;border-radius:999px;overflow:hidden}
 .bar-track i{display:block;height:100%;background:#2da44e}
 .bar b{font-variant-numeric:tabular-nums}
@@ -599,8 +660,9 @@ footer .foot-inner{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;ga
 .cbtn:hover{border-color:var(--blue);color:var(--blue);background:#fbfdff}
 .cbtn:disabled{opacity:.5;cursor:not-allowed}
 pre.cache-log{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px;
-  font-size:12px;line-height:1.65;white-space:pre-wrap;margin:10px 0 0;font-family:var(--mono);
+  font-size:12.5px;line-height:1.7;white-space:pre-wrap;margin:10px 0 0;font-family:var(--font);
   color:#42505f;max-height:240px;overflow:auto}
+#cache-log[hidden]{display:none}
 @media (max-width:1180px){
   .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
@@ -640,8 +702,17 @@ function apply(){
   document.querySelectorAll('.gl-item').forEach(it => {
     it.classList.toggle('on', !!activeSource && it.dataset.src === activeSource);
   });
+  document.querySelectorAll('.legend-chip').forEach(ch => {
+    ch.classList.toggle('on', !!catSel.value && ch.dataset.cat === catSel.value);
+  });
 }
 [q, repSel, catSel].forEach(el => el && el.addEventListener('input', apply));
+document.querySelectorAll('.legend-chip').forEach(ch => {
+  ch.addEventListener('click', () => {
+    catSel.value = (catSel.value === ch.dataset.cat) ? '' : ch.dataset.cat;
+    apply();
+  });
+});
 
 // ---- 关系图：缩放 / 拖动 / 悬停详情 / 点选来源 ----
 const svg = document.getElementById('graph-svg');
@@ -649,7 +720,8 @@ const vp = document.getElementById('gviewport');
 const tip = document.getElementById('gtip');
 if(svg && vp){
   let scale = 1, tx = 0, ty = 0, drag = null;
-  const W = 1040, H = 640;
+  const vb = (svg.getAttribute('viewBox') || '0 0 980 720').split(/\s+/).map(Number);
+  const W = vb[2] || 980, H = vb[3] || 720;
   function paint(){ vp.setAttribute('transform', `translate(${tx} ${ty}) scale(${scale})`); }
   function resetView(){ scale = 1; tx = 0; ty = 0; paint(); }
   svg.addEventListener('wheel', e => {
@@ -682,16 +754,19 @@ if(svg && vp){
 
   function showTip(node, e){
     if(!tip) return;
-    const rows = [];
-    if(node.dataset.year) rows.push(node.dataset.year + (node.dataset.venue ? ' · ' + node.dataset.venue : ''));
-    if(node.dataset.authors) rows.push(node.dataset.authors);
-    if(node.dataset.titles) rows.push('头衔：' + node.dataset.titles);
-    else if(node.dataset.h) rows.push('h-index ' + node.dataset.h);
-    tip.innerHTML = '<b>' + (node.dataset.title || '') + '</b>' +
-      '<div><span class="tag" style="background:' + (node.querySelector('circle').getAttribute('fill')) + '"></span>' +
-      (node.dataset.label || '') + '</div>' +
-      rows.map(r => '<div class="row">' + r + '</div>').join('') +
-      '<div class="row" style="margin-top:6px;color:#9fb0c6">点击查看该来源的证据</div>';
+    const d = node.dataset;
+    const bits = [];
+    if(d.authors) bits.push(d.authors);
+    if(d.year) bits.push(d.year + (d.venue ? ' · ' + d.venue : ''));
+    if(d.titles) bits.push('已核验头衔：' + d.titles);
+    else if(d.h) bits.push('h-index ' + d.h + '（高被引计量）');
+    tip.innerHTML = '<b>' + (d.title || '') + '</b>' +
+      '<div style="margin-bottom:6px"><span class="tag" style="background:' +
+      node.querySelector('circle').getAttribute('fill') + '"></span>' + (d.label || '') + '</div>' +
+      (bits.length ? '<div class="row">' + bits.join('<br>') + '</div>' : '') +
+      (d.quote ? '<div class="quote">“' + d.quote + '”</div>' : '') +
+      '<div class="row" style="margin-top:8px;color:#9fb0c6">点击只看该来源的证据' +
+      (d.link ? ' · 原文待跳转' : '') + '</div>';
     tip.hidden = false;
     const w = tip.offsetWidth, h = tip.offsetHeight;
     let left = e.clientX + 16, top = e.clientY + 16;
@@ -751,7 +826,7 @@ if(svg && vp){
 // ---- 本地缓存管理（需通过本地服务打开，file:// 下只读提示）----
 const cacheLog = document.getElementById('cache-log');
 const cacheGrid = document.getElementById('cache-grid');
-function cLog(text){ if(cacheLog) cacheLog.textContent = text; }
+function cLog(text){ if(cacheLog){ cacheLog.hidden = false; cacheLog.textContent = text; } }
 function fmt(item){
   return `<div class="cache-card">${item.title}<b>${item.files} 个 / ${item.mb} MB</b>` +
          `<code>${item.path}</code></div>`;
@@ -768,7 +843,9 @@ async function refreshCache(){
       {title:'论文原文 PDF', ...d.fulltext},
       {title:'本次运行快照', ...d.snapshot},
     ].map(fmt).join('');
-    cLog('策略：' + d.policy);
+    const pol = document.getElementById('cache-policy');
+    if(pol) pol.textContent = d.policy;
+    if(cacheLog) cacheLog.hidden = true;
   }catch(e){
     cLog('未能连接本地服务（' + e.message + '）。请用 open_dashboard.bat 或 citation-dashboard 启动，再用 http://127.0.0.1 打开本页。');
   }
@@ -948,21 +1025,23 @@ def render_dashboard(
   </section>
 
   <section>
-    <div class="sec-head"><h2>系统评测</h2><span class="hint">与人工标注对照的自动指标</span></div>
+    <div class="sec-head"><h2>系统评测</h2><span class="hint">人工标注的真实 PDF 语境，与模型判定逐条对照</span></div>
     {_eval_block(eval_results)}
   </section>
 
   <section id="cache-section">
-    <div class="sec-head"><h2>本地缓存</h2><span class="hint">只保存下载物，不参与结论</span></div>
+    <div class="sec-head"><h2>运行缓存</h2><span class="hint">只存下载物，不参与任何结论</span></div>
     <div id="cache-grid" class="cache-grid"></div>
     <div class="filters">
-      <button class="cbtn" id="cache-refresh" type="button">刷新缓存状态</button>
+      <button class="cbtn" id="cache-refresh" type="button">刷新状态</button>
       <button class="cbtn" id="cache-prune" type="button">裁剪到 200 MB</button>
       <button class="cbtn" id="cache-clear-http" type="button">清空接口缓存</button>
-      <button class="cbtn" id="cache-analyse" type="button">重放快照再分析</button>
-      <button class="cbtn" id="cache-analyse-online" type="button">在线增量再分析</button>
+      <button class="cbtn" id="cache-analyse" type="button">重放本次快照</button>
+      <button class="cbtn" id="cache-analyse-online" type="button">在线增量重跑</button>
+      <a class="clink" href="/docs/methodology.md" target="_blank" rel="noopener">缓存与判定口径 →</a>
     </div>
-    <pre id="cache-log" class="cache-log">正在检查本地服务…</pre>
+    <pre id="cache-log" class="cache-log" hidden></pre>
+    <p class="footnote" id="cache-policy"></p>
   </section>
 </main>
 <footer><div class="foot-inner">

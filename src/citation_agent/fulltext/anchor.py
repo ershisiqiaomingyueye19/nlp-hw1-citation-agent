@@ -67,8 +67,15 @@ def _looks_like_table(text: str) -> bool:
     digits = sum(1 for ch in text if ch.isdigit()) / max(len(text), 1)
     if digits > 0.12:
         return True
-    # 一行里堆了多个引用标记、数字又偏多，基本是表格行（如 "A [1,2] B [3] C [4]"）
-    return text.count("[") >= 4 and digits > 0.05
+    # 一行里堆了多个引用标记、数字又偏多，且几乎没有成句的字母词，基本是表格行
+    # （如 "A [1,2] B [3] C [4]"）。正文里的枚举句（"RATSQL [1], LGESQL [23], …"）
+    # 同样会有多个标记，但字母占比高、带小写单词，不能一起误杀。
+    brackets = text.count("[")
+    if brackets < 4 or digits <= 0.05:
+        return False
+    letters = sum(1 for ch in text if ch.isalpha())
+    has_words = re.search(r"[a-z]{3,}", text) is not None
+    return not has_words or letters / max(len(text), 1) < 0.55
 
 
 def _title_matches(text: str, target_title: str, threshold: float = 0.85) -> bool:
@@ -234,7 +241,63 @@ def _locate_keyword_fallback(
                 + ("+ref_verified" if verified else ""),
             )
         )
+    if entries:
+        points.extend(_locate_by_reference_pass(document, points, entries, target_title, target_year, year_tolerance))
     return points
+
+
+def _locate_by_reference_pass(
+    document: ParsedDocument,
+    existing: list[CitationPoint],
+    entries: list[tuple[int | None, str]],
+    target_title: str,
+    target_year: int,
+    year_tolerance: int,
+) -> list[CitationPoint]:
+    """正文只写编号（如 "… as in [23] …"）时，用参考文献条目反查语境。
+
+    很多论文正文不重复目标论文的名称，只给 `[23]` 这样的数字；纯文本兜底解析
+    没有 GROBID 的 callout 链接，关键词路径因此整段丢失。这里退一步：本句的
+    编号若能落到"标题相似度达标且年份兼容"的参考文献条目，就认为这句在引用
+    目标论文。条目标题与年份都核对过，仍属可回查的精确位置。
+    """
+    seen = {point.sentence_id for point in existing}
+    extra: list[CitationPoint] = []
+    for sentence in document.sentences:
+        if sentence.sentence_id in seen:
+            continue
+        section = (sentence.section_title or "").strip().lower()
+        if section.startswith(("reference", "bibliograph", "参考文献", "literature cited")):
+            continue
+        if not _MARKER.search(sentence.text) or _looks_like_table(sentence.text):
+            continue
+        if len(re.findall(r"[A-Za-z]{2,}", sentence.text)) < 4:
+            continue
+        if not _marker_verified(
+            expand_citation_ranges(sentence.text),
+            entries,
+            target_title,
+            target_year,
+            year_tolerance,
+        ):
+            continue
+        extra.append(
+            CitationPoint(
+                source_id=document.source_id,
+                sentence_id=sentence.sentence_id,
+                page=sentence.page,
+                paragraph=sentence.paragraph,
+                char_start=sentence.char_start,
+                char_end=sentence.char_end,
+                section_title=sentence.section_title,
+                is_approx=sentence.page <= 0,
+                matched_ref_id="",
+                sentence=sentence.text,
+                target_ref_id="",
+                match_method="ref_entry",
+            )
+        )
+    return extra
 
 
 def locate_target_citations(
