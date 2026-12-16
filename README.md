@@ -175,12 +175,11 @@ scholar:
   name_variants: [Lu Chen, Chen Lu, L. Chen]
   homepage: https://coai-sjtu.github.io/
   affiliation: Shanghai Jiao Tong University
-  orcid: "0000-0001-8687-4806"
+  orcid: "0000-0003-0173-8966"
   year_from: 2015
   year_to: 2026
-  whitelist_titles:
-    - "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"
-    - "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"
+  # whitelist_titles 可选：有公开来源的已核验题名，用于身份核对；缺了不影响运行
+  # 代表作由程序运行时按打分与扰动稳定性选出，不由用户指定
   budget:
     max_searches: 200
     max_downloads: 80
@@ -232,7 +231,6 @@ citation-agent new-scholar --scholar 张伟 --affiliation 清华大学 \
 
 ```bash
 citation-agent collect --config configs/chenlu.yaml --out outputs/chenlu-2015-2026
-python scripts/check_collection.py outputs/chenlu-2015-2026
 ```
 
 语料入口只有 `online` 一种：
@@ -266,7 +264,7 @@ citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/ch
 
 **注意**：`.env` 里有 `LLM_API_KEY` 时，`run` 会**自动**走 LLM 判定，不需要额外开关；想复现规则基线要先把 `LLM_API_KEY` 置空（`run` 没有 `--heuristic`，那是 `evaluate` 的参数）。没有 demo 语料分支：每一轮都要联网抓，因此 LLM 判定始终生效（缓存命中的判定不重复计费）。
 
-真实运行前会做输入体检：`scholar.homepage` 仍是 `example.org` 占位、`whitelist_titles` 为空会直接报错并提示补齐；ORCID 缺失只记“输入配置告警”，不阻塞流程。
+真实运行前会做输入体检：`scholar.homepage` 仍是 `example.org` 占位会直接报错并提示补齐；ORCID 缺失只记“输入配置告警”，不阻塞流程。`whitelist_titles` 为可选补充（有公开来源的已核验题名），缺了不影响运行。
 
 ### 6.1 起 GROBID（B 线，拿到 ref 锚点必须）
 
@@ -430,4 +428,4 @@ citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out
 
 ## 13. 许可
 
-MIT，见 [LICENSE](LICENSE)。示例数据为合成数据，仅用于 smoke test，不代表任何真实学者。
+MIT，见 [LICENSE](LICENSE)。

@@ -43,6 +43,6 @@
 
 ## 四、验证
 
-- `pytest`：196 passed（原 demo 冒烟用例随 demo 语料一起删除）。
+- `pytest`：211 passed。
 - 在线冒烟：`outputs/live_nodemo`，用 `configs/chenlu.yaml` 的在线链路、10 次下载 / 420 秒墙钟，确认没有名单文件、没有合成语料也能跑完并产出 `report.md`、`dashboard.html`、`evidence.json`、`validation.json`。
 - 名单运行时下载的单测覆盖在 `tests/test_identity.py`（`title_registry_from_payload` 与合并逻辑），下载失败路径由 `orchestrator` 的异常分支兜底。

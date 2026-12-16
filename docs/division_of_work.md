@@ -77,7 +77,7 @@ python scripts/fulltext_stats.py --run outputs/live_show --out outputs/b-fulltex
 自测：
 
 ```bash
-pytest tests/test_policy.py tests/test_report.py tests/test_smoke.py
+pytest tests/test_policy.py tests/test_report.py tests/test_cache_layout.py tests/test_dashboard_cache_api.py
 pytest tests/test_identity.py tests/test_metrics.py tests/test_evaluation.py tests/test_dedup.py tests/test_review.py
 citation-agent evaluate --gold examples/eval/gold_labels.jsonl --heuristic --out outputs/eval
 ```
