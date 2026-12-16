@@ -78,7 +78,10 @@ class PaperRecord:
     homepage: str = ""
     arxiv_url: str = ""
     author_position: str = ""  # first / last / middle
-    citation_context: str = ""  # S2 提供的引用上下文，全文缺失时兜底
+    citation_context: str = ""  # S2 返回的首条引用片段（全文缺失时只作线索）
+    s2_contexts: list[str] = field(default_factory=list)  # S2 给出的全部原文片段
+    s2_intents: list[str] = field(default_factory=list)  # S2 意图标签：background/methodology/result
+    s2_influential: bool = False  # S2 的 isInfluential：引用对原文有实质影响
     is_review: bool = False
     venue_tier: float = 0.0
     focus_match: float = 0.0
@@ -141,6 +144,11 @@ class CitationSource:
     locations: list[dict] = field(default_factory=list)
     observed_in: list[str] = field(default_factory=list)
     source_ids: dict[str, list[str]] = field(default_factory=dict)
+    # S2 的引用级元数据：片段可用于 triage 与"未读正文"的线索表，
+    # isInfluential 用于在下载预算有限时决定先读哪几篇。
+    s2_contexts: list[str] = field(default_factory=list)
+    s2_intents: list[str] = field(default_factory=list)
+    s2_influential: bool = False
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("source_id", "title", "year")
 
@@ -213,6 +221,7 @@ class EvidenceItem:
     support_unit: str = ""  # 聚合支持单元 id：来源 × 代表作
     citation_count: int = 1  # 该支持单元内命中的引用处数
     support_category: str = ""  # 支持单元级最终类别（取最强证据）
+    s2_intents: list[str] = field(default_factory=list)  # 施引论文的 S2 意图标签，用于交叉核验
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

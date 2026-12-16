@@ -14,11 +14,11 @@ from ...judgment.classifier import classify
 from ...judgment.identity import (
     ExternalAuthor,
     IdentityResult,
-    _norm as _norm_name,
     verify_identity,
 )
+from ...judgment.identity import _norm as _norm_name
 from ...judgment.review import apply_review
-from ...schemas import EvidenceItem, CitationPoint, CitationSource, PaperRecord, new_evidence_id
+from ...schemas import CitationPoint, CitationSource, EvidenceItem, PaperRecord, new_evidence_id
 from ...utils.text import trim_to_verbatim
 
 _RELATION_RANK = {
@@ -40,6 +40,17 @@ def _note_once(record_fn: Any, key: str, **kwargs: Any) -> None:
     record_fn(**kwargs)
 
 
+# 同一批施引文献里作者名重复率很高（尤其通讯作者与常见姓名）。
+# 名字级缓存（含"查不到"的空结果）避免同一姓名被 S2 + OpenAlex 反复重查，
+# 一次 404 后面还要接 429 退避，没缓存时会把整轮预算耗在身份核验上。
+_ONLINE_CACHE: dict[str, list[ExternalAuthor]] = {}
+
+
+def reset_online_cache() -> None:
+    """每轮运行开始时清空，避免跨运行复用旧档案。"""
+    _ONLINE_CACHE.clear()
+
+
 def _online_externals(
     name: str,
     s2: Any,
@@ -51,6 +62,9 @@ def _online_externals(
     BudgetExceeded 必须向上抛，不能被当作“查询失败”吞掉。
     429/配额耗尽属于技术限制：降级为未核验，并把原因写进决策记录。
     """
+    cache_key = " ".join(name.lower().split())
+    if cache_key in _ONLINE_CACHE:
+        return list(_ONLINE_CACHE[cache_key])
     externals: list[ExternalAuthor] = []
     if s2 is not None:
         try:
@@ -62,6 +76,8 @@ def _online_externals(
                     affiliation=record.get("affiliation", ""),
                     orcid=record.get("orcid", ""),
                     paper_count=int(record.get("paper_count", 0)),
+                    h_index=int(record.get("h_index", 0) or 0),
+                    citation_count=int(record.get("citation_count", 0) or 0),
                 )
             )
         except BudgetExceeded:
@@ -87,6 +103,8 @@ def _online_externals(
                     affiliation=record.get("affiliation", ""),
                     orcid=record.get("orcid", ""),
                     paper_count=int(record.get("paper_count", 0)),
+                    h_index=int(record.get("h_index", 0) or 0),
+                    citation_count=int(record.get("citation_count", 0) or 0),
                 )
             )
         except BudgetExceeded:
@@ -107,6 +125,7 @@ def _online_externals(
                 after="未核验",
                 phase="identity",
             )
+    _ONLINE_CACHE[cache_key] = list(externals)
     return externals
 
 
@@ -158,13 +177,24 @@ def _verify_identity_cached(
     # 再按姓名去 S2/OpenAlex 搜人只会引入同名混淆（S2 无 key 时返回 "Cao Rui-sheng"
     # 这类缩写实体），因此不再做姓名检索，直接用作者表锚点 + 静态头衔名单。
     metadata_anchor = bool(getattr(source, "authors_from", ""))
+    # 在线查人只查"值得查"的：名单里能对上静态头衔的名字（确认头衔/机构），
+    # 加上第一/末位作者（补 h-index 等计量）。一篇文章最多 4 次，
+    # 否则 30 个作者 × 每篇 2 个接口，预算瞬间见底且大量同名噪声。
+    online_targets: list[str] = []
+    if not offline:
+        if metadata_anchor:
+            registry_hits = [n for n in candidates if _norm_name(n) in (registry or {})]
+            leads = [candidates[0], candidates[-1]] if candidates else []
+            online_targets = list(dict.fromkeys([*registry_hits, *leads]))[:4]
+        else:
+            online_targets = candidates
     confidence_rank = {"high": 3, "medium": 2, "low": 1, "none": 0}
 
     best: IdentityResult | None = None
     best_key = (-1, -1, -1)
     for name in candidates:
         externals = list(external_lookup(name)) if external_lookup else []
-        if not externals and not offline and not metadata_anchor:
+        if not externals and name in online_targets:
             externals = _online_externals(name, s2, openalex, record_fn=record_fn)
         result = verify_identity(
             name=name,
@@ -189,6 +219,52 @@ def _verify_identity_cached(
         if key > best_key:
             best, best_key = result, key
     return best or verify_identity("", [], target_scholar=target_scholar)
+
+
+def _quote_touches_trigger(quote: str, point: Any, target: Any) -> bool:
+    """短引是否落在这条引用语境的触发句内，或至少带目标论文的可识别标记。
+
+    触发句来自定位阶段（`point.sentence`）；模型复盘时可能扩窗抄到相邻句，
+    因此两个方向都看：短引有多少词落在触发句里，以及触发句有多少词被短引覆盖。
+    取较大者 >= 0.5 即视为同一语境。这里按"空白分词 + 小写"比较，
+    不能用 `normalize_title`（它会把空格全去掉，词级比较失效）。
+    """
+    import re
+
+    def tokens(text: str) -> list[str]:
+        return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 2]
+
+    sentence = " ".join((getattr(point, "sentence", "") or "").lower().split())
+    body = " ".join((quote or "").lower().split())
+    if not sentence or not body:
+        return True
+    if body in sentence or sentence in body:
+        return True
+    quote_words = tokens(body)
+    sentence_words = tokens(sentence)
+    if quote_words and sentence_words:
+        sentence_set = set(sentence_words)
+        quote_set = set(quote_words)
+        quote_hit = sum(1 for w in quote_words if w in sentence_set) / len(quote_words)
+        sentence_hit = sum(1 for w in sentence_words if w in quote_set) / len(sentence_words)
+        if max(quote_hit, sentence_hit) >= 0.5:
+            return True
+    # 标题常带 "LGESQL:" 这样的系统名前缀，正文引用时未必重复，
+    # 因此按实词覆盖率判断，而不是要求标题前缀整体出现
+    title_words = [
+        w
+        for w in tokens(getattr(target, "title", "") or "")
+        if len(w) > 3 and w not in {"with", "from", "using", "over", "into", "model"}
+    ]
+    if title_words:
+        quote_set = set(tokens(body))
+        covered = sum(1 for w in title_words if w in quote_set) / len(title_words)
+        if covered >= 0.6:
+            return True
+    year = str(getattr(target, "year", "") or "")
+    authors = getattr(target, "authors", []) or []
+    surname = (authors[0] or "").split()[-1].lower() if authors else ""
+    return bool(surname and year and surname in body and year in body)
 
 
 def stage_judge_point(
@@ -249,6 +325,22 @@ def stage_judge_point(
         record_fn=record_fn,
     )
 
+    # 触发句之外的短引（P1-1）：模型偶尔会从上下文里抄一句跟目标论文无关的句子，
+    # 这类短引虽然能在原文里逐字回查，却不属于这条引用语境。要求短引与触发句有
+    # 字符重叠，或至少带目标论文的标题/作者-年份标记，否则判 unclear 并留痕。
+    if judgment.quote and not _quote_touches_trigger(judgment.quote, point, target):
+        judgment.category = "unclear"
+        judgment.reason = f"{judgment.reason}（短引与触发句无重叠，判为上下文噪声）"
+        if record_fn is not None:
+            record_fn(
+                trigger="短引与触发句无关",
+                observation=f"{source.source_id} 的短引不落在触发句内：{judgment.quote[:60]}",
+                action="判为 unclear，不计入任何支持单元",
+                before="按原类别计入",
+                after="unclear（保留在证据表备查）",
+                phase="judge",
+            )
+
     # 短引回查兜底：整句抄下来但回查不过（多见于参考文献条目整行），
     # 就裁到能回查的最长前缀——仍是原文连续片段，不改成模糊匹配。
     if not judgment.quote_verified:
@@ -303,4 +395,7 @@ def stage_judge_point(
         note=f"{judgment.source}: {judgment.reason}",
         judge_method=judgment.source,
         review_status=str(judgment.extra.get("review_status", "not_run")),
+        # 把 S2 的意图标签随证据带走：聚合阶段据此算“与第三方标签的一致性”，
+        # 不用再回头请求网络。
+        s2_intents=list(source.s2_intents),
     )

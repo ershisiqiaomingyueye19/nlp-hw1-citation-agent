@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from ..schemas import EvidenceItem
 from ..judgment.classifier import CATEGORIES, POSITIVE_CATEGORIES
+from ..schemas import EvidenceItem
 
 _EVIDENCE_ID = re.compile(r"\bE\d{2,}\b")
 _COVERAGE_MARKER = re.compile(r"<!--\s*coverage:\s*(.*?)\s*-->", re.S)

@@ -39,7 +39,10 @@ class PolicyState:
 class PolicyEngine:
     def __init__(self, config: dict) -> None:
         self.ladder = list(config.get("window_ladder", [1, 3, "paragraph"]))
-        self.max_streak = int(config.get("max_consecutive_no_new", 10))
+        self.max_streak = int(
+            config.get("max_consecutive_no_evidence")
+            or config.get("max_consecutive_no_new", 10)
+        )
         self.no_fulltext_ratio_stop = float(config.get("no_fulltext_ratio_stop", 0.8))
 
     def next_window(self, current: int | str) -> int | str | None:

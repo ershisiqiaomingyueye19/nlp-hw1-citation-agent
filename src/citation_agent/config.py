@@ -3,11 +3,27 @@
 from __future__ import annotations
 
 import copy
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from .paths import CACHE_ROOT, PROJECT_ROOT, resolve
+
+_PROJECT_ROOT = PROJECT_ROOT
+
+# 唯一密钥入口：项目根目录 .env（见 .env.example / docs/api_setup.md）。
+# 导入时加载一次，已存在的环境变量优先；后续所有模块统一读 os.environ。
+from .utils.env import load_env  # noqa: E402  (放在常量之后，避免循环导入)
+
+load_env(_PROJECT_ROOT)
+
+
+def env_value(name: str, default: str = "") -> str:
+    """统一读取：环境变量（含 .env）优先，读不到用默认值。"""
+    return os.environ.get(name) or default
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": "0.1.0",
@@ -54,13 +70,25 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "no_fulltext_ratio_stop": 0.8,
     },
     "fulltext": {
-        "grobid_url": "",
+        "grobid_url": env_value("GROBID_URL"),
         "download_dir": "data/fulltext",
-        "user_agent": "citation-agent/0.1 (course project)",
+        "max_bytes_mb": 80,
+        "per_source_seconds": 90,
+        # 不写死 UA：留空时 HttpClient 用 .env 的 CONTACT_EMAIL 拼 mailto，
+        # 需要固定 UA 就在 config 里显式给 fulltext.user_agent
+        "user_agent": "",
+    },
+    "ecosystem": {
+        "enabled": True,
+        "github": True,
+        "hosting": True,
+        "github_per_rep": 8,
     },
     "llm": {
-        "base_url": "https://api.openai.com/v1",
-        "model": "gpt-4o-mini",
+        # 端点与模型名走 .env，避免把地址写死成 OpenAI 官方端点导致静默降级
+        "base_url": env_value("LLM_BASE_URL"),
+        "model": env_value("LLM_MODEL", "deepseek-chat"),
+        "api_key": env_value("LLM_API_KEY"),
         "timeout": 60,
         "temperature": 0.0,
     },
@@ -96,11 +124,19 @@ class Config:
 
     @property
     def output_dir(self) -> Path:
-        return Path(self.get("paths.output_dir", "outputs"))
+        return resolve(self.get("paths.output_dir", "outputs"))
 
     @property
     def cache_dir(self) -> Path:
-        return Path(self.get("paths.cache_dir", ".cache/citation_agent"))
+        # 不配或配成默认值时，走 paths.CACHE_ROOT（支持 CITATION_AGENT_CACHE 迁移）
+        raw = self.get("paths.cache_dir", ".cache/citation_agent")
+        if str(raw).replace("\\", "/").strip("./") == ".cache/citation_agent".strip("./"):
+            return CACHE_ROOT
+        return resolve(raw)
+
+    @property
+    def data_dir(self) -> Path:
+        return resolve(self.get("paths.data_dir", "data"))
 
 
 SCHOLAR_OVERRIDE_FIELDS: tuple[str, ...] = (
@@ -112,7 +148,6 @@ SCHOLAR_OVERRIDE_FIELDS: tuple[str, ...] = (
     "year_from",
     "year_to",
 )
-MANUAL_OVERRIDE_FIELDS: tuple[str, ...] = ("citlist", "fulltext_dir", "authors_csv", "health")
 
 
 def apply_overrides(config: Config, overrides: dict[str, Any] | None) -> list[str]:
@@ -158,12 +193,6 @@ def apply_overrides(config: Config, overrides: dict[str, Any] | None) -> list[st
     if titles:
         config.data.setdefault("scholar", {})["whitelist_titles"] = titles
         applied.append("scholar.whitelist_titles")
-    for key in MANUAL_OVERRIDE_FIELDS:
-        value = overrides.get(key)
-        if value in (None, ""):
-            continue
-        config.data.setdefault("manual", {})[key] = value
-        applied.append(f"manual.{key}")
     return applied
 
 

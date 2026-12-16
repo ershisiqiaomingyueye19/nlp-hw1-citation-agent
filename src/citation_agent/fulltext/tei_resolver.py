@@ -20,7 +20,11 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+import requests
 
 from ..ingestion.budget import Budget
 from ..schemas import CitationSource
@@ -38,15 +42,42 @@ AUTHOR_HOMEPAGE = "author_homepage"
 # 这里归一成 PDF 端点，并只接受真正的 PDF 载荷——否则 load_document 会拿 HTML 当 PDF 解析。
 _ARXIV_ABS = re.compile(r"arxiv\.org/abs/([^?#\s]+)", re.IGNORECASE)
 _VERSION_SUFFIX = re.compile(r"v\d+$", re.IGNORECASE)
+# 这些主机支持 HTTPS，且 http 端口在校园网/运营商侧常被直接丢包（arxiv.org:80 连不上，
+# 443 正常）。S2 返回的 openAccessPdf 里有相当一部分是 http://，逐条超时会把预算吃光。
+_HTTPS_HOSTS = (
+    "arxiv.org",
+    "export.arxiv.org",
+    "ar5iv.labs.arxiv.org",
+    "aclanthology.org",
+    "openaccess.thecvf.com",
+    "proceedings.mlr.press",
+    "openreview.net",
+    "www.semanticscholar.org",
+)
 
 
 def normalise_pdf_url(url: str) -> str:
-    """把 arXiv 落地页换成 PDF 端点；其他 URL 原样返回。"""
-    match = _ARXIV_ABS.search(url)
-    if not match:
+    """把 arXiv 落地页换成 PDF 端点，并纠正可 HTTPS 主机的 http 链接。
+
+    - ``https://arxiv.org/abs/2305.06655`` → ``https://arxiv.org/pdf/2305.06655.pdf``
+    - ``http://arxiv.org/pdf/2305.06655`` → ``https://arxiv.org/pdf/2305.06655.pdf``
+    其他 URL 原样返回。
+    """
+    if not url:
         return url
-    identifier = _VERSION_SUFFIX.sub("", match.group(1).rstrip("/"))
-    return f"https://arxiv.org/pdf/{identifier}.pdf"
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if host in _HTTPS_HOSTS and parsed.scheme != "https":
+        url = urlunsplit(("https", parsed.netloc, parsed.path, parsed.query, parsed.fragment))
+        parsed = urlsplit(url)
+    match = _ARXIV_ABS.search(url)
+    if match:
+        identifier = _VERSION_SUFFIX.sub("", match.group(1).rstrip("/"))
+        return f"https://arxiv.org/pdf/{identifier}.pdf"
+    if "arxiv.org" in host and parsed.path.startswith("/pdf/") and not parsed.path.endswith(".pdf"):
+        identifier = _VERSION_SUFFIX.sub("", parsed.path[len("/pdf/"):].rstrip("/"))
+        return f"https://arxiv.org/pdf/{identifier}.pdf"
+    return url
 
 
 
@@ -62,11 +93,14 @@ class TeiResolver(FulltextResolver):
     ) -> None:
         super().__init__(config, http, budget, download_dir=download_dir)
         self.trace_path = self.download_dir / "attempts.jsonl"
+        # 轨迹文件是跨运行追加的；带上 run_id 才能在统计时只算本轮，
+        # 否则历史运行（含早期手工语料）会混进本次成功率。
+        self.run_id = str(config.get("run_id", "") or "")
         self.grobid = GrobidClient(
             url=str(config.get("grobid_url", "") or ""),
             timeout=int(config.get("grobid_timeout", 120)),
             retries=int(config.get("grobid_retries", 1)),
-            user_agent=str(config.get("user_agent", "citation-agent/0.1")),
+            user_agent=str(config.get("user_agent")) if config.get("user_agent") else None,
         )
 
     @property
@@ -116,6 +150,7 @@ class TeiResolver(FulltextResolver):
         供 ``scripts/fulltext_stats.py`` 统计命中率与结构化降级比例。
         """
         record = {
+            "run_id": self.run_id,
             "source_id": source.source_id,
             "status": result.status,
             "file": Path(result.path).name if result.path else "",
@@ -137,18 +172,50 @@ class TeiResolver(FulltextResolver):
         self, source: CitationSource, candidates: list[tuple[str, str]]
     ) -> FulltextResult:
         """按给定顺序逐跳尝试下载，语义与 ``FulltextResolver.resolve`` 保持一致。"""
+        max_mb = int(self.config.get("max_bytes_mb", 80) or 80)
+        # 与 FulltextResolver 同口径：单篇来源累计最多 per_source_seconds 秒，
+        # 避免一篇慢站把整轮预算吃光（每个跳各自 120s 是不够的约束）。
+        cap = float(self.config.get("per_source_seconds", 90) or 0)
+        source_deadline = time.monotonic() + cap if cap > 0 else None
         attempts: list[FetchAttempt] = []
         for strategy, url in candidates:
             url = normalise_pdf_url(url)
             if self.http is None:
                 attempts.append(FetchAttempt(strategy, url, "skipped", "no_http_client"))
                 continue
+            # 单跳下载同样受体积/耗时双闸约束；网络异常只让这一跳失败，
+            # 绝不能让 requests 的 ConnectionError 把整轮运行抛崩（旧版就是这样死的）。
+            wall_limit = self.budget.limits.get("max_wall_seconds", 0)
+            deadline = 120.0
+            if source_deadline is not None:
+                left_source = source_deadline - time.monotonic()
+                if left_source <= 0:
+                    attempts.append(FetchAttempt(strategy, url, "skipped", "budget:source"))
+                    break
+                deadline = min(deadline, max(10.0, left_source))
+            if wall_limit:
+                left = float(wall_limit) - self.budget.elapsed_seconds() - 15.0
+                if left <= 0:
+                    attempts.append(FetchAttempt(strategy, url, "skipped", "budget:wall"))
+                    break
+                deadline = min(deadline, max(5.0, left))
             try:
                 self.budget.spend("max_downloads")
-                content, _content_type = self.http.get_bytes(url)
+                content, _content_type = self.http.get_bytes(
+                    url, max_bytes=max_mb * 1024 * 1024, deadline=deadline
+                )
             except HttpError as exc:
                 reason = "paywall" if exc.status in (401, 402, 403) else "network"
+                if exc.status == 413:
+                    reason = "too_large"
+                elif exc.status == 408:
+                    reason = "timeout"
                 attempts.append(FetchAttempt(strategy, url, "failed", f"{reason}:{exc.status}"))
+                continue
+            except (requests.RequestException, OSError) as exc:
+                attempts.append(
+                    FetchAttempt(strategy, url, "failed", f"network:{type(exc).__name__}")
+                )
                 continue
             if not content:
                 attempts.append(FetchAttempt(strategy, url, "failed", "empty_body"))

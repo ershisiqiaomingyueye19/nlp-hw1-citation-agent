@@ -73,7 +73,7 @@
   固定文案或数字，需要按新结果同步
 
 **给 C 的建议**：报告里不要写死"当前为近似值（page=0）"这类表述，
-改为引用 `coverage.json` 的实际计数。演示数据（`configs/demo.yaml --offline`）
+改为引用 `coverage.json` 的实际计数。在线运行产物
 不受影响——fixture 没有同名 PDF，不会触发回填，输出与改动前逐项一致。
 
 ### 3.2 C 线：可能出现"0 句子的文档"
@@ -132,7 +132,7 @@ fulltext:
   download_dir: data/fulltext
 ```
 
-`demo.yaml` 未改动（离线路径不碰网络与 GROBID）。
+仓库不再提供离线合成配置：所有产物都来自联网抓取。
 
 **⚠️ 已开启 GROBID 的副作用**：`chenlu.yaml` 默认指向 `localhost:8070`。
 如果谁跑真实运行但**没启动 GROBID 容器**：
@@ -148,7 +148,7 @@ fulltext:
 
 | 验证项 | 结果 |
 |---|---|
-| 离线 demo 输出 | 与改动前**逐项一致**（`fulltext_success=5`、`located=5`、`positive=0`、`approx_location=5`、`validation_ok=true`） |
+| 单元测试 | `pytest` 全绿，覆盖下载体积/耗时双闸、单篇时间闸、五跳回退与 TEI 解析 |
 | 测试 | 55 → **138 全部通过** |
 | ruff 错误数 | `main` 38 → 分支 38，**未新增**（那 38 个是 ruff 版本漂移导致的既有问题，见 `docs/b_todo.md`） |
 | 跨线数据契约 | `schemas.py` 未改动，`CitationPoint` / `ContextBundle` / `SupportUnit` 字段无变化 |

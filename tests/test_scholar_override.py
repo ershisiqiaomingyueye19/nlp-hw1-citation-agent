@@ -23,7 +23,9 @@ def _parser() -> argparse.ArgumentParser:
 def test_default_config_keeps_chenlu():
     config = load_config("configs/chenlu.yaml")
     assert config.get("scholar.name") == "陈露"
-    assert config.get("manual.representatives")
+    # 代表作不在配置里预先指定，运行期由程序从发表记录筛出
+    assert not config.get("manual.representatives")
+    assert not config.get("scholar.whitelist_titles")
 
 
 def test_overrides_replace_scholar_fields():
@@ -55,11 +57,12 @@ def test_overrides_ignore_blank_values():
     assert config.get("scholar.name") == "陈露"
 
 
-def test_overrides_route_manual_paths():
-    config = Config(data={"scholar": {"name": "陈露"}, "manual": {}})
+def test_overrides_ignore_manual_corpus_fields():
+    """本地语料入口已移除：这类字段不再被写进配置。"""
+    config = Config(data={"scholar": {"name": "陈露"}})
     apply_overrides(config, {"citlist": "x.csv", "fulltext_dir": "pdfs"})
-    assert config.get("manual.citlist") == "x.csv"
-    assert config.get("manual.fulltext_dir") == "pdfs"
+    assert config.get("manual.citlist") is None
+    assert config.data.get("manual") is None
 
 
 def test_cli_args_become_overrides(tmp_path: Path):

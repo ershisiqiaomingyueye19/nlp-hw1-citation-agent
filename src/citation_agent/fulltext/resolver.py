@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..ingestion.budget import Budget
 from ..schemas import CitationSource
 from ..utils.http import HttpClient, HttpError
+from ..utils.text import title_in_head
 
 
 @dataclass
@@ -78,16 +80,59 @@ class FulltextResolver:
                 attempts=[FetchAttempt("fixture", fixture_path, "success")],
             )
 
+        # 缓存复用：上一次运行已经把这篇下到 data/fulltext，且文首标题对得上，
+        # 就直接复用本地文件并把这一跳记成 cache（不消耗下载预算、不发网络请求）。
+        # 标题检查是必须的：S2 的 openAccessPdf 偶尔指向另一篇，缓存里也可能是错件。
+        cached = self.download_dir / f"{source.source_id}.pdf"
+        if cached.exists() and cached.stat().st_size > 0:
+            try:
+                head = cached.read_bytes()[:4000].decode("latin-1", "ignore")
+            except OSError:
+                head = ""
+            if source.title and title_in_head(source.title, head):
+                return FulltextResult(
+                    source_id=source.source_id,
+                    status="fulltext",
+                    path=str(cached),
+                    attempts=[FetchAttempt("cache", str(cached), "success", "cache_hit")],
+                )
+
+        max_mb = int(self.config.get("max_bytes_mb", 80) or 80)
+        # 单篇来源的总时限：五跳里只要有一跳是慢站，逐跳各给 120s 会让一篇吃掉十分钟，
+        # 后面几十篇候选根本轮不到。到点就把剩余跳记为 skipped:budget:source。
+        cap = float(self.config.get("per_source_seconds", 90) or 0)
+        source_deadline = time.monotonic() + cap if cap > 0 else None
         attempts: list[FetchAttempt] = []
         for strategy, url in candidate_locations(source):
             if self.http is None:
                 attempts.append(FetchAttempt(strategy, url, "skipped", "no_http_client"))
                 continue
+            # 单跳下载不能吃掉整轮墙钟：按剩余预算收紧总耗时上限（最多 120s）。
+            wall_limit = self.budget.limits.get("max_wall_seconds", 0)
+            deadline = 120.0
+            if source_deadline is not None:
+                left_source = source_deadline - time.monotonic()
+                if left_source <= 0:
+                    attempts.append(FetchAttempt(strategy, url, "skipped", "budget:source"))
+                    break
+                deadline = min(deadline, max(10.0, left_source))
+            if wall_limit:
+                left = float(wall_limit) - self.budget.elapsed_seconds() - 15.0
+                if left <= 0:
+                    attempts.append(FetchAttempt(strategy, url, "skipped", "budget:wall"))
+                    break
+                deadline = min(deadline, max(5.0, left))
             try:
                 self.budget.spend("max_downloads")
-                content, content_type = self.http.get_bytes(url)
+                content, content_type = self.http.get_bytes(
+                    url, max_bytes=max_mb * 1024 * 1024, deadline=deadline
+                )
             except HttpError as exc:
                 reason = "paywall" if exc.status in (401, 402, 403) else "network"
+                if exc.status == 413:
+                    reason = "too_large"
+                elif exc.status == 408:
+                    reason = "timeout"
                 attempts.append(FetchAttempt(strategy, url, "failed", f"{reason}:{exc.status}"))
                 continue
             if not content:

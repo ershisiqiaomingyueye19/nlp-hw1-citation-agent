@@ -18,6 +18,8 @@ class CandidateDecision:
     state: str  # confirmed / excluded / pending
     score: float
     reasons: list[str] = field(default_factory=list)
+    # Crossref 逐 DOI 核对署名 ORCID 的结果（运行时证据，取代人工合作者先验）
+    orcid_confirmed: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -30,6 +32,7 @@ class CandidateDecision:
             "state": self.state,
             "score": round(self.score, 3),
             "reasons": self.reasons,
+            "orcid_confirmed": self.orcid_confirmed,
         }
 
 
@@ -37,8 +40,42 @@ def author_names(profile: ScholarProfile) -> set[str]:
     return {normalize_title(n) for n in [profile.name, *profile.name_variants] if n}
 
 
+def derive_collaborators(
+    papers: list[PaperRecord], names: set[str], min_shared: int = 3
+) -> list[str]:
+    """从本次抓到的候选记录里算出合作者集合（运行时派生，不读配置里的名单）。
+
+    只统计"与目标学者同篇出现 >= min_shared 次"的作者：一篇的合作者只是巧合，
+    多篇反复出现才说明是同一课题组。返回原始署名词形，便于写进决策日志披露。
+    """
+    # 只用"来源本身可核验"的记录派生：ORCID / DBLP / 主页清单里出现的论文是确定属于她的；
+    # OpenAlex 作者档案会混入同名的其他领域论文，拿它派生合作者会把同名混淆再扩散一圈。
+    precise = [
+        p
+        for p in papers
+        if p.is_whitelist or {"ORCID", "DBLP"} & set(p.source_ids or [])
+    ]
+    pool = precise if len(precise) >= 3 else papers
+    counts: dict[str, int] = {}
+    spellings: dict[str, str] = {}
+    for paper in pool:
+        authors = {normalize_title(a): a for a in paper.authors if a}
+        if not (set(authors) & names):
+            continue
+        for key, raw in authors.items():
+            if key in names:
+                continue
+            counts[key] = counts.get(key, 0) + 1
+            spellings.setdefault(key, raw)
+    return [spellings[key] for key, count in counts.items() if count >= min_shared]
+
+
 def score_candidate(
-    profile: ScholarProfile, paper: PaperRecord, whitelist_titles: list[str]
+    profile: ScholarProfile,
+    paper: PaperRecord,
+    whitelist_titles: list[str],
+    collaborators: list[str] | None = None,
+    orcid_confirmed: bool = False,
 ) -> CandidateDecision:
     score = 0.0
     reasons: list[str] = []
@@ -77,7 +114,9 @@ def score_candidate(
         score += 1.0
         reasons.append("同名作者本人署名机构匹配")
 
-    known = {normalize_title(c) for c in profile.collaborators}
+    # 合作者只作弱证据：默认用本次抓取记录里派生出来的集合（见 derive_collaborators），
+    # 配置里的 collaborators 保持为空，避免"人工先验决定代表作确认"。
+    known = {normalize_title(c) for c in (collaborators or profile.collaborators)}
     peers = sorted({a for a in paper.authors if normalize_title(a) in known})
     overlap = len(peers)
     if overlap:
@@ -97,7 +136,22 @@ def score_candidate(
         score -= 3.0
         reasons.append("发表年份在调查区间之外")
 
-    anchored = paper.is_whitelist or "DBLP" in paper.source_ids or overlap >= 2 or (affiliated and overlap)
+    if orcid_confirmed:
+        score += 3.0
+        reasons.append("Crossref 该 DOI 的署名 ORCID 与目标学者一致")
+    # 主题门：题名与研究主题词完全不沾边，且没有任何可核验归属证据时，不许凭姓名定格确认。
+    # 这条挡的是同名混淆（实测 OpenAlex 作者档案里混进运筹、医学论文），不是收紧研究口径。
+    off_topic = not paper.is_whitelist and not orcid_confirmed and not paper.focus_match
+    if off_topic:
+        score = min(score, 1.0)
+        reasons.append("题名不含研究主题词，且无 ORCID/清单证据（暂不确认）")
+    anchored = (
+        paper.is_whitelist
+        or "DBLP" in paper.source_ids
+        or orcid_confirmed
+        or overlap >= 2
+        or (affiliated and overlap)
+    )
     if paper.year and not profile.year_from <= paper.year <= profile.year_to:
         state = "excluded"
     elif paper.year and len(positions) == 1 and anchored and score >= CONFIRM_THRESHOLD:
@@ -113,13 +167,16 @@ def disambiguate(
     profile: ScholarProfile,
     papers: list[PaperRecord],
     llm_judge: Callable[[PaperRecord], bool | None] | None = None,
+    collaborators: list[str] | None = None,
 ) -> list[CandidateDecision]:
     """对候选论文打分并给出三态。
 
     llm_judge 只允许裁 pending 的边界样本；返回 True/False/None（None 表示仍不确定）。
     描述不符时保持 pending，绝不自动确认。
     """
-    decisions = [score_candidate(profile, p, profile.whitelist_titles) for p in papers]
+    decisions = [
+        score_candidate(profile, p, profile.whitelist_titles, collaborators) for p in papers
+    ]
     if llm_judge is not None:
         for decision in decisions:
             if decision.state != "pending" or not decision.paper.year:
@@ -140,10 +197,15 @@ def three_state_table(decisions: list[CandidateDecision]) -> list[dict]:
     return [d.to_dict() for d in decisions]
 
 
-def check_pending(client, profile, decisions, limit, record):
-    """仅使用论文级 Crossref 署名 ORCID 排除同名，不能把库内混杂的作者 ID 当作证据。"""
+def check_pending(client, profile, decisions, limit, record, include_scored: bool = True):
+    """仅使用论文级 Crossref 署名 ORCID 排除同名，不能把库内混杂的作者 ID 当作证据。
+
+    `include_scored=True` 时对"已按分数倾向确认/待定"的候选也做一次 DOI 级 ORCID 核对：
+    这是纯运行时的归属证据，不依赖任何人工名单，因此可以替代此前的合作者先验。
+    """
     names = author_names(profile)
-    pending = [d for d in decisions if d.state == "pending" and d.paper.doi]
+    states = {"pending", "confirmed"} if include_scored else {"pending"}
+    pending = [d for d in decisions if d.state in states and d.paper.doi]
     pending.sort(key=lambda d: (-d.paper.citation_count, d.paper.doi))
     pending = pending[:limit]
     for i in range(0, len(pending), 20):
@@ -171,6 +233,7 @@ def check_pending(client, profile, decisions, limit, record):
                     + ", ".join(sorted(orcids))
                     + (" 与目标一致" if same else " 与目标不符")
                 )
+                d.orcid_confirmed = same
                 changed.append(f"{d.paper.doi} → {d.state}")
         record(
             trigger="归属证据不足",

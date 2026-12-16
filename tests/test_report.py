@@ -99,27 +99,86 @@ def test_coauthor_only_is_excluded_from_high_impact():
         }
     )
     text = _high_impact_citers([coauthor])
-    # 仅共同署名不能进"个人明确评价/团队工作"两组
+    # 仅共同署名不能进"已核验的正面引用者"一组
     assert "Demo Author" in text
     assert "仅共同署名" in text
-    assert "个人明确评价（计入高影响力）" in text
-    assert "  - Demo Author（锚点" not in text
+    assert "已核验的正面引用者" in text
+    assert "- Demo Author（锚点" not in text
 
 
-def test_high_impact_lists_individual_positive():
+def test_high_impact_lists_verified_positive_citation():
     verified = _item(
+        category="method_adopt",
+        judge_method="llm",
         identity={
             "name": "Alice Fellow",
             "relation": "individual_positive",
             "anchor": "orcid:s2",
             "confidence": "high",
             "titles": ["ACL Fellow 2025"],
-        }
+            "titles_match": "confirmed",
+            "h_index": 12,
+        },
     )
     text = _high_impact_citers([verified])
-    assert "个人明确评价（计入高影响力）" in text
-    assert "Alice Fellow" in text
+    assert "已核验的正面引用者" in text
+    assert "- Alice Fellow（锚点" in text
     assert "ACL Fellow 2025" in text
+
+
+def test_background_only_citer_is_not_high_impact():
+    background = _item(
+        category="background",
+        judge_method="llm",
+        identity={
+            "name": "Bob Reader",
+            "relation": "individual_positive",
+            "anchor": "orcid:s2",
+            "confidence": "high",
+            "titles": ["IEEE Fellow 2020"],
+            "titles_match": "confirmed",
+            "h_index": 60,
+        },
+    )
+    text = _high_impact_citers([background])
+    assert "- Bob Reader（锚点" not in text
+    assert "仅有背景/对比/负向引用" in text
+
+
+def test_positive_without_identity_gate_stays_out():
+    weak = _item(
+        category="method_extend",
+        judge_method="llm",
+        identity={
+            "name": "Carol Junior",
+            "relation": "individual_positive",
+            "anchor": "orcid:s2",
+            "confidence": "high",
+            "titles": [],
+            "h_index": 9,
+        },
+    )
+    text = _high_impact_citers([weak], h_index_cutoff=40)
+    assert "- Carol Junior（锚点" not in text
+    assert "有正向引用但身份未达门槛" in text
+
+
+def test_heuristic_positive_is_not_high_impact():
+    heuristic = _item(
+        category="method_adopt",
+        judge_method="heuristic",
+        identity={
+            "name": "Dana Baseline",
+            "relation": "individual_positive",
+            "anchor": "orcid:s2",
+            "confidence": "high",
+            "titles": ["AAAI Fellow 2021"],
+            "titles_match": "confirmed",
+            "h_index": 55,
+        },
+    )
+    text = _high_impact_citers([heuristic])
+    assert "- Dana Baseline（锚点" not in text
 
 
 def test_evaluation_section_shows_all_sets():

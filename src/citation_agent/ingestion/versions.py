@@ -68,6 +68,12 @@ def _combine(rows):
         best_oa_location=first("best_oa_location"),
         arxiv_url=f"https://arxiv.org/abs/{arxiv}" if arxiv else first("arxiv_url"),
         is_review=any(p.is_review for p in rows),
+        # 同一篇论文的多个版本可能各自带 S2 片段：合并去重，任一处标记影响力即算
+        s2_contexts=list(
+            dict.fromkeys(c for p in rows for c in p.s2_contexts if c)
+        ),
+        s2_intents=list(dict.fromkeys(i for p in rows for i in p.s2_intents if i)),
+        s2_influential=any(p.s2_influential for p in rows),
     )
 
 
@@ -152,6 +158,12 @@ def as_source(p: PaperRecord, observed: set[str]) -> CitationSource:
         locations=p.locations,
         author_details=p.author_details,
         observed_in=sorted(observed),
+        # 作者名单来自书目元数据：身份核验据此走 paper_author_list 锚点，
+        # 不必再按姓名去公开库检索（那是同名混淆的主要来源）。
+        authors_from="bibliographic_metadata" if p.author_details or p.authors else "",
+        s2_contexts=list(p.s2_contexts),
+        s2_intents=list(p.s2_intents),
+        s2_influential=p.s2_influential,
     )
 
 

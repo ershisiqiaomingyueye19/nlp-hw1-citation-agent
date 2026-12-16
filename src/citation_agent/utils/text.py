@@ -148,13 +148,54 @@ def looks_like_reference_entry(text: str) -> bool:
     return not _PROSE_SIGNALS.search(body)
 
 
+_CITATION_STRING = re.compile(
+    r"\b(vol\.|volume)\s*\d+|\bpp?\.\s*\d+\s*[-–]\s*\d+|\bdoi:\s*10\.\d{4,}",
+    re.IGNORECASE,
+)
+
+
+def looks_like_citation_string(text: str) -> bool:
+    """短引是否像一条书目串（卷号/页码/DOI），不看它落在哪个章节。
+
+    只看章节标题会漏判：解析器把参考文献页的标题猜成 "Related Work" 或空时，
+    一条 "Silver, et al., “Human-level control…,” Nature, vol. 518, pp. 529–533, 2015"
+    会被当成正文引用语境去判定，最后落成 unclear，把正文证据数抬高。
+    这类串的形态（vol./pp./doi:）在正文里几乎不会出现，单凭它就可以判附录条目。
+    """
+    body = normalize_ws(text or "")
+    return bool(body) and bool(_CITATION_STRING.search(body))
+
+
 def is_bibliography_evidence(section: object, quote: str) -> bool:
-    """证据是否算"参考文献条目"：章节标题 + 短引形态两票都过才算。
+    """证据是否算"参考文献条目"：章节标题 + 短引形态，或短引本身就是书目串。
 
     只看标题会把页眉带 References 的整页正文误判成附录条目（正文覆盖率被低估）；
-    只看短引形态则会把正文里直接引用论文标题的句子误判成条目。两个条件同时成立才单列。
+    只看短引形态则会把正文里直接引用论文标题的句子误判成条目。所以：
+    - 标题在参考文献区 且 短引不像正文句 → 条目；
+    - 或者短引带 vol./pp./doi 形态 → 条目（章节标题猜错也拦得住）。
     """
+    if looks_like_citation_string(quote):
+        return True
     return is_bibliography_section(section) and looks_like_reference_entry(quote)
+
+
+def is_title_only_quote(quote: str, target_title: str, min_similarity: float = 0.8) -> bool:
+    """短引是否几乎就是目标论文标题本身（参考文献条目，而非正文语境）。
+
+    参考文献页被拆行后，一条条目常被切成只剩标题的"句子"，章节标题又被
+    解析器猜成正文小标题（实测出现过 `limitations and future scope,” Internet
+    of Things and`），上面两条规则都拦不住。这类碎片与目标标题高度重合、
+    且不含任何额外实词，可以直接按条目处理，不必花一次 LLM 调用。
+    """
+    body = normalize_ws(quote or "").strip(" .;,，。")
+    title = normalize_ws(target_title or "")
+    if not body or len(title) < 8 or len(body.split()) < 5:
+        return False
+    if len(body) > 260:  # 长段落即便含标题也是正文
+        return False
+    if title_similarity(body, title) >= min_similarity:
+        return True
+    return body.casefold() in title.casefold()
 
 
 def truncate(text: str, limit: int = 400) -> str:
@@ -165,3 +206,21 @@ def truncate(text: str, limit: int = 400) -> str:
 def strip_namespace(name: str) -> str:
     """去掉函数名命名空间前缀，如 math.factorial -> factorial。"""
     return (name or "").split(".")[-1]
+
+def title_in_head(title: str, text: str, head_chars: int = 1500, tokens: int = 8) -> bool:
+    """标题的前若干词是否出现在文首（含 arXiv 印章、页眉的首屏文本）。
+
+    S2 的 openAccessPdf 偶尔指向另一篇论文（会议论文集整卷、同作者的另一篇），
+    下载成功但正文里根本没有目标引用，最后变成"取到全文却没有上下文"。
+    拿标题前 8 个词做包含判断，比整串相似度稳：文首常带 arXiv 编号与版权行。
+    """
+    head = normalize_ws((text or "")[:head_chars]).casefold()
+    words = normalize_ws(title or "").casefold().split()
+    if not head or not words:
+        return False
+    probe = " ".join(words[:tokens])
+    if probe and probe in head:
+        return True
+    # 标题断行/连字符会让前 8 词跨行拼不上，退一步用前 5 词
+    probe = " ".join(words[:5])
+    return bool(probe) and probe in head

@@ -68,7 +68,7 @@
 | `source_ids` / `author_details` / `locations` | 否 | 同 PaperRecord，保留多库版本信息 |
 | `observed_in` | 真实采集必填 | 实际报告该条引用关系的库，取 OA、S2 或两者 |
 
-真实采集的 `citing_papers.json` 是按代表作分组的数组。每组含 `target`（PaperRecord）和 `sources`（CitationSource 数组）。同一篇施引论文可对应多篇代表作。跨组共用文件名安全的 `source_id`，逐对保留 `observed_in`。新增字段提供默认值，原有 demo 数据仍可加载。可用 `scripts/check_collection.py` 核对落盘结果。
+真实采集的 `citing_papers.json` 是按代表作分组的数组。每组含 `target`（PaperRecord）和 `sources`（CitationSource 数组）。同一篇施引论文可对应多篇代表作。跨组共用文件名安全的 `source_id`，逐对保留 `observed_in`。新增字段都提供默认值，旧运行目录仍可加载。可用 `scripts/check_collection.py` 核对落盘结果。
 
 ## 5. 引用点与语境包
 

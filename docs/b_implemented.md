@@ -158,7 +158,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 设计要点：
 
 - 全文命中率的分母是 `fulltext_attempted`，**离线 fixture 不计入各项比例**
-  （否则 demo 的 100% 命中率会污染真实统计）
+  （避免自检数据污染真实统计）
 - `fulltext_but_not_located` 明确标注为**待人工确认的候选集**，不等号于锚定失败
 - 不可解析单独成节，按失败类型分组
 
@@ -203,8 +203,8 @@ GROBID 启动方式（含国内镜像源与 cgroup v2 必需的 JVM 参数）见
 pytest                                                     # 138 passed
 ruff check src/citation_agent/fulltext/ scripts/ \        # 全过
   tests/test_venue.py tests/test_grobid.py tests/test_tei_resolver.py tests/test_paginate.py tests/test_parser_robustness.py tests/test_fulltext_stats.py tests/test_anchor.py
-citation-agent run --config configs/demo.yaml --offline     # validation_ok: true
-python scripts/fulltext_stats.py --run outputs/demo --out outputs/b-fulltext
+citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/live_show   # validation_ok: true
+python scripts/fulltext_stats.py --run outputs/live_show --out outputs/b-fulltext
 ```
 
 > 注意：`ruff check src tests`（仓库全量）当前有 38 个既有错误，与 B 线无关，

@@ -22,7 +22,13 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 4. 作为基线比较，且没有指出对方下降 → object=method, function=compare（comparison）。
 5. 比较时明确指出对方变差、失败、局限 → stance=negative（negative），不是 comparison。
 6. 只说“相关工作/近年来/已有研究”而没有具体采用或比较 → object=none, function=background（background）。
-7. 只写“见 [x]/详见/参考文献”而无实质内容 → stance=unclear（unclear）。
+6b. 句子把被引工作列进**实验、评测、分析对象**，即使没有 “baseline” 字样 → object=method,
+   function=compare（comparison），不要给 unclear。典型句式：
+   “we conduct experiments using three models: [X], [Y], [Z]”、
+   “we evaluate / analyze / target mainstream models including [X]”、
+   “models such as [X] are compared”。这类句子确实拿它做了对照，属于 comparison。
+7. 只有“见 [x]/详见/参考文献”、表格行、章节标题这类**没有谓语动词的片段**才判 unclear；
+   只要句子里出现 evaluate/conduct/compare/analyze/target/experiment 之一，就不许给 unclear。
 8. 正面评价被引论文的结果/效果，但未采用其方法 → object=result, stance=positive（result_positive）。
 9. 只是客观介绍被引数据集/模型的构成、目的（如“该数据集把网页截图与 HTML 配对”），既没采用也没比较 → object=data, function=background, stance=neutral（background），不要给 unclear。
    前提：句子里不出现 evaluate / train / use / build 等采用性动词；一旦出现，优先归 data_reuse（规则 3）。
@@ -35,6 +41,7 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 - “We use the evaluation set from ChemDFM [7] to report our results.” → {"object":"data","function":"use","stance":"neutral"}
 - “The WebSRC dataset pairs screenshots with their underlying HTML [12].” → {"object":"data","function":"background","stance":"neutral"}
 - “Compared with [5], our model is 2x faster.” → {"object":"method","function":"compare","stance":"neutral"}
+- “We conducted experiments using three models: LGESQL [3], SLSQL [9] and SmBoP [17].” → {"object":"method","function":"compare","stance":"neutral"}
 - “However, [4] fails on long inputs.” → {"object":"method","function":"use","stance":"negative"}
 - “Recent works study long-context modeling.” → {"object":"none","function":"background","stance":"neutral"}
 

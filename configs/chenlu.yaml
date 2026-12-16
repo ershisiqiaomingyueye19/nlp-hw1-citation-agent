@@ -13,43 +13,16 @@ scholar:
   year_from: 2015
   year_to: 2026
   focus: 方法采用优先
-  # 以下 22 人来自 dblp 记录（pid 69/157-2，158 条作品）中合作 ≥8 篇的作者，
-  # 用于 disambiguation 的共同作者加分，不是"团队成员"名单。全量 183 人见
-  # examples/manual/dblp/coauthors.csv。
-  collaborators:
-    - "Kai Yu"
-    - "Su Zhu"
-    - "Ruisheng Cao"
-    - "Hongshen Xu"
-    - "Zhi Chen"
-    - "Da Ma"
-    - "Zichen Zhu"
-    - "Zihan Zhao"
-    - "Hanqi Li"
-    - "Situo Zhang"
-    - "Hanchong Zhang"
-    - "Shuai Fan"
-    - "Danyang Zhang"
-    - "Xin Chen"
-    - "Liangtai Sun"
-    - "Yanbin Zhao"
-    - "Mengyue Wu"
-    - "Yuncong Liu"
-    - "Yang Han"
-    - "Hang Zheng"
-    - "Xingyu Chen"
-    - "Tiancheng Huang"
-  whitelist_titles:
-    - "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"   # ACL-IJCNLP 2021, 2021.acl-long.198
-    - "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"                         # EMNLP 2021, 2021.emnlp-main.343
-    - "ChemDFM: Dialogue Foundation Model for Chemistry"                                          # arXiv v1 标题；v6 已改名，见来源文档
-    - "Developing ChemDFM as a large language foundation model for chemistry"                      # 同上者的期刊版标题（Cell Rep. Phys. Sci. 2025），dblp 未单列，按别名收录
-  budget:
-    max_searches: 200
-    max_downloads: 80
-    max_identity_calls: 1200
-    max_llm_calls: 2000
-    max_wall_seconds: 1800
+  # 合作者名单不再写在这里：运行时从本次抓到的发表记录里派生（>=3 篇共同署名），
+  # 只作同名消歧的弱证据。人工先验会直接决定代表作确认，属于作业不允许的硬编码。
+  collaborators: []
+
+budget:
+  max_searches: 200
+  max_downloads: 80
+  max_identity_calls: 1200
+  max_llm_calls: 2000
+  max_wall_seconds: 1800
 
 http:
   max_retries: 3
@@ -65,10 +38,12 @@ llm:
   temperature: 0.0
 
 collection:
-  # 第一篇的论文首页可核对作者和机构。作者 ID 仅供扩展检索。
-  anchor_doi: "10.18653/v1/2021.acl-long.198"
-  anchor_evidence: https://aclanthology.org/2021.acl-long.198.pdf#page=1
-  dblp_pid: "69/157-2"
+  # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
+  # 留空时程序完全靠学者标识（姓名、ORCID、机构）自主检索；填了也只当消歧线索，
+  # 会写进决策日志，且不影响代表作排序。
+  anchor_doi: ""
+  anchor_evidence: ""
+  dblp_pid: ""
   citation_year_from: 2015
   citation_year_to: 2026
   page_size: 100
@@ -96,17 +71,32 @@ selection:
 judgment:
   default_window: 1
   window_ladder: [1, 3, paragraph]
-  # 人工语料一次可核查 72 篇来源（77 行清单 − 2 失败 − 3 重复版本），
-  # 连续无新增正向的上限放宽到 25，避免中途收口
-  max_consecutive_no_new: 25
+  # 连续“没有任何新增证据单元”的篇数上限（background/comparison 也算新增）。
+  # 早前按“新增正向”计数：真实引用里背景与基线占多数，十几篇后就被误判材料不足，
+  # 300+ 候选池只读了 19 篇，正向数自然为 0。
+  max_consecutive_no_evidence: 25
+  # 同一篇施引文献最多留几条证据单元：避免一篇文献的多处语境吃掉整个证据表。
+  max_points_per_source: 2
   no_fulltext_ratio_stop: 0.8
   vote_samples: 1  # 边界样本可调为 3；LLM 调用成本按倍数增加
 
 identity:
-  titles_registry: examples/identity/titles_registry_production.json
-  # 人工核验过的同名判定：名单里写的是当选时单位，换过单位就会被自动比对误判。
-  # same_person 直接采信头衔；different_person 一律不采信（详见文件内 evidence 列）。
-  affiliation_overrides: examples/manual/citlist/affiliation_overrides.csv
+  # 头衔名单不随仓库分发：给 URL 时程序运行时下载并缓存；留空则只用动态声望(h-index)核验。
+  titles_registry: ""
+  titles_registry_urls: []
+  # “高被引引用者”的 h-index 门槛。CS 领域资深作者普遍 40+，但对博士后/企业研究员偏严，
+  # 换学科或换学者时调这里，别改代码。
+  highly_cited_h_index: 40
+  # 本地人工同名表默认不启用：它是仓库内的人工判定，属于"预置答案"。
+  # 需要人工纠偏时再填路径，并在报告里单列"人工修正"；留空则只用运行时证据。
+  affiliation_overrides: ""
+
+# 论文之外的影响力（加分项）：GitHub 代码复用代理指标 + 模型/数据集托管 + 产业界引用
+ecosystem:
+  enabled: true
+  github: true
+  hosting: true          # 直连 huggingface.co 取不到会自动换 hf-mirror.com；两端都失败才记 unavailable
+  github_per_rep: 8      # 每篇代表作取前 N 个仓库统计星标
 
 # B 线：全文获取与结构化解析
 fulltext:
@@ -118,6 +108,9 @@ fulltext:
   grobid_timeout: 120   # GROBID 解析单篇 PDF 较慢，别调到 30s 以下
   grobid_retries: 1
   download_dir: data/fulltext
+  # 单篇 PDF 体积上限：会议论文集整本 PDF 常有几百 MB，超限直接放弃，换下一跳
+  max_bytes_mb: 80
+  per_source_seconds: 90
 
 report:
   template: src/citation_agent/report/template.md
@@ -129,30 +122,5 @@ report:
     - examples/eval/eval_pdf_gold/eval_report.json
     - examples/eval/eval_pdf_gold/eval_report_llm.json
     - outputs/eval/eval_report.json
-
-# 人工下载语料（--corpus manual）：不联网重查，只用本地 PDF 与清单
-manual:
-  citlist: examples/manual/citlist/downloads.csv
-  fulltext_dir: examples/manual/fulltext
-  health: examples/manual/citlist/pdf_health.json
-  authors_csv: examples/manual/citlist/authors.csv   # 可选侧表；不存在则作者名留空、身份记未核验
-  representatives:
-    lgesql:
-      title: "LGESQL: Line Graph Enhanced Text-to-SQL Model with Mixed Local and Non-Local Relations"
-      year: 2021
-      venue: ACL-IJCNLP
-      doi: "10.18653/v1/2021.acl-long.198"
-      # 首作者姓用于作者—年份引用定位（(Cao et al., 2021)）
-      authors: ["Ruisheng Cao", "Lu Chen", "Zhi Chen", "Yanbin Zhao", "Su Zhu", "Kai Yu"]
-    websrc:
-      title: "WebSRC: A Dataset for Web-Based Structural Reading Comprehension"
-      year: 2021
-      venue: EMNLP
-      doi: "10.18653/v1/2021.emnlp-main.343"
-      authors: ["Xingyu Chen", "Zhaohao Zeng", "Bangzheng Li", "Tetsuya Sakai"]
-    chemdfm:
-      title: "ChemDFM: Dialogue Foundation Model for Chemistry"
-      year: 2024
-      venue: arXiv
-      doi: "10.48550/arXiv.2401.14818"
-      authors: ["Zihan Zhao", "Da Ma", "Lu Chen", "Liangtai Sun", "Zihao Li", "Yu Xia", "Kai Yu"]
+  # 消融与对照（加分项 3）：由 evaluate --ablations 生成，存在即渲染进报告
+  ablation_report: outputs/eval/ablation_report.json

@@ -10,7 +10,7 @@ from ..schemas import PaperRecord, ScholarProfile
 from ..utils.text import normalize_title as norm
 from .clients import OPENALEX_BASE as OA
 from .clients import S2_BASE as S2
-from .clients import OpenAlexClient, SemanticScholarClient, normalize_doi
+from .clients import OpenAlexClient, SemanticScholarClient, normalize_doi, oa_params
 from .snapshots import SnapshotClient
 
 OA_FIELDS = "id,title,publication_year,authorships,doi,ids,primary_location,locations,cited_by_count,type"
@@ -62,13 +62,256 @@ def _dblp(client, pid, anchor, profile):
     return papers
 
 
+def _orcid_pool(client, profile) -> list[PaperRecord]:
+    """ORCID 公共接口的作品列表：学者自己维护的发表记录，作为运行时兜底来源。
+
+    只给题名/年份/类型/DOI，没有被引数；被引数由 enrich 另行按 DOI 补。
+    列表接口（OpenAlex /works、S2 /author/papers）被限流时，这条仍能给出候选池。
+    """
+    if not profile.orcid:
+        return []
+    root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True))
+    papers: list[PaperRecord] = []
+    for summary in root.findall(".//{*}work-summary"):
+        title = (summary.findtext(".//{*}title/{*}title") or "").strip()
+        year_text = summary.findtext(".//{*}publication-date/{*}year") or ""
+        if not title or not year_text.isdigit():
+            continue
+        year = int(year_text)
+        if not profile.year_from <= year <= profile.year_to:
+            continue
+        doi = ""
+        for ext in summary.findall(".//{*}external-id"):
+            if (ext.findtext("{*}external-id-type") or "").lower() == "doi":
+                doi = normalize_doi(ext.findtext("{*}external-id-value"))
+                break
+        kind = summary.findtext("{*}type") or ""
+        put = (summary.findtext("{*}path") or "").rsplit("/", 1)[-1]
+        papers.append(
+            PaperRecord(
+                paper_id=f"orcid:{put or doi or title}",
+                source="orcid",
+                title=title,
+                year=year,
+                doi=doi,
+                authors=[profile.name],
+                source_ids={"ORCID": [put]} if put else {},
+                locations=[{"source": "ORCID", "landing_page_url": f"https://orcid.org/{profile.orcid}"}],
+                venue="",
+                is_review=kind == "review",
+            )
+        )
+    return papers
+
+
+def _crossref_pool(client, profile) -> list[PaperRecord]:
+    """Crossref 的 ORCID 反查：覆盖不全，但提供独立于 OpenAlex/S2 的题名与 DOI。"""
+    if not profile.orcid:
+        return []
+    data = client.get(
+        "https://api.crossref.org/works",
+        {"filter": f"orcid:{profile.orcid}", "rows": 100},
+    ) or {}
+    items = (data.get("message") or {}).get("items") or []
+    names = {norm(n) for n in [profile.name, *profile.name_variants] if n}
+    papers: list[PaperRecord] = []
+    for item in items:
+        title = (item.get("title") or [""])[0].strip()
+        parts = (item.get("issued") or {}).get("date-parts") or [[None]]
+        year = parts[0][0] if parts and parts[0] else None
+        if not title or not isinstance(year, int) or not profile.year_from <= year <= profile.year_to:
+            continue
+        authors = [
+            " ".join(filter(None, [a.get("given"), a.get("family")])).strip() for a in item.get("author") or []
+        ]
+        position = ""
+        for index, author in enumerate(item.get("author") or []):
+            if norm(" ".join(filter(None, [author.get("given"), author.get("family")]))) in names:
+                position = "first" if index == 0 else ("last" if index == len(authors) - 1 else "middle")
+                break
+        doi = normalize_doi(item.get("DOI"))
+        papers.append(
+            PaperRecord(
+                paper_id=f"crossref:{doi or title}",
+                source="crossref",
+                title=title,
+                year=year,
+                doi=doi,
+                authors=authors,
+                author_position=position,
+                venue=(item.get("container-title") or [""])[0],
+                source_ids={"Crossref": [doi]} if doi else {},
+                locations=[{"source": "Crossref", "landing_page_url": f"https://doi.org/{doi}"}] if doi else [],
+            )
+        )
+    return papers
+
+
+def resolve_author_ids(client, profile: ScholarProfile, record) -> list[str]:
+    """运行时解析目标学者的 OpenAlex 作者 ID：ORCID 反查优先，其次姓名 + 机构检索。
+
+    不再依赖配置里的锚点论文或 dblp pid：锚点是"事先指定的某一篇"，用它反推作者
+    等于把代表作选择提前写死。这里改为只用学者标识（ORCID / 姓名 / 机构）去作者
+    档案里找人，作品列表由接口返回。
+    """
+    names = {norm(n) for n in [profile.name, *profile.name_variants] if n}
+    ids: list[str] = []
+    if profile.orcid:
+        owner = client.get(f"{OA}/authors/https://orcid.org/{profile.orcid}", oa_params()) or {}
+        if (owner.get("orcid") or "").endswith(profile.orcid) and norm(owner.get("display_name")) in names:
+            ids.append(str(owner.get("id")))
+            record(
+                trigger="作者档案定位",
+                observation=f"ORCID {profile.orcid} 反查到 OpenAlex 作者 {owner.get('id')}",
+                action="用该档案的作品列表扩充候选",
+                before="仅题名检索",
+                after="作者档案作品列表",
+                phase="resolve",
+            )
+            return ids
+    data = client.get(
+        OA + "/authors",
+        oa_params(
+            {
+                "search": profile.name,
+                "per_page": 25,
+                "select": "id,display_name,orcid,works_count,last_known_institutions",
+            }
+        ),
+    ) or {}
+    best: tuple[int, dict] | None = None
+    for row in data.get("results", []):
+        if norm(row.get("display_name")) not in names:
+            continue
+        insts = [str(i.get("display_name") or "") for i in row.get("last_known_institutions") or []]
+        score = 0
+        if profile.affiliation:
+            target = norm(profile.affiliation)
+            if any(target and (target in norm(i) or norm(i) in target) for i in insts if i):
+                score += 2
+        if row.get("orcid"):
+            score += 1
+        if not score:
+            continue
+        if best is None or score > best[0]:
+            best = (score, row)
+    if best is not None:
+        ids.append(str(best[1].get("id")))
+        record(
+            trigger="作者档案定位",
+            observation=f"姓名 + 机构检索命中 {best[1].get('display_name')}（{best[1].get('id')}，匹配分 {best[0]}）",
+            action="用该档案的作品列表扩充候选；后续逐篇消歧",
+            before="仅题名检索",
+            after="作者档案作品列表",
+            phase="resolve",
+        )
+    else:
+        record(
+            trigger="作者档案未能定位",
+            observation="ORCID 与姓名+机构检索都没有唯一命中",
+            action="退回 ORCID / Crossref 作品列表与题名检索，不预置任何论文",
+            before="作者档案作品列表",
+            after="作品列表兜底",
+            phase="resolve",
+        )
+    return ids
+
+
+
+
+def bootstrap_s2_author(client, profile: ScholarProfile, records, names: set[str], record) -> str:
+    """从已收集论文的 DOI 反查 S2 作者 ID：论文级证据 → 作者档案，不写死 ID。
+
+    S2 的 /author/search 对常见姓名几乎不可用（同名者几十个，真正的作者排在后面），
+    但"这篇论文的作者列表里谁是 Lu Chen"是确定的。因此先用已知 DOI 取论文作者，
+    再用该 ID 的作品列表核对标题重叠，重叠 >= 2 才采信。
+    """
+    known = {norm(p.title) for p in records if p.title}
+    ids: list[str] = []
+    for paper in [p for p in records if p.doi][:6]:
+        if client.stopped:
+            break
+        data = client.get(
+            S2 + "/paper/DOI:" + paper.doi,
+            {"fields": "authors"},
+        ) or {}
+        for author in data.get("authors") or []:
+            if norm(author.get("name")) in names and author.get("authorId"):
+                author_id = str(author["authorId"])
+                if author_id not in ids:
+                    ids.append(author_id)
+        if len(ids) >= 2:
+            break
+    for author_id in ids:
+        papers = client.get(
+            S2 + f"/author/{author_id}/papers",
+            {"fields": "title,year", "limit": 100},
+        ) or {}
+        titles = {norm(item.get("title")) for item in papers.get("data", []) if item.get("title")}
+        overlap = len(titles & known)
+        if overlap >= 2:
+            record(
+                trigger="S2 作者档案反查",
+                observation=f"由论文作者列表得到 S2 作者 {author_id}，标题重叠 {overlap} 篇",
+                action="用该档案补作品列表（ID 由论文级证据 + 标题重叠验证，不来自配置）",
+                before="仅 OpenAlex / ORCID / Crossref",
+                after="S2 作者作品列表并入候选池",
+                phase="resolve",
+            )
+            return author_id
+    return ""
+
+def _unused_resolve_s2_author(client, profile: ScholarProfile, known_titles: set[str], record) -> str:
+    """用"已收集论文的标题重叠"反查 S2 作者 ID，避免写死 authorId。
+
+    S2 的 /author/search 只按姓名检索，同名者很多；这里对前若干候选逐个拉作品列表，
+    取与已知标题重叠最多且 >= 2 的那个。这样作者 ID 是运行时验证出来的，
+    不依赖配置文件里的任何 ID。
+    """
+    if not known_titles:
+        return ""
+    queries = [q for q in [profile.name, *profile.name_variants] if q]
+    candidates: list[dict] = []
+    seen_ids: set[str] = set()
+    for query in queries:
+        data = client.get(
+            S2 + "/author/search",
+            {"query": query, "fields": "name,paperCount", "limit": 20},
+        ) or {}
+        for row in data.get("data", []):
+            if row.get("authorId") and str(row["authorId"]) not in seen_ids:
+                seen_ids.add(str(row["authorId"]))
+                candidates.append(row)
+    candidates.sort(key=lambda r: -(r.get("paperCount") or 0))
+    best: tuple[int, str, str] = (0, "", "")
+    for row in candidates[:6]:
+        if client.stopped:
+            break
+        papers = client.get(
+            S2 + f"/author/{row['authorId']}/papers",
+            {"fields": "title,year", "limit": 100},
+        ) or {}
+        titles = {norm(item.get("title")) for item in papers.get("data", []) if item.get("title")}
+        overlap = len(titles & known_titles)
+        if overlap > best[0]:
+            best = (overlap, str(row["authorId"]), str(row.get("name") or ""))
+    if best[0] >= 2:
+        record(
+            trigger="S2 作者档案反查",
+            observation=f"{best[2]}（{best[1]}）与已收集标题重叠 {best[0]} 篇",
+            action="用该 S2 作者档案补作品列表（作者 ID 由标题重叠验证，不来自配置）",
+            before="仅 OpenAlex / ORCID / Crossref",
+            after="S2 作者作品列表并入候选池",
+            phase="resolve",
+        )
+        return best[1]
+    return ""
+
 def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
     names = {norm(n) for n in [profile.name, *profile.name_variants] if n}
-    colleagues = {norm(n) for n in profile.collaborators}
     dates = date_filter(profile.year_from, profile.year_to)
-    anchor = normalize_doi(options.get("anchor_doi"))
     records = []
-    checked = set()
+    checked: set[str] = set()
     homepage = (client.get(profile.homepage, plain=True) if profile.homepage else None) or ""
     titles = re.findall(
         r"<li>\s*<p>\s*<b>(.*?)</b>",
@@ -89,80 +332,101 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
         params = {
             "filter": f"author.id:{'|'.join(ids)},{dates}",
             "select": OA_FIELDS,
-            "sort": "publication_date:asc",
+            "sort": "cited_by_count:desc",
         }
-        for raw in client.pages("OA", OA + "/works", params, options, label):
+        for raw in client.pages("OA", OA + "/works", oa_params(params), options, label):
             p = OpenAlexClient._to_paper(raw)
             if not must_match or any(norm(a) in names for a in p.authors):
                 keep(p)
 
-    raw = client.get(OA + "/works/https://doi.org/" + anchor) if anchor else None
-    seed = OpenAlexClient._to_paper(raw or {})
-    verified = seed.doi == anchor and norm(seed.title) in {norm(t) for t in profile.whitelist_titles}
-    people = seed.author_details if verified else []
-    matches = [
-        a
-        for a in people
-        if norm(a["name"]) in names and norm(profile.affiliation) in {norm(org) for org in a["institutions"]}
-    ]
-    if verified:
-        keep(seed)
-    if len(matches) == 1:
-        by_author([matches[0]["id"]], "锚点署名")
-    raw = client.get(S2 + "/paper/DOI:" + anchor, {"fields": S2_FIELDS}) if anchor else None
-    if raw:
-        s2_seed = SemanticScholarClient._to_paper(raw)
-        keep(s2_seed)
-        authors = [a for a in s2_seed.author_details if norm(a["name"]) in names and a["id"]]
-        if len(authors) == 1 and norm(s2_seed.title) in {norm(t) for t in profile.whitelist_titles}:
-            for row in client.pages(
-                "S2",
-                S2 + "/author/" + authors[0]["id"] + "/papers",
-                {"fields": S2_FIELDS},
-                options,
-                "锚点署名",
-            ):
-                keep(SemanticScholarClient._to_paper(row))
+    # 作者档案（ORCID 反查 / 姓名+机构）→ 作品列表；这一步不预设任何具体论文
+    author_ids = resolve_author_ids(client, profile, record)
+    if author_ids:
+        by_author(author_ids, "作者档案", True)
 
-    weak = sum(not colleagues.intersection(map(norm, p.authors)) for p in records)
-    conflict = any(a["orcid"] and profile.orcid and not a["orcid"].endswith(profile.orcid) for a in matches)
-    missing = {norm(t) for t in profile.whitelist_titles} - {norm(p.title) for p in records}
-    if not records or weak or conflict or missing or any(t["stop"] != "end" for t in client.traces):
+    # S2 侧：从已收集论文的作者列表反查作者 ID 再扩展（OpenAlex 作者档案常缺代表作）
+    s2_id = bootstrap_s2_author(client, profile, records, names, record)
+    if s2_id:
+        for row in client.pages(
+            "S2",
+            S2 + f"/author/{s2_id}/papers",
+            {"fields": S2_FIELDS},
+            options,
+            "S2 作者档案",
+        ):
+            paper = SemanticScholarClient._to_paper(row)
+            if any(norm(a) in names for a in paper.authors):
+                keep(paper)
+
+    # 可选：用户主动给的锚点 DOI 只当"消歧线索"（会被写进决策日志），不给也能跑
+    anchor = normalize_doi(options.get("anchor_doi"))
+    if anchor:
+        seed_raw = client.get(OA + "/works/https://doi.org/" + anchor, oa_params())
+        seed = OpenAlexClient._to_paper(seed_raw or {})
+        hint_people = [
+            a
+            for a in seed.author_details
+            if norm(a["name"]) in names
+            and norm(profile.affiliation) in {norm(org) for org in a["institutions"]}
+        ]
+        if seed.doi == anchor and hint_people:
+            keep(seed)
+            record(
+                trigger="使用了配置提供的锚点论文",
+                observation=f"{anchor} 命中 {seed.title[:40]}",
+                action="仅用于补作者 ID 与作品列表；代表作仍由打分排序决定",
+                before="纯作者档案检索",
+                after="锚点线索 + 作者档案",
+                phase="resolve",
+            )
+            by_author([hint_people[0]["id"]], "锚点线索")
+
+    # 兜底：作者档案受限（DBLP 202 / OpenAlex 429）时，用 ORCID 与 Crossref 的作品列表继续
+    need_fallback = (
+        not records
+        or len(records) < 3
+        or any(t["stop"] != "end" for t in client.traces)
+    )
+    if need_fallback:
         before = len(records)
         pid = options.get("dblp_pid")
-        if pid and anchor:
-            bibliography = _dblp(client, pid, anchor, profile)
-            records.extend(bibliography)
-            if not bibliography:
-                page = client.get(f"https://dblp.org/pid/{pid}.html", plain=True) or ""
-                if anchor in page.lower() and profile.orcid and profile.orcid in page:
-                    titles = re.findall(r'<span class="title"[^>]*>(.*?)</span>', page, re.DOTALL)
-                    listed.update(norm(html.unescape(re.sub("<[^>]+>", "", t))) for t in titles)
+        if pid and profile.orcid:
+            page = client.get(f"https://dblp.org/pid/{pid}.html", plain=True) or ""
+            if profile.orcid in page:
+                titles = re.findall(r'<span class="title"[^>]*>(.*?)</span>', page, re.DOTALL)
+                listed.update(norm(html.unescape(re.sub("<[^>]+>", "", t))) for t in titles)
         if profile.orcid:
             root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True))
             listed.update(
                 norm(t.text) for t in root.findall(".//{*}work-summary/{*}title/{*}title") if t.text
             )
-            owner = client.get(f"{OA}/authors/https://orcid.org/{profile.orcid}") or {}
-            if (owner.get("orcid") or "").endswith(profile.orcid) and norm(
-                owner.get("display_name")
-            ) in names:
-                by_author([owner.get("id")], "ORCID 反查")
-        by_author([a["id"] for a in people if norm(a["name"]) in colleagues], "合作者共同署名", True)
         record(
-            trigger="作者档案可能混入同名或漏收论文",
-            observation=f"未命中合作者 {weak} 条，锚点 ORCID 冲突 {conflict}，白名单缺 {len(missing)} 篇",
-            action="用 DBLP、ORCID 与已核合作者补查，仅扩充候选",
+            trigger="作者档案覆盖不足",
+            observation=f"当前 {before} 条，查询未翻尽或数量偏少",
+            action="用 ORCID 与 Crossref 作品列表补查，仅扩充候选池",
             before=f"{before} 条",
-            after=f"{len(records)} 条，待逐篇消歧",
+            after="候选池扩充后逐篇消歧",
             phase="resolve",
         )
 
-    # 无 DOI 锚点的学者也可按核实过的标题检索；不把学者姓名当论文标题。
+    if profile.orcid:
+        before = len(records)
+        pool = _orcid_pool(client, profile) + _crossref_pool(client, profile)
+        records.extend(pool)
+        if pool:
+            record(
+                trigger="发表记录来源补充",
+                observation=f"候选 {before} → {len(records)} 条（ORCID/Crossref 补入 {len(pool)} 条）",
+                action="列表接口受限时改用学者 ORCID 与 Crossref 的作品列表，被引数按 DOI 逐篇补齐",
+                before="仅作者档案作品列表",
+                after="多源候选池，待逐篇消歧",
+                phase="resolve",
+            )
+
     for title in profile.whitelist_titles:
         if any(norm(title) == norm(p.title) for p in records):
             continue
-        result = client.get(OA + "/works", {"search": title, "per_page": 5, "select": OA_FIELDS}) or {}
+        result = client.get(OA + "/works", oa_params({"search": title, "per_page": 5, "select": OA_FIELDS})) or {}
         for row in result.get("results", []):
             if norm(row.get("title")) == norm(title):
                 keep(OpenAlexClient._to_paper(row))
@@ -188,7 +452,7 @@ def enrich(client, papers, options):
                 data = (
                     client.get(
                         OA + "/works",
-                        {"filter": "doi:" + "|".join(chunk), "select": OA_FIELDS, "per_page": 100},
+                        oa_params({"filter": "doi:" + "|".join(chunk), "select": OA_FIELDS, "per_page": 100}),
                     )
                     or {}
                 )
@@ -203,10 +467,21 @@ def enrich(client, papers, options):
                 fetched = [SemanticScholarClient._to_paper(r) for r in data if r]
             extra.extend(p for p in fetched if p.doi in chunk and p.paper_id and p.title)
 
-    # 批量端点可能限流。仅对高被引候选有限次单篇补查。
-    have_s2 = {p.doi for p in extra if "S2" in p.citation_counts}
-    retry = [p for p in by_doi.values() if "S2" not in p.citation_counts and p.doi not in have_s2]
-    for p in sorted(retry, key=lambda p: -p.citation_count)[: options.get("single_lookups", 8)]:
+    # 批量端点可能限流（OpenAlex /works 与 S2 /paper/batch 都返 429）。
+    # 单篇查询走的是不需要列表过滤的端点，实测可用，因此逐篇补：
+    # 每篇先补 OpenAlex 被引数，再补 S2，尽量凑出双源以便代表作打分跨库对照。
+    have = {p.doi: p for p in extra}
+    need = [p for p in by_doi.values() if p.doi not in have or not p.citation_counts]
+    limit = int(options.get("single_lookups", 40))
+    for p in sorted(need, key=lambda x: (x.year, x.title))[:limit]:
+        if client.stopped:
+            break
+        data = client.get(f"{OA}/works/https://doi.org/{p.doi}", oa_params({"select": OA_FIELDS}))
+        if data:
+            result = OpenAlexClient._to_paper(data)
+            if result.doi == p.doi and result.paper_id and result.title:
+                extra.append(result)
+                continue
         data = client.get(S2 + "/paper/DOI:" + p.doi, {"fields": S2_FIELDS})
         if data:
             result = SemanticScholarClient._to_paper(data)
@@ -229,7 +504,7 @@ def match_missing_counts(client, papers, profile, limit, record):
             choices = [SemanticScholarClient._to_paper(r) for r in data.get("data", [])]
         else:
             data = (
-                client.get(OA + "/works", {"search": paper.title, "per_page": 5, "select": OA_FIELDS}) or {}
+                client.get(OA + "/works", oa_params({"search": paper.title, "per_page": 5, "select": OA_FIELDS})) or {}
             )
             choices = [OpenAlexClient._to_paper(r) for r in data.get("results", [])]
         valid = []
@@ -262,3 +537,4 @@ def match_missing_counts(client, papers, profile, limit, record):
             after=f"新增双源计数 {added} 篇",
             phase="select",
         )
+

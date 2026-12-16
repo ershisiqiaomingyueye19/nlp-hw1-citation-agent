@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from ..schemas import PaperRecord
 from .clients import OPENALEX_BASE as OA
 from .clients import S2_BASE as S2
-from .clients import OpenAlexClient, SemanticScholarClient, normalize_doi
+from .clients import S2_CITATION_FIELDS, OpenAlexClient, SemanticScholarClient, normalize_doi
 from .discovery import OA_FIELDS, date_filter
 from .versions import as_source, merge_papers
 
@@ -24,9 +24,17 @@ def _rows(client, target: PaperRecord, options, start, end):
             yield "OA", OpenAlexClient._to_paper(row)
     ids = target.source_ids.get("S2", [])
     for pid in ids or (["DOI:" + target.doi] if target.doi else []):
-        params = {"fields": "title,authors,year,externalIds,openAccessPdf,url,venue"}
+        # 引用片段/意图/是否具影响力必须显式请求，否则 S2 不返回（旧版就是这里漏了，
+        # 导致全文缺失时没有任何兜底线索可用）。
+        params = {"fields": S2_CITATION_FIELDS}
         for row in client.pages("S2", f"{S2}/paper/{pid}/citations", params, options, target.dedup_key):
-            yield "S2", SemanticScholarClient._to_paper(row.get("citingPaper") or {})
+            paper = SemanticScholarClient._to_paper(
+                row.get("citingPaper") or {},
+                contexts=[c for c in (row.get("contexts") or []) if c],
+                intents=[i for i in (row.get("intents") or []) if i],
+                influential=bool(row.get("isInfluential")),
+            )
+            yield "S2", paper
 
 
 def collect_incoming(client, targets, options, profile, coverage, record):
@@ -72,13 +80,40 @@ def collect_incoming(client, targets, options, profile, coverage, record):
     pairs = []
     for target, scope in zip(targets, client.scope, strict=False):
         sources = grouped[scope["target"]]
-        sources.sort(
-            key=lambda s: (
+        # 下载/判定预算有限，先读最可能给出实质结论的：
+        # S2 标记具影响力 → 片段意图是方法/结果（不是背景）→ 有片段 → 有开放版
+        # → 双源共现 → 新近。规则透明，能在报告与决策记录里逐条复述。
+        def _priority(s):
+            substantive_hint = any(
+                i.lower() in {"methodology", "result"} for i in s.s2_intents
+            )
+            return (
+                not s.s2_influential,
+                not substantive_hint,
+                not bool(s.s2_contexts),
                 not (s.open_access_pdf or s.best_oa_location or s.arxiv_url),
                 -len(s.observed_in),
+                -s.year,
                 s.dedup_key,
             )
-        )
+
+        sources.sort(key=_priority)
+        influential = sum(1 for s in sources if s.s2_influential)
+        with_snippets = sum(1 for s in sources if s.s2_contexts)
+        scope["s2_influential"] = influential
+        scope["s2_with_snippets"] = with_snippets
+        if sources and record:
+            record(
+                trigger="施引文献排序",
+                observation=(
+                    f"{target.title[:40]}… 共 {len(sources)} 篇，其中 S2 标记具影响力 {influential} 篇、"
+                    f"带引用片段 {with_snippets} 篇"
+                ),
+                action="按“具影响力→片段意图为方法/结果→有片段→有开放全文→双源共现→新近”排序，预算优先给高价值来源",
+                before="按开放版与共现数排序",
+                after="高价值来源前置",
+                phase="collect",
+            )
         if len({s.dedup_key for s in sources}) != len(sources):
             raise ValueError("版本归并后存在重复目标与来源组合")
         scope["after_dedup"] = len(sources)

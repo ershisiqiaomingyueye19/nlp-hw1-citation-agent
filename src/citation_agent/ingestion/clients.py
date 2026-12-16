@@ -16,6 +16,11 @@ from .budget import Budget
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OPENALEX_BASE = "https://api.openalex.org"
 
+S2_CITATION_FIELDS = (
+    "contexts,intents,isInfluential,"
+    "title,year,venue,externalIds,authors,citationCount,openAccessPdf,url,publicationTypes"
+)
+
 S2_PAPER_FIELDS = (
     "title,year,venue,externalIds,authors,citationCount,openAccessPdf,"
     "abstract,publicationVenue,publicationTypes"
@@ -24,6 +29,22 @@ S2_PAPER_FIELDS = (
 
 def normalize_doi(value: str | None) -> str:
     return re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", (value or "").strip().lower())
+
+
+def oa_params(params: dict[str, Any] | None = None) -> dict[str, Any]:
+    """OpenAlex 请求统一带认证参数。
+
+    `mailto` 进礼貌池；`api_key` 是 2026-12 起真正决定配额的那个——免费池按出口 IP
+    共享，额度用尽后连礼貌池都返 429，只有自带 key 才稳。两个都从 `.env` 读。
+    """
+    out = dict(params or {})
+    mailto = os.getenv("OPENALEX_MAILTO", "")
+    if mailto:
+        out["mailto"] = mailto
+    key = os.getenv("OPENALEX_API_KEY", "")
+    if key:
+        out["api_key"] = key
+    return out
 
 
 class SemanticScholarClient:
@@ -64,7 +85,7 @@ class SemanticScholarClient:
             params={
                 "query": name,
                 "limit": 1,
-                "fields": "name,affiliations,externalIds,paperCount",
+                "fields": "name,affiliations,externalIds,paperCount,hIndex,citationCount",
             },
             headers=self.headers,
         )
@@ -79,30 +100,46 @@ class SemanticScholarClient:
             "orcid": external.get("ORCID") or "",
             "affiliation": affiliations[0] if affiliations else "",
             "paper_count": int(author.get("paperCount") or 0),
+            # 计量指标由 S2 给出，用于识别"高被引引用者"；它不等于头衔，
+            # 报告里必须分开写，不能把 h-index 包装成 Fellow/院士。
+            "h_index": int(author.get("hIndex") or 0),
+            "citation_count": int(author.get("citationCount") or 0),
         }
 
     def citations(self, paper_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
         self.budget.spend("max_searches")
         data = self.http.get_json(
             f"{S2_BASE}/paper/{paper_id}/citations",
-            params={"offset": offset, "limit": limit, "fields": S2_PAPER_FIELDS},
+            params={"offset": offset, "limit": limit, "fields": S2_CITATION_FIELDS},
             headers=self.headers,
         )
         sources: list[CitationSource] = []
         for row in data.get("data", []):
             paper = row.get("citingPaper") or {}
-            # 携带引用上下文：全文拿不到时，可用 context 作引用语境兜底
-            # S2 citations 接口在每条记录上返回 contexts（复数，str 或 list）
-            contexts = row.get("contexts") or row.get("context") or paper.get("contexts") or []
+            # 引用片段/意图/影响力标记是 row 级字段，必须在 fields 里显式要到，
+            # 否则永远是空（早期只请求了 citingPaper 的字段，兜底一直是死代码）。
+            contexts = row.get("contexts") or []
             if isinstance(contexts, str):
                 contexts = [contexts] if contexts else []
-            source = self._to_source(paper, context=contexts[0] if contexts else "")
+            intents = row.get("intents") or []
+            source = self._to_source(
+                paper,
+                contexts=[c for c in contexts if c],
+                intents=[i for i in intents if i],
+                influential=bool(row.get("isInfluential")),
+            )
             if source is not None:
                 sources.append(source)
         return sources
 
     @staticmethod
-    def _to_paper(item: dict[str, Any], context: str = "") -> PaperRecord:
+    def _to_paper(
+        item: dict[str, Any],
+        context: str = "",
+        contexts: list[str] | None = None,
+        intents: list[str] | None = None,
+        influential: bool = False,
+    ) -> PaperRecord:
         external = item.get("externalIds") or {}
         oa = (item.get("openAccessPdf") or {}).get("url", "")
         arxiv_id = external.get("ArXiv") or ""
@@ -136,15 +173,27 @@ class SemanticScholarClient:
             abstract=item.get("abstract") or "",
             open_access_pdf=oa,
             arxiv_url=f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else "",
-            citation_context=context,
+            citation_context=context or ((contexts or [""])[0]),
+            s2_contexts=list(contexts or []),
+            s2_intents=list(intents or []),
+            s2_influential=influential,
             is_review="Review" in (item.get("publicationTypes") or []),
         )
 
     @classmethod
-    def _to_source(cls, item: dict[str, Any], context: str = "") -> CitationSource | None:
+    def _to_source(
+        cls,
+        item: dict[str, Any],
+        context: str = "",
+        contexts: list[str] | None = None,
+        intents: list[str] | None = None,
+        influential: bool = False,
+    ) -> CitationSource | None:
         if not item.get("paperId"):
             return None
-        paper = cls._to_paper(item, context=context)
+        paper = cls._to_paper(
+            item, context=context, contexts=contexts, intents=intents, influential=influential
+        )
         return CitationSource(
             source_id=paper.paper_id,
             title=paper.title,
@@ -159,6 +208,9 @@ class SemanticScholarClient:
             s2_id=paper.paper_id,
             authors=paper.authors,
             venue=paper.venue,
+            s2_contexts=paper.s2_contexts,
+            s2_intents=paper.s2_intents,
+            s2_influential=paper.s2_influential,
         )
 
 
@@ -167,13 +219,22 @@ class OpenAlexClient:
         self.http = http
         self.budget = budget
         self.mailto = mailto or os.getenv("OPENALEX_MAILTO", "")
+        # 2026-12 起 OpenAlex 的免费池按出口 IP 共享，额度耗尽后连礼貌池也 429；
+        # 申请免费 key 后所有请求都要带 api_key，mailto 仍然保留。
+        self.api_key = os.getenv("OPENALEX_API_KEY", "")
+
+    def _auth(self, params: dict[str, Any]) -> dict[str, Any]:
+        out = oa_params(params)
+        if self.mailto:
+            out["mailto"] = self.mailto
+        if self.api_key:
+            out["api_key"] = self.api_key
+        return out
 
     def search_papers(self, query: str, limit: int = 20) -> list[PaperRecord]:
         self.budget.spend("max_searches")
         params: dict[str, Any] = {"search": query, "per-page": limit}
-        if self.mailto:
-            params["mailto"] = self.mailto
-        data = self.http.get_json(f"{OPENALEX_BASE}/works", params=params)
+        data = self.http.get_json(f"{OPENALEX_BASE}/works", params=self._auth(params))
         return [self._to_paper(item) for item in data.get("results", [])]
 
     def lookup_author(self, name: str) -> dict[str, str]:
@@ -184,9 +245,7 @@ class OpenAlexClient:
         """
         self.budget.spend("max_identity_calls")
         params: dict[str, Any] = {"filter": f"display_name.search:{name}", "per-page": 1}
-        if self.mailto:
-            params["mailto"] = self.mailto
-        data = self.http.get_json(f"{OPENALEX_BASE}/authors", params=params)
+        data = self.http.get_json(f"{OPENALEX_BASE}/authors", params=self._auth(params))
         results = data.get("results") or []
         if not results:
             raise LookupError(f"OpenAlex 未找到作者: {name}")
@@ -200,6 +259,9 @@ class OpenAlexClient:
             "display_name": author.get("display_name", name),
             "orcid": author.get("orcid") or "",
             "affiliation": institutions[0] if institutions else "",
+            "paper_count": int(author.get("works_count") or 0),
+            "h_index": int((author.get("summary_stats") or {}).get("h_index") or 0),
+            "citation_count": int(author.get("cited_by_count") or 0),
         }
 
     def citations(self, work_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
@@ -210,9 +272,7 @@ class OpenAlexClient:
             "per-page": limit,
             "page": offset // limit + 1,
         }
-        if self.mailto:
-            params["mailto"] = self.mailto
-        data = self.http.get_json(f"{OPENALEX_BASE}/works", params=params)
+        data = self.http.get_json(f"{OPENALEX_BASE}/works", params=self._auth(params))
         return [self._to_source(item) for item in data.get("results", [])]
 
     @staticmethod

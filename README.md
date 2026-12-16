@@ -2,7 +2,7 @@
 
 面向 NLP 课程作业一的可复现脚手架：以指定学者为起点，筛选代表作，采集后续被引文献，进入正文定位引用语境，判定引用关系，最终生成**每条结论都能回查原文**的中文调研报告与证据表。
 
-> 设计原则：检索、翻页、限流、缓存、去重、下载、解析、切句、写盘、报告渲染全部交给固定代码；LLM 只在“证据不完整或有歧义”时做边界裁定。因此本仓库默认**不依赖 LLM 也能跑通**，配置密钥后才会启用判定增强。
+> 设计原则：检索、翻页、限流、缓存、去重、下载、解析、切句、写盘、报告渲染全部交给固定代码；引用语境的判定必须由模型完成，代码只做规则兜底与复核。因此**没有 LLM 时 `run` 会直接拒绝启动**（要求 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`），只有显式 `--allow-heuristic` 才退化成关键词基线，并在报告里标注“非模型结论”。
 
 ---
 
@@ -27,29 +27,40 @@
 2. 每条证据的短引必须能在所读版本的原文中做子串回查；
 3. 标为“计入正向”的证据，三维标签必须落在白名单组合内。
 
+筛选用到的第三方信号全部来自运行时接口，不读本地预置语料：
+
+- Semantic Scholar 的引用级 `contexts / intents / isInfluential`：只用于排序与交叉核验，片段当线索、不当正文证据；
+- OpenAlex 的 `cited_by_count` 与 S2 的 `hIndex`：识别高被引引用者，与“院士/Fellow”头衔分栏；
+- 头衔核验仍以公开名单命中为准，名单文件可用 `identity.titles_registry` 置空关闭。
+
 ## 3. 目录结构
 
 ```
 assignment1-citation-agent/
 ├── configs/
-│   ├── demo.yaml                 # 离线 smoke test 配置（合成数据，指向 demo registry）
 │   └── chenlu.yaml               # 上海交通大学陈露，2015–2026
 ├── docs/
-│   ├── architecture.md           # 阶段机、决策规则、失败路径
+│   ├── architecture.md           # 阶段机、决策规则、失败路径、模块边界与缓存布局
+│   ├── api_setup.md              # 密钥与公开接口怎么配（统一放 .env）
 │   ├── data_contracts.md         # A/B/C 交接字段与必填校验
 │   └── division_of_work.md       # 三人纵切分工与验收标准
-├── examples/demo/                # 合成论文、被引清单、TEI 全文
+├── examples/identity/            # 只放人工同名核验表；头衔名单改为运行时下载，不入库
+├── scripts/
+│   ├── open_dashboard.py         # 一键打开看板（本地静态服务 + 浏览器）
+│   └── fulltext_stats.py         # B 线验收统计
 ├── src/citation_agent/
 │   ├── schemas.py                # 所有跨模块数据契约
-│   ├── config.py                 # YAML 默认值 + 深度合并
-│   ├── cli.py                    # run / validate
+│   ├── config.py                 # YAML 默认值 + 深度合并 + .env 读取
+│   ├── paths.py                  # 缓存/数据/产物位置策略（相对路径按项目根）
+│   ├── cli.py                    # run / collect / evaluate / validate / env-check / cache
 │   ├── agent/
-│   │   ├── llm.py                # OpenAI 兼容客户端（无密钥自动降级）
+│   │   ├── llm.py                # OpenAI 兼容客户端（无密钥时 preflight 失败）
 │   │   ├── prompts.py            # 判定 / 复核 / 身份核验提示词
-│   │   └── orchestrator.py       # 显式阶段机与端到端编排
+│   │   ├── orchestrator.py       # 显式阶段机与端到端编排
+│   │   └── stages/               # collect / retrieve / judge / aggregate 四个阶段
 │   ├── ingestion/                # A：采集与范围
 │   │   ├── clients.py            # Semantic Scholar / OpenAlex
-│   │   ├── manual_corpus.py      # 人工下载语料装配（清单 + 本地 PDF + 体检结果）
+│   │   ├── discovery.py          # 候选池补充（ORCID / Crossref）
 │   │   ├── disambiguation.py     # 标题为主键的三态消歧
 │   │   ├── representative.py     # 代表作打分 + 权重扰动
 │   │   ├── citations.py          # 翻页采集 + 来源级去重/版本合并
@@ -66,14 +77,20 @@ assignment1-citation-agent/
 │   ├── judgment/                 # C：判定、身份与输出
 │   │   ├── classifier.py         # 三维标签 → 业务类别
 │   │   ├── identity.py           # 头衔核验（必须有外部来源）
+│   │   ├── evaluation.py         # macro-F1 / 消融 / 通用大模型对照
 │   │   ├── dedup.py              # 支持单元去重
 │   │   └── policy.py             # 显式策略机与决策日志
+│   ├── impact/                   # 论文之外的影响力（GitHub / 托管平台 / 产业界）
 │   ├── report/
-│   │   ├── renderer.py           # 模板 + 槽位
+│   │   ├── renderer.py           # Markdown 各节
+│   │   ├── html.py               # Markdown → 自包含 HTML
+│   │   ├── dashboard.py          # 交互看板（单文件）
+│   │   ├── publish.py            # 渲染 + 落盘（report.md/html、dashboard.html）
 │   │   ├── validators.py         # 提交前一致性检查
 │   │   └── template.md
-│   └── utils/                    # HTTP 限流退避、磁盘缓存、文本工具
-├── tests/                        # 21 个单元/端到端测试
+│   └── utils/                    # HTTP 限流退避、磁盘缓存、.env 读取、文本工具
+├── tests/                        # 单元 / 端到端测试（含缓存布局与看板脚本）
+├── open_dashboard.bat            # Windows 双击打开看板
 ├── .github/workflows/ci.yml
 ├── pyproject.toml
 ├── requirements.txt
@@ -93,40 +110,60 @@ python -m venv .venv
 
 pip install -e ".[dev,pdf]"
 
-# 离线 smoke test：不访问网络，使用 examples/demo 的合成数据
-citation-agent run --config configs/demo.yaml --offline --out outputs/demo
+# 运行：按配置里的学者信息与年份范围实时抓取（唯一的语料来源）
+citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/chenlu
 
-# 真实语料：人工下载清单 + 本地 PDF，不联网重查
-citation-agent run --config configs/chenlu.yaml --corpus manual --out outputs/manual
+# 一键打开看板（默认取最近一次在线运行）
+python scripts/open_dashboard.py
+# Windows 也可以直接双击 open_dashboard.bat
 
 # 在真实引用语境标注集上评测（并跑消融）
-citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval_pdf_gold --heuristic --ablations
+citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval --ablations
 
 # 校验报告与证据表
 citation-agent validate \
-  --evidence outputs/demo/evidence.json \
-  --report outputs/demo/report.md
+  --evidence outputs/live_show/evidence.json \
+  --report outputs/live_show/report.md
 
 # B 线全文与定位验收统计（命中率 / 锚定抽检 / 失败案例集）
-python scripts/fulltext_stats.py --run outputs/demo --out outputs/b-fulltext
+python scripts/fulltext_stats.py --run outputs/live_show --out outputs/b-fulltext
 
 # 单元测试
 pytest
 ```
 
-离线 demo 的预期覆盖统计：
+覆盖数字随网络与配额变化，不存在固定预期值；最近一次在线运行（`outputs/live_eco4`）：入选 3 篇代表作、293 对施引、290 个独立来源、3 条正文证据（全部由 LLM 判定），详见该目录的 `coverage.json` 与 `validation.json`。
 
-| 环节 | 数量 |
-|---|---|
-| 候选被引 | 6 |
-| 成功获取全文 | 5 |
-| 定位到目标语境 | 5 |
-| 计入正向 | 0（关键词降级正向 2 条单列，不计入） |
-| 仅数据复用 | 1（E03） |
-| 背景/负向过滤 | 2（E04、E05） |
-| 无全文 | 1（E06） |
+### 4.1 一键打开看板
 
-`--corpus manual` 的真实语料预期：清单 77 行 → 版本归一后 72 条来源 → 72 篇全部拿到全文 → 定位 39 篇 → 31 个支持单元、48 条证据（正文 39 + 参考文献条目 9）；详见 `outputs/final_check/coverage.json`。
+展示时不用记命令行，两种方式等价：
+
+```bash
+python scripts/open_dashboard.py            # 起本地静态服务并自动开浏览器
+python scripts/open_dashboard.py --run outputs/live_eco4
+python scripts/open_dashboard.py --file     # 不起服务，直接 file:// 打开
+python scripts/open_dashboard.py --list     # 列出所有可打开的运行
+citation-dashboard                          # 装过包后的等价命令（pip install -e .）
+```
+
+Windows 双击根目录 `open_dashboard.bat` 即可（内部按 `py -3` → `python` 的顺序找解释器）。
+
+实现分两层：`src/citation_agent/dashboard_view.py` 是包里唯一的逻辑（选目录、起服务、开浏览器），`scripts/open_dashboard.py` 只是给"没装包"场景用的薄包装。
+
+- 默认跳过 `_smoke*` 等临时运行，避免展示时点开半成品；`--list` 会标出 `[临时]`。
+- 默认在 `127.0.0.1:8765` 起静态服务，端口被占用会自动往后试 20 个；同时给出 `report.html` 的地址。
+- 用本地服务而不是 `file://`，是因为部分浏览器会限制 `file://` 下的脚本，看板的筛选、搜索、溯源跳转可能失效。
+
+看板底部有一块"本地缓存管理"（`GET /api/cache`、`POST /api/cache/prune|clear`、`POST /api/analyse`）：
+
+- 显示接口响应（`http-*`）、模型判定（`llm_*`）、论文 PDF、本次运行快照四类的文件数与体积；
+- 可按 200 MB 上限裁剪（最旧优先），或只清接口缓存——PDF 与判定缓存不在清理范围内；
+- 可一键再分析：`replay` 重放本次运行的接口快照（最快），`online` 正常联网但复用已下载且标题核对一致的 PDF。两条路都不读预置语料，候选、定位、判定重新执行。
+- `--file` 打开时这些按钮不生效，面板会提示改用本地服务。
+
+### 4.2 一键跑完再展示
+
+不满足于"打开已有结果"时，根目录的 `run_online.bat` 会按 `configs/chenlu.yaml` 实时抓取、跑完全流程并直接起看板（产出到 `outputs/live_show`）。它按 `py -3` → `python` 找解释器，失败时暂停窗口；耗时受配额与网络影响，中断后可直接重跑，缓存会复用。
 
 ## 5. 输入配置
 
@@ -155,20 +192,26 @@ scholar:
 
 - **不要用 authorId 当入口**。S2 的 author 记录会串号；本实现以标题集合 + 白名单为主键，姓名只作弱信号。
 - 更换学者时应重新核对主页、题名、合作者、ORCID、DBLP 档案和锚点 DOI。
-- 预算不是形式字段：任一额度用尽即停止，并在覆盖统计中注明中断位置。
+- 预算不是形式字段：任一额度用尽即停止，并在覆盖统计中注明中断位置。除全局墙钟外，
+  `fulltext.per_source_seconds`（默认 90）限制**单篇**来源的累计下载时间：五跳里有一跳是慢站时，
+  后面的跳直接记 `budget:source` 跳过，避免一篇论文吃掉十分钟、让其它代表作一条证据都没有。
+- **预算按代表作轮转分配**：读完一篇代表作的一条来源后，先照顾下一篇代表作，再回到第一篇的第二条候选。
+  否则被引最多的那篇会把预算吃光，报告里另外两篇只能写"无证据"。
+- 引用者身份按姓名缓存（含"查不到"的空结果）：同名作者不会在 S2/OpenAlex 反复重查；
+  剩余墙钟不足 90 秒时自动停用在线作者档案查询，改用文献作者名单 + 本地头衔名单，并在决策记录里写明。
+- **GitHub 只按仓库名与简介做精确短语检索**，不搜 README：`AgentGraph` 这类通用词搜 README 会命中近千个无关仓库。
+  命中数超过 50 时 `ecosystem.json` 会带 `scope_note`，报告按"上界"表述，不当成"被 N 个项目复用"。
 
 ### 5.1 换一位学者（默认仍是陈露）
 
 不带任何参数时跑的就是 `configs/chenlu.yaml` 里的陈露。要检索别人，有两条路，都不用改默认配置：
 
 ```bash
-# 路子一：命令行临时覆盖，换人不换文件
-citation-agent run --config configs/chenlu.yaml --corpus manual \
+# 路子一：命令行临时覆盖，换人不换文件（语料仍然每次联网抓）
+citation-agent run --config configs/chenlu.yaml --corpus online \
   --scholar 张伟 --affiliation 清华大学 --orcid 0000-0002-1825-0097 \
   --homepage https://www.tsinghua.edu.cn/zhangwei \
-  --variant "Wei Zhang" --whitelist-file zhangwei_titles.txt \
-  --citlist examples/scholars/zhangwei/citlist/downloads.csv \
-  --fulltext-dir examples/scholars/zhangwei/fulltext \
+  --variant "Wei Zhang" \
   --out outputs/zhangwei
 
 # 路子二：生成独立配置，之后只改 yaml
@@ -177,12 +220,11 @@ citation-agent new-scholar --scholar 张伟 --affiliation 清华大学 \
 # 生成 configs/张伟.yaml（已存在则要求 --force）
 ```
 
-换人时程序会自动作废旧学者的 `name_variants`、`whitelist_titles`、`collaborators`、`orcid` 与报告标题——否则陈露那四篇代表作会给新学者的每条记录凭空加 5 分。
+换人时程序会自动作废旧学者的 `name_variants`、`whitelist_titles`、`orcid` 与报告标题。合作者集合不写在配置里，而是运行时从本次抓到的发表记录派生（>= 3 篇共同署名），因此换人无需清理任何人工名单。
 
-两条语料线对输入的要求不一样：
+语料线只有一种，且不读任何本地论文语料：
 
-- `--corpus manual`：只认本地清单，`manual.representatives` 必须显式列出代表作（清单 `downloads.csv` 的 `rep` 列与之对应），不需要主页和白名单。
-- `--corpus online`：首跳是学者主页的作品列表，`--homepage` 必填；`--whitelist-file` 可不给，但缺了代表作锚点，消歧只剩姓名+机构，代表作打分稳定性下降（会在 `decisions.jsonl` 里留一条 preflight 告警）。在线线还建议补 `collection.anchor_doi` 与 `dblp_pid`。
+- `--corpus online`（唯一入口）：先按 ORCID 反查 OpenAlex 作者档案，再用已收集论文的作者列表反查 S2 作者档案（作者 ID 靠标题重叠 >= 2 验证），候选池由接口实时返回；代表作由程序按打分与扰动稳定性选出。`--homepage` 必填；`--whitelist-file` 只作补充调查清单，缺了不影响运行。配置里的 `anchor_doi` / `dblp_pid` 默认为空，填了也只当消歧线索并写进决策日志。
 
 ## 6. 真实运行
 
@@ -193,40 +235,36 @@ citation-agent collect --config configs/chenlu.yaml --out outputs/chenlu-2015-20
 python scripts/check_collection.py outputs/chenlu-2015-2026
 ```
 
-三种语料入口，由 `--corpus` 选择：
+语料入口只有 `online` 一种：
 
 | 入口 | 数据 | 是否联网 | 用途 |
 |---|---|---|---|
-| `demo`（`--offline`） | `examples/demo` 合成数据 | 否 | 管线自检 |
-| `manual` | `examples/manual/citlist/downloads.csv` + 本地 PDF | 否（可加 `--offline`） | **真实文献上的端到端运行** |
-| `online` | S2 / OpenAlex 实时采集 | 是 | 需要 API key |
+| `online` | S2 / OpenAlex / ORCID / Crossref 实时采集 + 实时下载 | 是 | 正式运行（唯一） |
+
+`--offline` 只在配合 `--replay` 时可用，用于重放**同一次运行**留下的元数据快照；它不会读任何预置论文语料。
+
+仓库里不存放任何预先整理的论文语料、署名清单或代表作清单：代表作由程序从运行期抓到的发表记录里筛，
+引用者与引用语境全部来自当次抓取，`--replay` 也只是复用**同一次运行**产生的缓存目录。
 
 ```bash
-# 真实语料（推荐：不依赖任何密钥即可产出真实证据）
-citation-agent run --config configs/chenlu.yaml --corpus manual --out outputs/manual
-
-# 在线实时采集
 cp .env.example .env
-# 填入 LLM_API_KEY / S2_API_KEY / OPENALEX_MAILTO（至少配 S2）
-# .env 会被 CLI 与编排层自动读取（src/citation_agent/utils/env.py），不用再手动 export；
-# 若 shell 里也设了同名变量，以 shell 的为准。
+# 密钥统一放 .env，逐项说明见 docs/api_setup.md；体检用 env-check
+python -m citation_agent.cli env-check
+
 citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/chenlu
 ```
 
-在线线第一跳是 dblp（取学者作品列表）。dblp 对脚本常返 202 反爬挑战页，此时命令会在十秒内直接报错并提示改用 `--corpus manual`，不会跑满预算再交白卷。
+`env-check` 会列出每个密钥是否就绪（只显示掩码）、各公开数据源的 HTTP 状态、LLM 是否真的能调通；
+`.env` 由 `src/citation_agent/utils/env.py` 统一加载，shell 里显式 export 的同名变量优先。
+
+在线线第一跳是 ORCID / Crossref（dblp 对本机返 202 反爬页，已降级为可选源），
+某个源被限流时按 `discovery` 的补充逻辑换源继续，不会把用户推回离线语料。
 
 已有采集快照时，在 run/collect 命令末尾追加 `--replay outputs/chenlu-2015-2026` 即可复用 A 的结果，B、C 仍按配置执行。
 
-`--corpus manual` 的装配口径：
+没有 LLM 密钥时 `run` 会在 preflight 阶段失败；演示时可用 `--allow-heuristic` 跑关键词基线，证据的 `judge_method`（`llm` / `heuristic`）会写入 JSON/CSV，关键词判出的“正向”单列 `heuristic_positive`，不计入正向支持单元。
 
-- 只收 `status ∈ {ok, manual_ok}` 且本地存在的 PDF；同标题重复文件按版本归一去重；
-- `pdf_health.json` 里截断/无 EOF 的 PDF 单列 `pdf_corrupt`，**不计入成功获取全文**（原先下载脚本只校验 HTTP 200，把 13 篇截断文件记成了成功）；
-- 引用者作者名来自可选侧表 `examples/manual/citlist/authors.csv`；没有侧表就留空、身份一律 unverified，不从 PDF 元数据臆测作者；
-- 代表作来自 `manual.representatives` 人工核验清单，不重新拉被引数与打分（报告里会注明）。
-
-没有 LLM 密钥时会自动降级为关键词基线，报告仍可生成，但判定质量有限；证据的 `judge_method`（`llm` / `heuristic`）会写入 JSON/CSV，关键词判出的“正向”单列 `heuristic_positive`，不计入正向支持单元。
-
-**注意**：`.env` 里有 `LLM_API_KEY` 时，`run` 会**自动**走 LLM 判定，不需要额外开关；想复现规则基线要先把 `LLM_API_KEY` 置空（`run` 没有 `--heuristic`，那是 `evaluate` 的参数）。`--corpus demo` 例外，它固定不调 LLM——早先 `.env` 配好 key 后，demo 自检会因为连接超时耗光 120 秒墙钟预算，5 条证据掉成 1 条，已改掉。
+**注意**：`.env` 里有 `LLM_API_KEY` 时，`run` 会**自动**走 LLM 判定，不需要额外开关；想复现规则基线要先把 `LLM_API_KEY` 置空（`run` 没有 `--heuristic`，那是 `evaluate` 的参数）。没有 demo 语料分支：每一轮都要联网抓，因此 LLM 判定始终生效（缓存命中的判定不重复计费）。
 
 真实运行前会做输入体检：`scholar.homepage` 仍是 `example.org` 占位、`whitelist_titles` 为空会直接报错并提示补齐；ORCID 缺失只记“输入配置告警”，不阻塞流程。
 
@@ -247,7 +285,7 @@ docker run -d --name grobid -p 8070:8070 \
 curl -s http://localhost:8070/api/isalive
 ```
 
-`configs/chenlu.yaml` 里 `fulltext.grobid_url` **当前置空**：本机没起 GROBID，manual 语料也用不到 TEI，显式走 PyMuPDF 纯文本兜底（`is_approx` 全为 True，报告会如实声明“无 ref 锚点”）。要拿到 `ref` 锚点，按上面两步起服务后把该行改回 `"http://localhost:8070"`，代码不用改。
+`configs/chenlu.yaml` 里 `fulltext.grobid_url` **当前置空**：本机没起 GROBID，显式走 PyMuPDF 纯文本兜底（`is_approx` 全为 True，报告会如实声明“无 ref 锚点”）。要拿到 `ref` 锚点，按上面两步起服务后把该行改回 `"http://localhost:8070"`，代码不用改。
 
 无论成功还是降级，每个来源的取全文轨迹都写在 `data/fulltext/attempts.jsonl`（`grobid_unavailable` / `no_biblio_anchors` 等信号在成功路径上不会进 `decisions.jsonl`，所以 B 线单独留痕）。
 
@@ -270,7 +308,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 |---|---|
 | S2 / OpenAlex 检索与引用翻页 | 已实现，含 429 退避、磁盘缓存、1.1s/域名限流 |
 | 三态消歧、代表作扰动 | 已实现并有单测 |
-| **人工下载语料模式** | 已实现：`--corpus manual` 读清单 + 本地 PDF，损坏文件单列，可完全离线复现 |
+| **语料来源** | 只有 `--corpus online`：论文、引文、全文一律运行时下载；仓库内没有任何论文语料或代表作清单 |
 | 五跳全文回退框架 | 已实现 URL 候选与原因码；第 4 跳（ACL Anthology / OpenReview / PMLR / arXiv）已按元数据定向推导，用标题检索会议库仍留 TODO |
 | GROBID TEI 解析与 ref→biblio 锚定 | 已实现并用合成 TEI 验证 |
 | 真实 PDF → TEI | **已接线**：配置 `fulltext.grobid_url` 后，下载的 PDF 交给 GROBID 转 TEI 并落盘为 `.xml`，由 `parser.load_document` 的后缀分流自动走 TEI 解析；服务不可用时退回 PyMuPDF 纯文本并在 `data/fulltext/attempts.jsonl` 记 `grobid_unavailable` |
@@ -298,7 +336,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 | `evidence.json` / `evidence.csv` | 证据表：来源、所读版本、位置、短引、三维标签、导出类别、身份核验（relation/anchor/confidence/titles）、判定来源、复核状态、链接 |
 | `coverage.json` | 七段分母覆盖统计 + 冲突单元、独立来源数、关键词降级计数、损坏 PDF、身份未核验、近似位置、短引失败 |
 | `decisions.jsonl` | 触发条件 → 观察 → 动作 → 结论变化（身份降级按汇总记一条，不再逐来源刷屏） |
-| `disambiguation.json` | 消歧三态表（确认/排除/待定）；manual 模式下为空表 |
+| `disambiguation.json` | 消歧三态表（确认/排除/待定） |
 | `validation.json` | 报告一致性校验结果 |
 | `run_meta.json` | 预算用量、独立支持单元数、运行模式 |
 | `ablation_report.json`（`evaluate --ablations`） | 去章节脚手架 / 只给引用句 / 关键词基线对照的 macro-F1 |
@@ -334,9 +372,9 @@ unclear        = 证据不足 / 短引校验失败
 
 | 环节 | 指标 | 合理区间 | 当前脚手架 |
 |---|---|---|---|
-| 消歧 | 白名单内正确率 | ≥95% | 单测覆盖三态；真实侧见 `docs/sources/verified_sources.md` 的同名案例（CNKI 8 条仅 1 条本人） |
-| 代表作 | 扰动后名单稳定率 | ≥2/3 篇稳定 | 已实现（在线模式）；manual 模式代表作来自核验清单 |
-| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集；manual 语料 77 行 → 72 条可用（全部 PDF 完整） |
+| 消歧 | 白名单内正确率 | ≥95% | 单测覆盖三态；真实侧按“同名 + 机构”双重核验，机构对不上就记待核，不计入高影响力 |
+| 代表作 | 扰动后名单稳定率 | ≥2/3 篇稳定 | 已实现（在线模式）：分库重排 + 逐项扰动 |
+| 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集 |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
 | 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 通过；真实 PDF 走关键词降级，**未人工抽检 30 条**，不能声称达标 |
 | 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）：接交大 `deepseek-chat` **0.4665**，CI [0.3539, 0.7656]，短引忠实度 1.0；同一 batch 的关键词基线 0.1143，CI [0.0400, 0.2083]。模板自造集 0.7454 仅作管线自检，不代表真实质量 |
@@ -346,7 +384,7 @@ unclear        = 证据不足 / 短引校验失败
 
 - `examples/eval/gold_pdf_contexts.jsonl`（34 条，**真实 PDF 语境**，主集）：从 44 篇可读被引文献正文定位得到，类别分布 background 15 / data_reuse 9 / comparison 7 / result_positive 2 / method_extend 1，method_adopt、negative、unclear 为 0。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
-- canonical 全量运行：`outputs/final_check`（接交大 `deepseek-chat`，72 篇 / 定位 39 / 48 条证据 = 正文 39 + 参考文献 9，31 个支持单元，`validation_ok=true`）；规则基线对照为 `outputs/manual`。
+- 最近一次完整在线运行：`outputs/live_final`（接交大 `deepseek-chat`，3 篇代表作 / 19 次取全文尝试 / 12 篇成功 / 4 篇定位 / 9 条证据，`validation_ok=true`），看板与报告同目录。
 
 ```bash
 # 主集评测 + 消融
@@ -375,7 +413,7 @@ citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out
 ## 11. GitHub 协作规范
 
 - `main` 只接受 PR；每人从 `feat/a-*`、`feat/b-*`、`feat/c-*` 开分支。
-- 提交前必须跑：`pytest`、`ruff check src tests`、`citation-agent run --config configs/demo.yaml --offline`。
+- 提交前必须跑：`pytest`、`ruff check src tests`、以及一次小预算在线运行（`--out outputs/_smoke`，确认联网抓取与产物齐全）。
 - **禁止提交**：`.env`、API key、`data/`、`outputs/`、下载的 PDF、`.cache/`。`.gitignore` 已覆盖。
 - 数据契约变更必须同时更新 `docs/data_contracts.md` 和相关单测。
 - 报告中的每个数字都必须能由脚本复现；不允许手改 `coverage.json` 或 `evidence.json`。

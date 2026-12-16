@@ -155,3 +155,35 @@ def test_affiliation_alias_match():
     # 中科院与中国科学院大学是不同机构，不能因为前缀相同而误判
     assert not affiliation_match("中国科学院", "中国科学院大学")
     assert not affiliation_match("中国科学院", "University of Chinese Academy of Sciences")
+
+def test_title_registry_payload_keeps_affiliation_and_merges() -> None:
+    from citation_agent.judgment.identity import (
+        merge_title_registries,
+        title_registry_from_payload,
+    )
+
+    payload = {
+        "people": [
+            {
+                "names": ["Alice Fellow", "A. Fellow"],
+                "title": "Fellow of Test Academy",
+                "source": "test",
+                "url": "https://example.org/fellows/alice",
+                "affiliation_at_election": "Example University",
+                "year": "2024",
+            }
+        ]
+    }
+    registry = title_registry_from_payload(payload)
+    entry = registry["alice fellow"][0]
+    assert entry["affiliation_at_election"] == "Example University"
+    assert entry["year"] == "2024"
+
+    merged = merge_title_registries(registry, title_registry_from_payload(payload))
+    assert len(merged["alice fellow"]) == 1  # 同一条目重复下载不重复计数
+
+
+def test_title_registry_default_is_empty_without_config() -> None:
+    from citation_agent.judgment.identity import load_title_registry
+
+    assert load_title_registry() == {}

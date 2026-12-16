@@ -33,7 +33,7 @@ python scripts/check_collection.py outputs/chenlu-2015-2026 --out outputs/chenlu
 citation-agent collect --config configs/chenlu.yaml --replay outputs/chenlu-2015-2026 --out outputs/a-replay
 ```
 
-`run` 会继续执行 B 和 C，可能发起网络请求。以下命令只重放 A 的元数据。合成测试仍用 `run --config configs/demo.yaml --offline`。
+`run` 会继续执行 B 和 C，可能发起网络请求。以下命令只重放 A 的元数据（`--offline` 仅可与 `--replay` 同用）。
 
 ```bash
 citation-agent run --config configs/chenlu.yaml --replay outputs/chenlu-2015-2026 --out outputs/chenlu-full

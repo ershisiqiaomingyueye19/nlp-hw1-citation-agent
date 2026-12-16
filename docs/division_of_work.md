@@ -16,7 +16,7 @@
 
 ```bash
 pytest tests/test_disambiguation.py tests/test_representative.py
-citation-agent run --config configs/demo.yaml --offline --out outputs/a-check
+citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/a-check
 ```
 
 验收物：消歧三态表、代表作扰动报告、被引召回比对记录。
@@ -36,7 +36,7 @@ citation-agent run --config configs/demo.yaml --offline --out outputs/a-check
 ```bash
 pytest tests/test_anchor.py tests/test_text.py tests/test_venue.py tests/test_grobid.py \
        tests/test_tei_resolver.py tests/test_fulltext_stats.py
-python scripts/fulltext_stats.py --run outputs/demo --out outputs/b-fulltext
+python scripts/fulltext_stats.py --run outputs/live_show --out outputs/b-fulltext
 ```
 
 验收物：全文命中率统计、锚定准确率抽检（30 条）、定位失败案例集。

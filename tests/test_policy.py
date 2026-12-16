@@ -24,3 +24,10 @@ def test_stop_when_no_fulltext_ratio_too_high():
     stop, reason = engine.should_stop_all(state)
     assert stop
     assert "无全文" in reason
+
+def test_no_evidence_key_wins_over_legacy_key():
+    """新键 max_consecutive_no_evidence 优先；旧键仍兼容（老配置不报错）。"""
+    engine = PolicyEngine({"max_consecutive_no_evidence": 25, "max_consecutive_no_new": 10})
+    assert engine.max_streak == 25
+    legacy = PolicyEngine({"max_consecutive_no_new": 10})
+    assert legacy.max_streak == 10

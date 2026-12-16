@@ -2,7 +2,7 @@ import pytest
 
 from citation_agent.fulltext.anchor import locate_target_citations
 from citation_agent.fulltext.parser import load_document
-from citation_agent.fulltext.tei_resolver import TeiResolver
+from citation_agent.fulltext.tei_resolver import TeiResolver, normalise_pdf_url
 from citation_agent.ingestion.budget import Budget, BudgetExceeded
 from citation_agent.schemas import CitationSource
 from citation_agent.utils.http import HttpError
@@ -48,7 +48,7 @@ class FakeHttp:
         self.payloads = payloads
         self.calls: list[str] = []
 
-    def get_bytes(self, url: str, headers=None):
+    def get_bytes(self, url: str, headers=None, **kwargs):
         self.calls.append(url)
         value = self.payloads.get(url)
         if value is None:
@@ -239,6 +239,38 @@ def test_xml_fixture_is_not_sent_to_grobid(tmp_path):
 # --------------------------------------------------------------- 失败与预算
 
 
+def test_network_exception_on_one_hop_does_not_crash_run(tmp_path):
+    """requests 层的 ConnectionError/ReadTimeout 只让这一跳失败。
+
+    真实事故：raw.githubusercontent.com 读超时抛 ConnectionError，旧版没接住，
+    整轮 run 直接崩掉，已下载的材料全丢。
+    """
+    import requests
+
+    source = _source(
+        open_access_pdf="https://example.org/boom.pdf",
+        doi="10.18653/v1/2021.acl-long.321",
+    )
+    failing = requests.ConnectionError("Read timed out")
+    resolver = _resolver(
+        tmp_path,
+        FakeHttp(
+            {
+                "https://example.org/boom.pdf": failing,
+                "https://aclanthology.org/2021.acl-long.321.pdf": (
+                    b"%PDF-1.4 fallback",
+                    "application/pdf",
+                ),
+            }
+        ),
+    )
+    result = resolver.resolve(source)
+    assert result.status == "fulltext"
+    assert "network:ConnectionError" in result.reason_codes or any(
+        "network:ConnectionError" in a.reason for a in result.attempts
+    )
+
+
 def test_all_hops_failing_yields_no_fulltext_with_reasons(tmp_path):
     source = _source(
         open_access_pdf="https://example.org/forbidden.pdf",
@@ -306,3 +338,20 @@ def test_trace_marks_fixture_runs(tmp_path):
     record = json.loads((tmp_path / "attempts.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert record["fixture"] is True
     assert record["file"] == "fixture.xml"
+
+def test_normalise_upgrades_plain_http_arxiv_pdf():
+    """S2 的 openAccessPdf 常给 http://（80 端口在校园网被丢包），必须升到 https 并补 .pdf。"""
+    assert normalise_pdf_url("http://arxiv.org/pdf/2305.06655") == (
+        "https://arxiv.org/pdf/2305.06655.pdf"
+    )
+    assert normalise_pdf_url("https://arxiv.org/abs/2305.06655v2") == (
+        "https://arxiv.org/pdf/2305.06655.pdf"
+    )
+
+
+def test_normalise_upgrades_known_https_hosts_only():
+    assert normalise_pdf_url("http://aclanthology.org/2021.acl-long.198.pdf") == (
+        "https://aclanthology.org/2021.acl-long.198.pdf"
+    )
+    # 不在白名单里的主机不动它的 scheme
+    assert normalise_pdf_url("http://example.org/paper.pdf") == "http://example.org/paper.pdf"

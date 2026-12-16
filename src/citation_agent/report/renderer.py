@@ -5,7 +5,6 @@ Markdown 是中间产物；HTML 为交付形态（带打印 CSS，浏览器可�
 
 from __future__ import annotations
 
-import html
 import re
 from pathlib import Path
 from typing import Any
@@ -203,114 +202,111 @@ def _rep_stats(items: list[EvidenceItem]) -> dict[str, int]:
     }
 
 
-def _high_impact_citers(items: list[EvidenceItem]) -> str:
-    """高影响力引用者按作业口径分组。
+def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> str:
+    """高影响力引用者：引用类别与身份双闸门，不再由作者位次单独决定。
 
-    只有"个人明确评价"(individual_positive) 与"团队工作"(team_work) 进高影响力；
-    "仅共同署名"(coauthor_only) 单列且不计入；未核验只列姓名，不占正文结论。
+    旧实现只看 `identity.relation`（第一/末位作者），于是一批 background/comparison
+    甚至 negative 的引用者被写进"个人明确评价（计入高影响力）"，与同一份报告里
+    `positive=0` 自相矛盾。现在必须同时满足：
+
+    1. 该作者至少有一条证据落在正向类别（method_adopt / method_extend / result_positive），
+       且该条证据不是关键词兜底（judge_method != heuristic）；
+    2. 身份达到门槛：头衔与引用文献首页机构对上，或 h-index >= 配置阈值。
+
+    两条不满足都不进"已核验的正面引用者"，只单列备查。因此 positive=0 时该节为空，
+    这是正确结果，不是漏检。
     """
+    positive = [
+        item
+        for item in items
+        if item.category in POSITIVE_CATEGORIES
+        and getattr(item, "judge_method", "llm") != "heuristic"
+    ]
     seen: dict[str, dict[str, Any]] = {}
     for item in items:
         identity = item.identity or {}
-        name = str(identity.get("name", "")) or item.source_id
-        current = seen.get(name)
-        if current is None or _RELATION_RANK.get(identity.get("relation", "unverified"), 0) > _RELATION_RANK.get(
-            current.get("relation", "unverified"), 0
-        ):
-            seen[name] = {
-                "relation": identity.get("relation", "unverified"),
-                "anchor": identity.get("anchor", "none"),
-                "confidence": identity.get("confidence", "none"),
-                "titles": identity.get("titles") or [],
-                "titles_match": identity.get("titles_match", ""),
-                "position": int(identity.get("position") or 0),
-                "source": item.source_id,
-            }
+        name = str(identity.get("name") or "") or item.source_id
+        info = seen.setdefault(
+            name,
+            {
+                "sources": [],
+                "relations": set(),
+                "anchors": set(),
+                "titles": [],
+                "titles_match": "",
+                "h_index": 0,
+                "categories": set(),
+                "positive": False,
+            },
+        )
+        info["sources"].append(item.source_id)
+        info["relations"].add(identity.get("relation", "unverified"))
+        info["anchors"].add(str(identity.get("anchor") or "none"))
+        if not info["titles_match"]:
+            info["titles_match"] = str(identity.get("titles_match") or "")
+        info["h_index"] = max(info["h_index"], int(identity.get("h_index") or 0))
+        info["categories"].add(item.category)
+        if not info["titles"]:
+            info["titles"] = list(identity.get("titles") or [])
+        if any(item is pos for pos in positive):
+            info["positive"] = True
     if not seen:
         return "（无可用身份信息）"
 
-    labels = [
-        ("individual_positive", "个人明确评价（计入高影响力）"),
-        ("team_work", "团队工作（计入高影响力）"),
-    ]
-    # 只是"确认了这篇论文的作者是谁"不等于"这是知名学者"：没有头衔命中、
-    # 也没有 ORCID/共同作者这类强锚点时，不计入高影响力，单列备查。
-    strong = ("orcid", "coauthor_overlap", "affiliation+coauthor")
+    def titled(info: dict[str, Any]) -> bool:
+        return bool(info["titles"]) and info["titles_match"] in {"confirmed", "confirmed_manual"}
 
-    def notable(info: dict[str, Any]) -> bool:
-        """头衔必须能与引用文献首页的机构对上，或者有 ORCID/共同作者这类强锚点。"""
-        if info.get("titles") and info.get("titles_match") in {"confirmed", "confirmed_manual"}:
-            return True
-        return str(info.get("anchor", "")).startswith(strong)
+    def high_cited(info: dict[str, Any]) -> bool:
+        return info["h_index"] >= h_index_cutoff
+
+    def describe(name: str, info: dict[str, Any]) -> str:
+        titles = "、".join(str(t) for t in info["titles"]) if info["titles"] else "未命中头衔名单"
+        anchors = "/".join(sorted(info["anchors"]))
+        return (
+            f"- {name}（锚点={anchors}，h-index={info['h_index'] or '未取得'}，"
+            f"头衔={titles}，引用类别={'、'.join(sorted(info['categories']))}，"
+            f"来源 {_cell(info['sources'][0])}）"
+        )
 
     lines: list[str] = []
-    for relation, heading in labels:
-        group = {n: i for n, i in seen.items() if i["relation"] == relation and notable(i)}
-        lines.append(f"**{heading}**")
-        if not group:
-            lines.append("- 无")
-            continue
-        for name, info in sorted(group.items()):
-            titles = "、".join(str(t) for t in info["titles"]) if info["titles"] else "无"
-            lines.append(
-                f"- {name}（锚点={info['anchor']}/{info['confidence']}，"
-                f"头衔={titles}，机构已与引用文献首页核对，来源 {info['source']}）"
-            )
+    verified = {n: i for n, i in seen.items() if i["positive"] and (titled(i) or high_cited(i))}
+    lines.append(f"**已核验的正面引用者（正向类别 + 身份门槛：头衔命中或 h-index >= {h_index_cutoff}）**")
+    if verified:
+        lines.extend(describe(n, i) for n, i in sorted(verified.items()))
+    else:
+        lines.append("- 无：本次证据里没有同时满足正向类别与身份门槛的引用者")
 
-    # 名单上有同名的人，但引用文献首页找不到其机构：可能是同名陌生人，也可能是换过单位。
-    # 这类一律不进结论正文，只列出来等人工核。
-    suspect = {
-        n: i
-        for n, i in seen.items()
-        if i.get("titles")
-        and not notable(i)
-        and i.get("titles_match") != "different_person"
-    }
-    if suspect:
+    positive_weak = {n: i for n, i in seen.items() if i["positive"] and n not in verified}
+    if positive_weak:
         detail = "、".join(
-            f"{name}（{'/'.join(str(t) for t in info['titles'])}，"
-            f"{'首页未见该机构' if info.get('titles_match') != 'name_only' else '名单无机构字段'}）"
-            for name, info in sorted(suspect.items())
+            f"{n}（h-index={i['h_index'] or '未取得'}）" for n, i in sorted(positive_weak.items())
         )
-        lines.append(f"头衔同名但机构未确认（不计入高影响力）：{detail}")
+        lines.append(f"有正向引用但身份未达门槛（不计入高影响力）：{detail}")
 
-    unlisted = {
+    only_filtered = {
         n: i
         for n, i in seen.items()
-        if i["relation"] in {"individual_positive", "team_work"}
-        and not notable(i)
-        and i.get("titles_match") != "different_person"
+        if not i["positive"] and i["categories"] & {"background", "comparison", "negative", "data_reuse"}
     }
-    if unlisted:
-        names = "、".join(sorted(unlisted))
-        lines.append(f"身份已核验但未命中头衔名单（不计入高影响力）：{names}")
+    if only_filtered:
+        detail = "、".join(
+            f"{n}（{'、'.join(sorted(i['categories']))}）" for n, i in sorted(only_filtered.items())
+        )
+        lines.append(f"仅有背景/对比/负向引用（不计入高影响力）：{detail}")
 
-    # 人工核过是重名：这类作者会命中头衔名单，但结论必须是"不采信"，不能写成漏检。
-    rejected = {n: i for n, i in seen.items() if i.get("titles_match") == "different_person"}
-    if rejected:
-        names = "、".join(sorted(rejected))
-        lines.append(f"同名不同人（已人工核验排除，不计入高影响力）：{names}")
-
-    coauthor = {n: i for n, i in seen.items() if i["relation"] == "coauthor_only"}
+    coauthor = {n: i for n, i in seen.items() if i["relations"] == {"coauthor_only"}}
     if coauthor:
-        names = "、".join(sorted(coauthor.keys()))
+        names = "、".join(sorted(coauthor))
         lines.append(f"仅共同署名（不计入高影响力）：{names}")
 
-    members = {n: i for n, i in seen.items() if i["relation"] == "team_member"}
-    if members:
-        detail = "、".join(
-            f"{name}（{'/'.join(str(t) for t in info['titles'])}，第 {info['position']} 作者"
-            f"{'；机构已核对' if info.get('titles_match') in {'confirmed', 'confirmed_manual'} else '；同名待核'}"
-            if info.get("position")
-            else f"{name}（{'/'.join(str(t) for t in info['titles'])}）"
-            for name, info in sorted(members.items())
-        )
-        lines.append(f"知名学者仅为中间作者（仅记参与，不计入高影响力）：{detail}")
+    rejected = {n: i for n, i in seen.items() if i["titles_match"] == "different_person"}
+    if rejected:
+        names = "、".join(sorted(rejected))
+        lines.append(f"同名不同人（已核验排除，不计入高影响力）：{names}")
 
-    unverified = {n: i for n, i in seen.items() if i["relation"] == "unverified"}
+    unverified = {n: i for n, i in seen.items() if i["relations"] == {"unverified"} and not i["positive"]}
     if unverified:
-        names = "、".join(sorted(unverified.keys()))
-        # 语料没有作者名时只能列来源编号，措辞要如实
+        names = "、".join(sorted(unverified))
         only_ids = all(re.fullmatch(r"[A-Za-z]+-\d+", name) for name in unverified)
         label = "未核验（未取得作者名，仅列来源编号）" if only_ids else "未核验（仅列姓名，不占正文结论）"
         lines.append(f"{label}：{names}")
@@ -322,20 +318,11 @@ def representatives_table(representatives: list[RepresentativePaper]) -> str:
         "| 论文 | 年份 | 被引 | 得分 | 扰动稳定性 | 是否入选 |",
         "|---|---|---|---|---|---|",
     ]
-    manual_mode = any(item.paper.source == "manual" for item in representatives)
     for item in representatives:
         paper = item.paper
-        citations = "—" if manual_mode else str(paper.citation_count)
-        score = "—" if manual_mode else f"{item.score:.2f}"
         rows.append(
-            f"| {_cell(paper.title)} | {paper.year} | {citations} | "
-            f"{score} | {item.stability:.2f} | {'是' if item.selected else '否'} |"
-        )
-    if manual_mode:
-        rows.append("")
-        rows.append(
-            "> 人工语料模式：代表作来自人工核验清单，未重新拉取被引数与打分；"
-            "筛选规则表述见第三节说明。"
+            f"| {_cell(paper.title)} | {paper.year} | {paper.citation_count} | "
+            f"{item.score:.2f} | {item.stability:.2f} | {'是' if item.selected else '否'} |"
         )
     return "\n".join(rows)
 
@@ -344,6 +331,7 @@ def representative_sections(
     representatives: list[RepresentativePaper],
     evidence: list[EvidenceItem],
     sources: list[CitationSource],
+    h_index_cutoff: int = 40,
 ) -> str:
     sources_by_id = {s.source_id: s for s in sources}
     in_text = _in_text(evidence)
@@ -355,15 +343,11 @@ def representative_sections(
         stats = _rep_stats(items)
         conflict_refs = _conflict_refs(items)
         components = "、".join(f"{k}={v:.2f}" for k, v in representative.components.items())
-        if paper.source == "manual":
-            heading = f"### 4.{index} 《{paper.title}》（{paper.year}；人工语料）"
-            basis = "- 筛选依据：代表作来自人工核验清单，本轮不重新拉取被引数与打分。"
-        else:
-            heading = f"### 4.{index} 《{paper.title}》（{paper.year}；被引 {paper.citation_count}）"
-            basis = (
-                f"- 筛选依据：score={representative.score:.2f}，"
-                f"稳定性={representative.stability:.2f}，分项={components or '无'}"
-            )
+        heading = f"### 4.{index} 《{paper.title}》（{paper.year}；被引 {paper.citation_count}）"
+        basis = (
+            f"- 筛选依据：score={representative.score:.2f}，"
+            f"稳定性={representative.stability:.2f}，分项={components or '无'}"
+        )
         blocks.append(
             "\n".join(
                 [
@@ -373,7 +357,7 @@ def representative_sections(
                     "",
                     "**高影响力引用者**",
                     "",
-                    _high_impact_citers(items),
+                    _high_impact_citers(items, h_index_cutoff),
                     "",
                 ]
             )
@@ -482,7 +466,8 @@ def applicability(meta: dict[str, str], coverage: dict[str, int]) -> str:
         f"- 检索截止：{meta.get('date', '')}；只覆盖 {meta.get('representative_count', '0')} 篇代表作、"
         f"{coverage.get('unique_sources', 0)} 条独立来源。",
         f"- 覆盖规模：支持单元 {coverage.get('judged', 0)} 个；版本归一后来源（按代表作累计）"
-        f"{coverage.get('after_dedup', 0)}。",
+        f"{coverage.get('after_dedup', 0)}。"
+        f"仅片段未读正文 {coverage.get('snippet_only', 0)} 条，单列为线索、不计证。",
     ]
     if coverage.get("pdf_corrupt"):
         lines.append(
@@ -666,6 +651,119 @@ def evaluation_section(eval_results: Any) -> str:
     return "\n".join(lines)
 
 
+ABLATION_LABELS: dict[str, str] = {
+    "baseline": "完整流水线（章节脚手架 + 上下文窗口 + 边界规则）",
+    "no_section": "去章节标题脚手架",
+    "no_window": "只给引用句（去上下文窗口）",
+    "heuristic_ref": "关键词基线（不调用模型）",
+    "naive_llm": "通用大模型单轮直接判（无边界规则/示例/脚手架）",
+}
+
+
+def ablation_section(ablation: dict[str, Any] | None) -> str:
+    """消融与对照：同一标注集上逐项关掉模块，看 macro-F1 掉多少。"""
+    if not ablation:
+        return (
+            "本次未运行消融实验。可执行 `citation-agent evaluate --ablations`，"
+            "结果写入 `ablation_report.json`。"
+        )
+    rows = [
+        "| 变体 | macro-F1 | 95% bootstrap CI | 短引忠实度 |",
+        "|---|---|---|---|",
+    ]
+    base = float((ablation.get("baseline") or {}).get("macro_f1") or 0)
+    for key, item in ablation.items():
+        if not isinstance(item, dict):
+            continue
+        f1 = item.get("macro_f1")
+        if not isinstance(f1, (int, float)):
+            continue
+        ci = item.get("macro_f1_ci95") or [0, 0]
+        fidelity = item.get("quote_fidelity")
+        delta = ""
+        if key != "baseline" and base:
+            delta = f"（{f1 - base:+.4f}）"
+        rows.append(
+            f"| {ABLATION_LABELS.get(key, key)} | {f1:.4f}{delta} | "
+            f"[{ci[0]:.4f}, {ci[1]:.4f}] | "
+            f"{f'{fidelity:.4f}' if isinstance(fidelity, (int, float)) else '不适用'} |"
+        )
+    if len(rows) <= 2:
+        return "消融结果为空，未形成可比的对照表。"
+    lines = [
+        "同一标注集、同一判定提示词，只改一个变量；括号内是相对完整流水线的差值。",
+        "",
+        *rows,
+        "",
+        "- **对照口径**：`naive_llm` 把同一条引用句直接丢给通用大模型，只给八类标签空间，"
+        "不给章节标题、上下文窗口、边界规则与示例，用来量化“分阶段流水线 + 显式规则”的增益。",
+        "- **限定**：单次运行的差值受标注集规模限制，只能看方向，不能当显著性结论。",
+    ]
+    return "\n".join(lines)
+
+
+def ecosystem_section(ecosystem: dict[str, Any] | None) -> str:
+    """论文之外的影响力（开源生态 / 产业界）。数字全部来自本次运行的 ecosystem.json。"""
+    if not ecosystem:
+        return "本轮未采集论文之外的影响力维度（配置 `ecosystem.enabled` 关闭或采集失败）。"
+    if ecosystem.get("error"):
+        return f"生态影响力采集失败，本轮不做估算：`{ecosystem['error']}`"
+    lines = [
+        "| 代表作 | 检索词 | GitHub 仓库 | 前列累计星标 | 模型/数据集托管 |",
+        "|---|---|---|---|---|",
+    ]
+    for rep in ecosystem.get("representatives", []):
+        gh = rep.get("github") or {}
+        host = rep.get("hosting") or {}
+        repos = f"{gh.get('total_count', 0)} 个" if gh.get("status") == "ok" else "不可用"
+        stars = str(gh.get("stars", 0)) if gh.get("status") == "ok" else "—"
+        if host.get("status") == "ok":
+            n_models = len(host.get("models") or [])
+            n_data = len(host.get("datasets") or [])
+            if n_models or n_data:
+                hosting = f"模型 {n_models} / 数据集 {n_data}"
+            else:
+                hosting = "0（该关键词下无托管）"
+        else:
+            hosting = "不可用"
+        lines.append(f"| {_cell(rep.get('title'))} | `{rep.get('keyword')}` | {repos} | {stars} | {hosting} |")
+    tops = [
+        repo
+        for rep in ecosystem.get("representatives", [])
+        for repo in (rep.get("github") or {}).get("top", [])[:3]
+    ]
+    if tops:
+        lines += ["", "**代表性开源项目（按星标，未核实是否作者本人维护）**", ""]
+        for repo in sorted(tops, key=lambda r: -r.get("stars", 0))[:6]:
+            lines.append(
+                f"- [{repo['name']}]({repo['url']})　★{repo['stars']}　最近推送 {repo.get('pushed_at') or '未知'}"
+            )
+    industry = ecosystem.get("industry") or {}
+    if industry.get("share") is not None:
+        lines += [
+            "",
+            f"- 产业界引用：有机构信息的来源 {industry['sources_with_affiliation']} 条，"
+            f"其中公司来源 {industry['industry_sources']} 条（{industry['share']:.0%}）。",
+            f"- 口径说明：{industry.get('note', '')}",
+        ]
+    host_notes = {
+        (rep.get("hosting") or {}).get("endpoint_note")
+        for rep in ecosystem.get("representatives", [])
+        if (rep.get("hosting") or {}).get("endpoint_note")
+    }
+    if host_notes:
+        lines += ["", f"- 托管平台端点：{'；'.join(sorted(host_notes))}。"
+                  "检索为平台公开检索接口，按方法名精确匹配，0 条即该关键词下确实没有对应模型/数据集。"]
+    lines += [
+        "",
+        "- 口径：GitHub 检索是按代表作方法名/数据集名做的**复用代理指标**，只说明仓库提到了该方法，"
+        "不等于代码来自作者；方法名本身是通用技术词时（如 AgentGraph）仓库数会混入同名噪声，"
+        "以“前列项目 + 星标”为准，仓库总数只作量级参考。"
+        "托管平台不可达时记不可用，不用其他数字替代。",
+    ]
+    return "\n".join(lines)
+
+
 def coverage_table(coverage: dict[str, int]) -> str:
     labels = {
         "candidate_total": "候选被引总量",
@@ -695,6 +793,12 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "bibliography_sources": "命中参考文献区的来源数（去重）",
         "biblio_only_sources": "正文无语境、只剩参考文献条目的来源数",
         "biblio_duplicates": "与正文重复、已从附录去掉的参考文献条目",
+        "snippet_only": "仅有 S2 引用片段、未读正文（只作线索，不计证）",
+        "s2_influential_sources": "S2 标记为具影响力的来源（用于排序）",
+        "titled_sources": "命中正式头衔的引用者（去重）",
+        "highly_cited_sources": "高被引引用者（h-index ≥ 40 且锚点 ≥ medium）",
+        "s2_intent_compared": "与 S2 意图标签可比的证据条数",
+        "s2_intent_agree": "其中与 S2 标签一致的条数",
     }
     rows = ["| 环节 | 数量 |", "|---|---|"]
     for key, label in labels.items():
@@ -808,6 +912,8 @@ def render_report(
     sources: list[CitationSource],
     limitations: str = "",
     eval_results: Any = None,
+    ecosystem: dict[str, Any] | None = None,
+    ablation: dict[str, Any] | None = None,
 ) -> str:
     template = Path(template_path).read_text(encoding="utf-8")
     slots = {
@@ -817,7 +923,12 @@ def render_report(
         "SUMMARY": build_summary(evidence, coverage),
         "REPRESENTATIVES": representatives_table(representatives),
         "APPLICABILITY": applicability(meta, coverage),
-        "REPRESENTATIVE_SECTIONS": representative_sections(representatives, evidence, sources),
+        "REPRESENTATIVE_SECTIONS": representative_sections(
+            representatives,
+            evidence,
+            sources,
+            h_index_cutoff=int(coverage.get("highly_cited_cutoff") or 40),
+        ),
         "MISJUDGMENT": misjudgment_analysis(evidence, eval_results),
         "EVALUATION": evaluation_section(eval_results),
         "EVIDENCE_TABLE": evidence_table(evidence),
@@ -825,153 +936,11 @@ def render_report(
         "COVERAGE": coverage_table(coverage),
         "DECISIONS": decisions_table(decisions),
         "LIMITATIONS": limitations or runtime_limitations(evidence, coverage),
+        "ECOSYSTEM": ecosystem_section(ecosystem),
+        "ABLATION": ablation_section(ablation),
     }
     for key, value in slots.items():
         template = template.replace(f"{{{{{key}}}}}", value)
     return _coverage_marker(coverage) + "\n" + template
 
 
-# ---------- HTML ----------
-
-_CSS = """
-:root { color-scheme: light; }
-* { box-sizing: border-box; }
-body {
-  margin: 0 auto; max-width: 980px; padding: 40px 28px 80px;
-  font-family: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
-  line-height: 1.75; color: #1f2328; background: #fff; font-size: 15px;
-}
-h1 { font-size: 26px; border-bottom: 2px solid #d0d7de; padding-bottom: 10px; }
-h2 { font-size: 21px; margin-top: 34px; border-left: 4px solid #0969da; padding-left: 10px; }
-h3 { font-size: 17px; margin-top: 26px; color: #0b4f9e; }
-h4 { font-size: 15px; margin: 18px 0 6px; color: #444; }
-ul { padding-left: 22px; }
-li { margin: 2px 0; }
-code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; font-size: 13px; }
-th, td { border: 1px solid #d0d7de; padding: 6px 8px; vertical-align: top; }
-th { background: #f6f8fa; text-align: left; }
-blockquote { margin: 10px 0; padding: 8px 14px; border-left: 4px solid #d0d7de; color: #57606a; background: #f6f8fa; }
-pre { background: #f6f8fa; padding: 12px; border-radius: 6px; overflow-x: auto; }
-.weak { color: #8c959f; }
-@media print {
-  body { max-width: none; padding: 0; font-size: 11pt; }
-  h2, h3 { page-break-after: avoid; }
-  h2 { page-break-before: always; }
-  h2:first-of-type { page-break-before: auto; }
-  table, .evidence { page-break-inside: avoid; }
-  a { color: inherit; text-decoration: none; }
-}
-"""
-
-_INLINE = (
-    (re.compile(r"\*\*(.+?)\*\*"), r"<strong>\1</strong>"),
-    (re.compile(r"`([^`]+)`"), r"<code>\1</code>"),
-    (re.compile(r"==(.+?)=="), r"<mark>\1</mark>"),
-    (re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)"), r'<a href="\2">\1</a>'),
-)
-# 裸 URL（含 #page=N）转成可点链接：报告里的"来源链接"要能一键跳到 PDF 对应页
-_BARE_URL = re.compile(r"(?<![\"'>=])https?://[^\s<>\"）)]+")
-
-
-def _inline(text: str) -> str:
-    escaped = html.escape(text)
-    for pattern, repl in _INLINE:
-        escaped = pattern.sub(repl, escaped)
-    escaped = _BARE_URL.sub(lambda m: f'<a href="{m.group(0)}">{m.group(0)}</a>', escaped)
-    return escaped
-
-
-def markdown_to_html(markdown_text: str, *, title: str = "") -> str:
-    """把报告 Markdown 转换成自包含 HTML（覆盖本项目用到的语法子集）。"""
-    lines = markdown_text.splitlines()
-    out: list[str] = []
-    in_code = False
-    in_ul = False
-    table_rows: list[list[str]] = []
-
-    def flush_table() -> None:
-        nonlocal table_rows
-        if not table_rows:
-            return
-        out.append("<table>")
-        for index, row in enumerate(table_rows):
-            tag = "th" if index == 0 else "td"
-            cells = "".join(f"<{tag}>{_inline(cell.strip())}</{tag}>" for cell in row)
-            out.append(f"<tr>{cells}</tr>")
-        out.append("</table>")
-        table_rows = []
-
-    def close_list() -> None:
-        nonlocal in_ul
-        if in_ul:
-            out.append("</ul>")
-            in_ul = False
-
-    for raw in lines:
-        line = raw.rstrip()
-        stripped = line.strip()
-
-        if in_code:
-            if stripped.startswith("```"):
-                out.append("</code></pre>")
-                in_code = False
-            else:
-                out.append(html.escape(raw))
-            continue
-
-        if stripped.startswith("<!--"):
-            continue
-
-        if stripped.startswith("```"):
-            close_list()
-            flush_table()
-            out.append("<pre><code>")
-            in_code = True
-            continue
-
-        if not stripped:
-            close_list()
-            flush_table()
-            continue
-
-        if stripped.startswith("|"):
-            close_list()
-            if re.match(r"^\|[\s:|-]+\|$", stripped):
-                continue
-            cells = [cell.replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", stripped.strip("|"))]
-            table_rows.append(cells)
-            continue
-
-        flush_table()
-
-        if stripped.startswith("#"):
-            close_list()
-            level = len(stripped) - len(stripped.lstrip("#"))
-            out.append(f"<h{level}>{_inline(stripped[level:].strip())}</h{level}>")
-        elif stripped.startswith(("- ", "* ")):
-            if not in_ul:
-                out.append("<ul>")
-                in_ul = True
-            out.append(f"<li>{_inline(stripped[2:])}</li>")
-        elif stripped.startswith(">"):
-            close_list()
-            out.append(f"<blockquote>{_inline(stripped.lstrip('> '))}</blockquote>")
-        else:
-            close_list()
-            out.append(f"<p>{_inline(stripped)}</p>")
-
-    close_list()
-    flush_table()
-    if in_code:
-        out.append("</code></pre>")
-
-    body = "\n".join(out)
-    page_title = html.escape(title or "学者引用影响力调研报告")
-    return (
-        "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n"
-        "<meta charset=\"utf-8\">\n"
-        f"<title>{page_title}</title>\n"
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-        f"<style>{_CSS}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n"
-    )

@@ -23,6 +23,7 @@ dev = ["pytest>=8.0", "ruff>=0.12,<0.13"]
 
 [project.scripts]
 citation-agent = "citation_agent.cli:main"
+citation-dashboard = "citation_agent.dashboard_view:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -35,3 +36,13 @@ addopts = "-q"
 [tool.ruff]
 line-length = 110
 target-version = "py310"
+
+[tool.ruff.lint]
+# 只启用"会真出问题"的规则：语法/未定义名/未使用导入等（F、E9、E4、E7），
+# 以及导入排序（I）。宽泛 except、try/except/pass 是本项目刻意的降级写法
+# （任一数据源失败都不能中断整轮），不纳入 CI 失败项。
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+

@@ -31,3 +31,4 @@ examples/identity/raw/
 
 # 数据备份（人工回滚用，不入库）
 *.bak*
+!.env.example

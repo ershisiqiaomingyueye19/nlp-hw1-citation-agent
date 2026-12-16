@@ -26,7 +26,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-DEFAULT_REGISTRY = Path(__file__).resolve().parents[3] / "examples" / "identity" / "titles_registry.json"
+# 不内置任何名单文件：正式运行的头衔名单由配置给出，程序运行时下载；
+DEFAULT_REGISTRY = None
 
 # 常见姓氏：仅用于给“只有姓名”的锚点降权，不参与任何推断
 COMMON_NAMES = {
@@ -90,6 +91,10 @@ class ExternalAuthor:
     titles: list[str] = field(default_factory=list)
     url: str = ""
     paper_count: int = 0
+    # 计量指标（S2 或 OpenAlex 返回）：用于识别高被引学者，
+    # 与“院士/Fellow”这类正式头衔不是一回事，报告里必须分栏写。
+    h_index: int = 0
+    citation_count: int = 0
 
     def label(self) -> str:
         base = self.url or self.orcid or self.display_name or self.source
@@ -112,6 +117,10 @@ class IdentityResult:
     # 头衔是怎么落到这个人头上的：name_only=仅姓名与名单全等（未核机构/ORCID），
     # orcid_confirmed=有 ORCID 锚点。报告必须区分，否则等于把同名当成同一人。
     titles_match: str = ""
+    # 高被引计量：仅当锚点达到 medium 及以上时才回填，避免同名者指标错挂
+    h_index: int = 0
+    citation_count: int = 0
+    metric_source: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -127,6 +136,9 @@ class IdentityResult:
             "name_rarity": self.name_rarity,
             "position": self.position,
             "titles_match": self.titles_match,
+            "h_index": self.h_index,
+            "citation_count": self.citation_count,
+            "metric_source": self.metric_source,
         }
 
 
@@ -177,10 +189,48 @@ def name_rarity(name: str) -> str:
     return "rare"
 
 
+def title_registry_from_payload(raw: Any) -> dict[str, list[dict[str, str]]]:
+    """把名单 JSON（{"people": [...]} 或数组）转成 {归一化姓名: [条目]}。
+
+    与本地加载器同口径：保留机构与当选年份，否则同名核验会退化成按姓名猜。
+    """
+    people = raw.get("people", []) if isinstance(raw, dict) else raw
+    registry: dict[str, list[dict[str, str]]] = {}
+    for record in people or []:
+        names = record.get("names") or ([record["name"]] if record.get("name") else [])
+        entry = {
+            "title": str(record.get("title", "")),
+            "source": str(record.get("source", "registry")),
+            "url": str(record.get("url", "")),
+            "affiliation_at_election": str(record.get("affiliation_at_election", "")),
+            "year": str(record.get("year", record.get("elected_year", ""))),
+        }
+        for alias in names:
+            key = _norm(str(alias))
+            if key:
+                bucket = registry.setdefault(key, [])
+                if entry not in bucket:
+                    bucket.append(entry)
+    return registry
+
+
+def merge_title_registries(
+    base: dict[str, list[dict[str, str]]], extra: dict[str, list[dict[str, str]]]
+) -> dict[str, list[dict[str, str]]]:
+    """合并两份名单，同名多条目保留，完全相同的条目去重。"""
+    merged = {key: list(value) for key, value in base.items()}
+    for key, entries in extra.items():
+        bucket = merged.setdefault(key, [])
+        for entry in entries:
+            if entry not in bucket:
+                bucket.append(entry)
+    return merged
+
+
 def load_title_registry(path: str | Path | None = None) -> dict[str, list[dict[str, str]]]:
-    """加载静态头衔名单：{归一化姓名: [{title, source, url}]}。"""
+    """加载本地名单文件（仅用于测试/调试）。正式运行请走运行时下载。"""
     target = Path(path) if path else DEFAULT_REGISTRY
-    if not target.exists():
+    if target is None or not target.exists():
         return {}
     raw = json.loads(target.read_text(encoding="utf-8"))
     people = raw.get("people", []) if isinstance(raw, dict) else raw
@@ -447,6 +497,12 @@ def verify_identity(
         page_match = "confirmed_manual"
         if override.get("resolved_affiliation"):
             affiliation = override["resolved_affiliation"]
+    # 计量指标只在“同一个人”有锚点支撑时回填：confidence 至少 medium。
+    # 取 display_name 对得上的那条档案，避免把 S2 首条同名者的 h-index 安上来。
+    metrics = [
+        ext for ext in externals if ext.h_index and _display_name_match(name, ext.display_name)
+    ]
+    top_metric = max(metrics, key=lambda e: e.h_index, default=None)
     return IdentityResult(
         name=name,
         affiliation=affiliation,
@@ -469,4 +525,7 @@ def verify_identity(
         name_rarity=rarity,
         position=position + 1,
         titles_match=page_match,
+        h_index=top_metric.h_index if top_metric else 0,
+        citation_count=top_metric.citation_count if top_metric else 0,
+        metric_source=top_metric.source if top_metric else "",
     )

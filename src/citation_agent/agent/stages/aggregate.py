@@ -8,22 +8,21 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import date
 from pathlib import Path
 from typing import Any
 
 from ...ingestion.budget import Budget
 from ...ingestion.disambiguation import three_state_table
 from ...judgment.policy import PolicyEngine, PolicyState
-from ...report.renderer import markdown_to_html, render_report, runtime_limitations
+from ...report.publish import write_publications
 from ...report.validators import validate_report
-from ...utils.text import is_bibliography_evidence
 from ...schemas import (
     CitationSource,
     EvidenceItem,
     RepresentativePaper,
     ScholarProfile,
 )
+from ...utils.text import is_bibliography_evidence
 
 # 支持单元类别强度：数值越大证据越强，用于"取最强证据"聚合
 _CATEGORY_RANK = {
@@ -136,6 +135,75 @@ def tally_support_units(evidence: list[EvidenceItem], coverage: dict[str, int]) 
     )
     coverage["approx_location"] = sum(1 for item in evidence if item.location.get("is_approx"))
     coverage["quote_failed"] = sum(1 for item in evidence if not item.quote_verified)
+
+
+# 我们八类 → S2 三类意图（background / methodology / result）的对照。
+# S2 的标签是独立第三方产物，用它交叉核验自己的判定，比自说自话更有说服力；
+# negative / unclear 在 S2 侧没有对应标签，不参与比较。
+_S2_INTENT_MAP = {
+    "background": {"background"},
+    "method_adopt": {"methodology"},
+    "method_extend": {"methodology"},
+    "data_reuse": {"methodology"},
+    "comparison": {"result"},
+    "result_positive": {"result"},
+}
+
+
+def intent_agreement(evidence: list[EvidenceItem]) -> dict[str, Any]:
+    """统计与 S2 意图标签一致的比例（只比双方都有标签的条目）。
+
+    一致的定义是交集非空：S2 一条引用可能同时标 methodology 与 result，
+    我们取的是单一类别，用"命中其一"比较才不会把多标签条目误判成不一致。
+    """
+    detail = []
+    compared = agree = 0
+    for item in evidence:
+        expected = _S2_INTENT_MAP.get(item.category)
+        if not expected or not item.s2_intents:
+            continue
+        compared += 1
+        hit = bool(expected & {i.lower() for i in item.s2_intents})
+        agree += int(hit)
+        detail.append(
+            {
+                "evidence_id": item.evidence_id,
+                "category": item.category,
+                "s2_intents": list(item.s2_intents),
+                "agree": hit,
+            }
+        )
+    return {
+        "compared": compared,
+        "agree": agree,
+        "rate": round(agree / compared, 4) if compared else None,
+        "note": "仅统计双方都有标签的条目；negative/unclear 无 S2 对应标签，不参与",
+        "detail": detail,
+    }
+
+
+def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) -> dict[str, int]:
+    """按来源去重统计两类"高价值引用者"：正式头衔命中、h-index 高。
+
+    头衔只看 relation 落在个人/团队层面且 titles_match 不是 unconfirmed；
+    h-index 只在锚点 confidence ≥ medium 时采信（同名者指标不能跨人）。
+    阈值走配置 `identity.highly_cited_h_index`：不同学科的量级差很多，
+    写死在代码里会让"0"分不清是数据没抓到还是阈值太严。
+    """
+    titled: set[str] = set()
+    highly_cited: set[str] = set()
+    for item in evidence:
+        identity = item.identity or {}
+        relation = identity.get("relation", "unverified")
+        if relation in {"individual_positive", "team_work", "team_member"}:
+            if identity.get("titles") and identity.get("titles_match") != "unconfirmed":
+                titled.add(item.source_id)
+            if (
+                int(identity.get("h_index") or 0) >= h_index_cutoff
+                and identity.get("confidence") in {"high", "medium"}
+            ):
+                highly_cited.add(item.source_id)
+    return {"titled_sources": len(titled), "highly_cited_sources": len(highly_cited)}
 
 
 def _quote_key(quote: str, keep: int = 80) -> str:
@@ -310,48 +378,20 @@ def _write_outputs(
     decision_log: Any,
     project_root: Path,
 ) -> list[str]:
-    report_path = output_dir / "report.md"
     template = Path(config.get("report.template", "src/citation_agent/report/template.md"))
     if not template.is_absolute():
         template = project_root / template
-    eval_results: list[dict[str, Any]] = []
-    raw_paths = config.get("report.eval_reports")
-    if not raw_paths:
-        raw_paths = [config.get("report.eval_report", "outputs/eval/eval_report.json")]
-    for raw in raw_paths:
-        eval_path = Path(str(raw))
-        if not eval_path.is_absolute():
-            eval_path = project_root / eval_path
-        if not eval_path.exists():
-            continue
-        payload = json.loads(eval_path.read_text(encoding="utf-8"))
-        # 记录来源文件名，报告里据此区分主集与自检集
-        payload["_source"] = f"{eval_path.parent.name}/{eval_path.name}"
-        eval_results.append(payload)
-    selected_count = sum(1 for item in representatives if item.selected) or len(representatives)
-    report_text = render_report(
-        template,
-        meta={
-            "title": config.get("report.title", "学者引用影响力调研报告"),
-            "scholar": f"{profile.name}（{profile.affiliation}）",
-            "date": date.today().isoformat(),
-            "representative_count": str(selected_count),
-        },
+    report_text = write_publications(
+        profile=profile,
         representatives=representatives,
         evidence=evidence,
+        sources=sources,
         coverage=coverage,
         decisions=decision_log.records,
-        sources=sources,
-        limitations=runtime_limitations(evidence, coverage),
-        eval_results=eval_results,
-    )
-    report_path.write_text(report_text, encoding="utf-8")
-    (output_dir / "report.html").write_text(
-        markdown_to_html(
-            report_text,
-            title=str(config.get("report.title", "学者引用影响力调研报告")),
-        ),
-        encoding="utf-8",
+        config=config,
+        template=template,
+        output_dir=output_dir,
+        project_root=project_root,
     )
 
     evidence_json = output_dir / "evidence.json"

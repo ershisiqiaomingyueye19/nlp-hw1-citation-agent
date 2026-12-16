@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -73,11 +74,14 @@ class GrobidClient:
         url: str = "",
         timeout: int = 120,
         retries: int = 1,
-        user_agent: str = "citation-agent/0.1",
+        user_agent: str | None = None,
     ) -> None:
         self.base_url = (url or "").strip().rstrip("/")
         self.timeout = timeout
         self.retries = max(0, int(retries))
+        if not user_agent:
+            contact = os.getenv("CONTACT_EMAIL") or os.getenv("OPENALEX_MAILTO") or ""
+            user_agent = f"citation-agent/0.1 (mailto:{contact})" if contact else "citation-agent/0.1"
         self.user_agent = user_agent
 
     @property

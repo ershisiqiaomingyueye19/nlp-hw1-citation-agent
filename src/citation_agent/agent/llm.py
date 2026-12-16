@@ -52,6 +52,9 @@ class LLMClient:
         self.backoff_base = backoff_base
         self.budget_spend = budget_spend
         self._cache = cache
+        # 本次进程内的缓存命中/真实调用计数（报告与 run_meta 用）
+        self.cache_hits = 0
+        self.live_calls = 0
 
     @property
     def available(self) -> bool:
@@ -95,6 +98,7 @@ class LLMClient:
             cached = self._cached_get(cache_key)
             if cached is not None:
                 logger.debug("LLM 缓存命中")
+                self.cache_hits += 1
                 return cached
 
         if not skip_budget and self.budget_spend is not None:
@@ -139,6 +143,7 @@ class LLMClient:
                         continue
                     raise LLMError(f"LLM HTTP {response.status_code}: {response.text[:500]}")
 
+                self.live_calls += 1
                 payload = response.json()
                 content = payload["choices"][0]["message"]["content"]
                 result = json.loads(content)

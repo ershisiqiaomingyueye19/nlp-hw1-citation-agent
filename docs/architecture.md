@@ -81,7 +81,8 @@ unclear         = 证据不足或短引校验失败
 
 | 条件 | 动作 |
 |---|---|
-| 单篇连续 10 条无新增正向证据 | 该篇提前收尾 |
+| 连续 N 条**没有任何新增证据单元**（默认 25；background/comparison 也算新增） | 收回合，报告写明材料不足 |
+| 单篇施引文献命中过多语境（默认 >2 处） | 只留前 2 条证据单元，其余计入定位数不判定 |
 | 无全文比例 ≥ 阈值（默认 0.8） | 整体收口，报告中解释覆盖限制 |
 | 检索/下载/LLM/墙钟预算耗尽 | 立即停止并记录中断位置 |
 | unclear 三次扩窗仍无法判定 | 落 `unclear`，不强行归类 |
@@ -115,3 +116,64 @@ unclear         = 证据不足或短引校验失败
 ```
 
 答辩时至少展示两次真实触发：一次成功（扩窗后判定成功），一次失败（扩窗后仍 unclear 或全文不可得）。
+
+## 6. 代码分层与模块边界
+
+```
+cli.py            命令行入口：run / collect / evaluate / validate / env-check / cache / new-scholar
+config.py         配置合并、默认值、.env 读取（唯一密钥入口）
+paths.py          文件位置策略：缓存 / 数据 / 产物；相对路径统一按项目根解析
+dashboard_view.py 看板启动：挑运行目录 → 本地静态服务 → 开浏览器（`citation-dashboard` 命令）
+schemas.py        跨层数据结构（EvidenceItem / CitationSource / RepresentativePaper / DecisionRecord…）
+
+agent/            编排层：orchestrator 串 stage，管预算、决策日志、线程池
+  stages/         collect（A）→ retrieve（B）→ judge（C）→ aggregate（落盘+校验）
+ingestion/        S2/OpenAlex 客户端、候选池补充、版本去重、代表作打分、重放快照
+fulltext/         五跳下载、GROBID/PyMuPDF 解析、锚点定位、上下文扩窗
+judgment/         八类判定、身份核验、决策日志、评测与消融
+report/           renderer（Markdown 各节）、html（Markdown→HTML）、dashboard（看板）、
+                  publish（渲染+写文件）、validators（一致性校验）
+impact/           GitHub / 托管平台 / 产业界占比
+                  托管平台端点自带回退：真实查询探路，huggingface.co 取不到就换
+                  hf-mirror.com 并记住能用的基址（`_HF_PICK`），端点与原因写进报告脚注
+utils/            http / cache / env / text / logging
+```
+
+依赖单向：`cli → agent → (ingestion, fulltext, judgment, report, impact) → utils`。
+三条边界是硬约束：
+
+1. **渲染不写文件，写文件不判定**。`renderer` / `dashboard` 只返回字符串，落盘在 `report/publish.py`；
+   `agent/stages/aggregate.py` 只做聚合、证据表与校验。
+2. **所有网络请求过 `HttpClient`**（缓存 + 限流 + 退避 + 预算计数），不直接 `requests.get`；
+   唯一例外是 `cli._probe_sources` 的连通性探针，它不产出业务数据。
+3. **跨层只传 `schemas` 里的类型**，不把裸 dict 连穿两层。
+
+## 7. 缓存与数据存放
+
+| 内容 | 位置 | 说明 |
+|---|---|---|
+| 跨运行 HTTP / LLM 缓存 | `.cache/citation_agent/<namespace>/` | 按 `http`、`llm`、`snapshot` 分子目录；原子写（临时文件 + `os.replace`）；有 TTL |
+| 单次运行的响应快照 | `outputs/<run>/cache/` | 供 `--replay`，与运行目录同生共死 |
+| 下载的 PDF | `data/fulltext/` | 跨运行复用，文件名按来源哈希而非标题 |
+| 解析中间件（TEI 等） | `data/fulltext/` | 与 PDF 同名 |
+| 运行产物 | `outputs/<run>/` | report.md/html、dashboard.html、evidence、decisions、validation |
+| 片段线索 | `outputs/<run>/snippet_leads.json` | 全文五跳失败但有 S2 引用片段的来源；明确不计证 |
+| 第三方标签核验 | `outputs/<run>/intent_agreement.json` | 与 S2 `intents` 的一致率及逐条明细 |
+| 评测与消融 | `outputs/eval/` | `eval_report.json`、`ablation_report.json` |
+
+- 相对路径一律相对**项目根**解析（`paths.resolve`），从别的目录启动不会把缓存建到别处。
+- 迁移用环境变量：`CITATION_AGENT_CACHE` / `CITATION_AGENT_DATA` / `CITATION_AGENT_OUTPUTS`。
+- `.cache/`、`data/`、`outputs/` 都在 `.gitignore`；仓库不存放任何抓取结果。
+- 缓存治理：`python -m citation_agent.cli cache`（统计）、`--clear`、`--prune-mb 200`。
+
+## 8. 扩展点
+
+| 想加什么 | 改哪里 | 注意 |
+|---|---|---|
+| 新的文献数据源 | `ingestion/clients.py` 加客户端，`ingestion/discovery.py` 注册补充池 | 走 `HttpClient` 与 `Budget`，失败降级不阻塞 |
+| 新的引用类别 | `judgment/classifier.py` 的 `CATEGORIES`、`schemas` 三维标签、`report` 配色 | 评测集标签与 `tests/test_policy.py` 同步 |
+| 新的报告小节 | `report/template.md` 加 `{{SLOT}}`，`renderer` 写函数并注册 | 章节编号顺延；校验器若涉及数字需同步 |
+| 新的看板模块 | `report/dashboard.py` 加 render 函数，`publish.py` 传数据 | 单文件 HTML，不引 CDN |
+| 新的评测指标 | `judgment/metrics.py` + `evaluation.py` | 报告第七节自动读两个 json 产物 |
+| 新的引用级信号 | `ingestion/clients.py` 的 `S2_CITATION_FIELDS` + `schemas.CitationSource` | 加字段即贯通：解析 → 合并 → 排序 → 证据快照 |
+| 新的引用者声望维度 | `judgment/identity.py` 的 `ExternalAuthor` | 已接 h-index / cited_by_count，新增指标只需扩展该 dataclass |

@@ -12,7 +12,7 @@ from typing import Any
 
 import requests
 
-from ..utils.http import HttpClient
+from ..utils.http import HttpClient, redact_secrets
 from .budget import Budget, BudgetExceeded
 from .clients import OPENALEX_BASE, S2_BASE
 
@@ -97,7 +97,9 @@ class SnapshotClient:
     def get(self, url, params=None, *, body=None, plain=False):
         if self.stopped:
             return None
-        public = requests.Request("GET", url, params=params).prepare().url
+        # 快照键只保留可复现的公开 URL；api_key / token 这类参数先脱敏，
+        # 否则密钥会随 source_snapshot.json 一起进仓库
+        public = redact_secrets(requests.Request("GET", url, params=params).prepare().url)
         key = hashlib.sha256((public + json.dumps(body, sort_keys=True)).encode()).hexdigest()
         path = self.cache / f"{key}.json"
         try:

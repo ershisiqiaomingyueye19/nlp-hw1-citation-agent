@@ -16,11 +16,11 @@ from typing import Any
 
 from ..schemas import (
     CitationPoint,
-    ContractError,
     ContextBundle,
+    ContractError,
     require_fields,
 )
-from .classifier import CATEGORIES, OBJECTS, FUNCTIONS, STANCES, classify
+from .classifier import CATEGORIES, FUNCTIONS, OBJECTS, STANCES, classify
 from .metrics import (
     bootstrap_ci,
     confusion_matrix,
@@ -193,6 +193,47 @@ def build_bundle(item: GoldItem, *, use_section: bool = True, use_window: bool =
     )
 
 
+def evaluate_naive(gold: list[GoldItem], llm: Any) -> dict[str, Any]:
+    """对照组：通用大模型单轮直接判，不给分类体系边界规则、示例与上下文脚手架。
+
+    用来说明"分阶段流水线 + 显式边界规则"相对"直接问模型"的差距；
+    标签空间相同（八类），只是提问方式退化成通用助手的一次性回答。
+    """
+    system = (
+        "你是一名学术助理。给你一篇被引论文的题目和一篇后续论文里引用它的一句话，"
+        "请判断这次引用属于哪一种：" + "、".join(CATEGORIES) + "。"
+        '只输出 JSON：{"category": "<上述类别之一>", "reason": "<20 字内>"}'
+    )
+    gold_categories, pred_categories, errors = [], [], []
+    for item in gold:
+        user = f"引用句：{item.sentence}"
+        try:
+            payload = llm.chat_json(system, user)
+            label = _norm_label(str(payload.get("category") or ""))
+        except Exception:  # noqa: BLE001 - 对照组失败不应影响主评测
+            label = "unclear"
+        if label not in CATEGORIES:
+            label = "unclear"
+        gold_categories.append(item.category)
+        pred_categories.append(label)
+        if label != item.category:
+            errors.append(
+                {"id": item.id, "gold_category": item.category, "pred_category": label, "mode": "naive"}
+            )
+    class_results = per_class_results(gold_categories, pred_categories, CATEGORIES)
+    ci_low, ci_high = bootstrap_ci(gold_categories, pred_categories, CATEGORIES)
+    return {
+        "n": len(gold),
+        "mode": "naive_llm",
+        "macro_f1": round(macro_f1(class_results), 4),
+        "macro_f1_ci95": [round(ci_low, 4), round(ci_high, 4)],
+        "quote_fidelity": None,
+        "per_class": [result.to_dict() for result in class_results],
+        "confusion_matrix": confusion_matrix(gold_categories, pred_categories, CATEGORIES),
+        "errors": errors,
+    }
+
+
 def evaluate(
     gold: list[GoldItem],
     llm: Any | None = None,
@@ -258,7 +299,10 @@ def evaluate(
 
 
 def run_ablations(gold: list[GoldItem], llm: Any | None = None) -> dict[str, dict[str, Any]]:
-    """四组消融中可在评测集上直接跑的三组：去章节脚手架、只给引用句、换判定器。"""
+    """四组消融中可在评测集上直接跑的三组：去章节脚手架、只给引用句、换判定器。
+
+    另加一组"通用大模型单轮"对照（naive_llm），用于和分阶段流水线比。
+    """
     results: dict[str, dict[str, Any]] = {
         "baseline": evaluate(gold, llm),
         "no_section": evaluate(gold, llm, use_section=False),
@@ -266,6 +310,7 @@ def run_ablations(gold: list[GoldItem], llm: Any | None = None) -> dict[str, dic
     }
     if llm is not None and getattr(llm, "available", False):
         results["heuristic_ref"] = evaluate(gold, None)
+        results["naive_llm"] = evaluate_naive(gold, llm)
     return results
 
 

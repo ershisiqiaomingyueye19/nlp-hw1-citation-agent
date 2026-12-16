@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -24,33 +25,71 @@ from .report.validators import validate_report
 from .schemas import EvidenceItem
 from .utils.env import load_env
 
+SOURCES = {
+    "dblp": "https://dblp.org/search/publ/api?q=WebSRC&format=json&h=1",
+    "OpenAlex": "https://api.openalex.org/works?per-page=1",
+    "SemanticScholar": "https://api.semanticscholar.org/graph/v1/author/1390833791?fields=name",
+    "Crossref": "https://api.crossref.org/works?rows=1",
+    "OpenCitations": "https://opencitations.net/index/api/v2/citations/doi:10.18653/v1/2021.acl-long.198",
+    "ORCID": "https://pub.orcid.org/v3.0/0000-0001-8687-4806/works",
+    "GitHub": "https://api.github.com/search/repositories?q=LGESQL&per_page=1",
+}
 
-DBLP_PROBE = "https://dblp.org/search/publ/api?q=WebSRC&format=json&h=1"
+# 所有密钥/身份信息的唯一登记处：项目根 .env（模板见 .env.example，说明见 docs/api_setup.md）
+ENV_SPEC = (
+    ("LLM_API_KEY", "必填", "大模型判定与报告生成", "https://models.sjtu.edu.cn/ 控制台申请"),
+    ("LLM_BASE_URL", "必填", "OpenAI 兼容端点", "随密钥一起给出，如 https://models.sjtu.edu.cn/api/v1"),
+    ("LLM_MODEL", "必填", "模型调用名", "如 deepseek-chat / deepseek-reasoner"),
+    ("S2_API_KEY", "建议", "Semantic Scholar 提升配额（无 key 走共享池，易 429）", "https://www.semanticscholar.org/product/api#api-key-form"),
+    ("OPENALEX_MAILTO", "建议", "OpenAlex 礼貌池（仍按 IP 共享免费额度）", "填本人邮箱，无需申请"),
+    ("OPENALEX_API_KEY", "建议", "OpenAlex 独立配额，免费申请，额度耗尽时必需", "https://openalex.org/settings/api-key 免费申请"),
+    ("GITHUB_TOKEN", "建议", "GitHub 搜索 60→5000 次/小时", "https://github.com/settings/tokens"),
+    ("HF_ENDPOINT", "可选", "托管平台镜像地址（直连不通时）", "如 https://hf-mirror.com"),
+    ("CONTACT_EMAIL", "建议", "Crossref/arXiv 等 User-Agent 里的联系方式", "填本人邮箱"),
+)
 
 
-def _assert_online_sources_reachable(corpus: str) -> None:
-    """在线链路的第一跳是 dblp（学者作品列表）。
+def _masked(value: str) -> str:
+    if not value:
+        return "未配置"
+    if len(value) <= 8:
+        return "已配置（****）"
+    return f"已配置（{value[:4]}…{value[-2:]}，{len(value)} 字符）"
 
-    dblp 对脚本常返 202 反爬挑战页；一旦拿不到，在线线跑满预算也不会有任何候选。
-    与其等半小时交白卷，不如十秒内告诉用户换 `--corpus manual`。
-    放在 CLI 层而不是编排层，是为了不打扰用假 HttpClient 的单测。
+
+def _probe_sources(quiet: bool = False) -> dict[str, int | str]:
+    """开跑前探一次各数据源，只报告不拦截。
+
+    在线线是唯一的数据来源（不读本地已抓语料），所以某个源被限流时要换源继续，
+    而不是把用户推回离线语料。探针结果写进 stderr，运行中实际可用情况见 run_meta。
     """
-    if corpus != "online":
-        return
-    try:
-        response = requests.get(DBLP_PROBE, timeout=10, headers={"User-Agent": "citation-agent/0.1"})
-    except requests.RequestException as exc:
-        raise SystemExit(
-            f"在线采集入口 dblp.org 连接失败（{type(exc).__name__}）。"
-            "在线线依赖 dblp 取学者作品列表；请改用 --corpus manual，"
-            "或先恢复对 dblp 的访问后再跑在线线。"
-        ) from exc
-    if response.status_code != 200:
-        raise SystemExit(
-            f"在线采集入口 dblp.org 返回 HTTP {response.status_code}（多为反爬挑战页）。"
-            "在线线拿不到作品列表就无法产生候选；请改用 --corpus manual，"
-            "或在可访问 dblp 的网络下先执行 `citation-agent collect` 生成 cache 供 --replay 使用。"
+    status: dict[str, int | str] = {}
+    mailto = os.environ.get("OPENALEX_MAILTO") or os.environ.get("CONTACT_EMAIL") or ""
+    oa_key = os.environ.get("OPENALEX_API_KEY", "")
+    contact = mailto or "citation-agent"
+    for name, url in SOURCES.items():
+        if name == "OpenAlex":
+            if mailto:
+                url = f"{url}&mailto={mailto}"
+            if oa_key:
+                url = f"{url}&api_key={oa_key}"
+        headers = {"User-Agent": f"citation-agent/0.1 (mailto:{contact})"}
+        if name == "GitHub":
+            token = os.environ.get("GITHUB_TOKEN", "")
+            headers["Accept"] = "application/vnd.github+json"
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+        try:
+            response = requests.get(url, timeout=10, headers=headers)
+            status[name] = response.status_code
+        except requests.RequestException as exc:
+            status[name] = type(exc).__name__
+    if not quiet:
+        print(
+            "数据源可达性：" + "，".join(f"{name}={state}" for name, state in status.items()),
+            file=sys.stderr,
         )
+    return status
 
 
 def _scholar_overrides(args: argparse.Namespace) -> dict:
@@ -72,14 +111,13 @@ def _scholar_overrides(args: argparse.Namespace) -> dict:
         "year_to": getattr(args, "year_to", None),
         "variants": getattr(args, "variant", None) or [],
         "whitelist_titles": titles,
-        "citlist": getattr(args, "citlist", "") or "",
-        "fulltext_dir": getattr(args, "fulltext_dir", "") or "",
-        "authors_csv": getattr(args, "authors_csv", "") or "",
     }
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    _assert_online_sources_reachable("online" if args.corpus == "auto" and not args.offline else args.corpus)
+    # 只有联网抓取一种语料来源；--offline 仅用于 --replay 重放既有元数据。
+    if not args.offline:
+        _probe_sources()
     overrides = _scholar_overrides(args)
     agent = CitationAgent(
         args.config,
@@ -88,6 +126,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         corpus=args.corpus,
         overrides=overrides,
     )
+    if args.allow_heuristic:
+        agent.config.set("judgment.allow_heuristic", True)
     profile = agent.config.get("scholar", {})
     print(f"目标学者：{profile.get('name', '')}（{profile.get('affiliation', '未填机构')}）", file=sys.stderr)
     meta = agent.run(replay=args.replay)
@@ -126,6 +166,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         llm = LLMClient(
             base_url=config.get("llm.base_url"),
             model=config.get("llm.model"),
+            api_key=config.get("llm.api_key") or None,
             timeout=int(config.get("llm.timeout", 60)),
             temperature=float(config.get("llm.temperature", 0.0)),
             cache=DiskCache(config.cache_dir, ttl=int(config.get("http.cache_ttl", 86400))),
@@ -180,10 +221,7 @@ def _add_scholar_arguments(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--variant", action="append", default=[], help="英文/其他署名词形，可重复")
     group.add_argument("--year-from", type=int, default=None, help="调查起始年份")
     group.add_argument("--year-to", type=int, default=None, help="调查截止年份")
-    group.add_argument("--whitelist-file", default="", help="代表作清单文件，一行一个标题，# 开头为注释")
-    group.add_argument("--citlist", default="", help="manual 语料的 downloads.csv 路径")
-    group.add_argument("--fulltext-dir", default="", help="manual 语料的 PDF 目录")
-    group.add_argument("--authors-csv", default="", help="manual 语料的作者侧表（可选）")
+    group.add_argument("--whitelist-file", default="", help="补充调查的论文清单，一行一个标题，# 开头为注释")
 
 
 def _cmd_new_scholar(args: argparse.Namespace) -> int:
@@ -229,7 +267,7 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
                 "max_wall_seconds": 1800,
             },
         },
-        "identity": {"titles_registry": "examples/identity/titles_registry_production.json"},
+        "identity": {"titles_registry": "", "titles_registry_urls": []},
         "fulltext": {
             "grobid_url": "",
             "download_dir": f"data/fulltext/{slug}",
@@ -239,23 +277,88 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
             "title": f"{name}代表作引用影响力调研报告",
             "eval_reports": ["examples/eval/eval_pdf_gold/eval_report.json"],
         },
-        "manual": {
-            "citlist": f"examples/scholars/{slug}/citlist/downloads.csv",
-            "fulltext_dir": f"examples/scholars/{slug}/fulltext",
-            "health": f"examples/scholars/{slug}/citlist/pdf_health.json",
-            "authors_csv": f"examples/scholars/{slug}/citlist/authors.csv",
-            "representatives": {},
-        },
     }
     header = (
         f"# 由 `citation-agent new-scholar` 生成：{name}\n"
         "# 默认学者仍是 configs/chenlu.yaml 里的陈露，本文件是独立档案。\n"
-        "# 在线线还需补 collection.anchor_doi / dblp_pid（见 README「换一位学者」）；\n"
-        "# manual 线需先建 citlist/downloads.csv 与 fulltext/，并把 representatives 填全。\n\n"
+        "# 运行期按 scholar 的姓名/主页/ORCID 与 collection 的年份范围实时抓取；\n"
+        "# 代表作由程序从抓到的发表记录里筛选，不在配置中预先指定篇目。\n\n"
     )
     out.write_text(header + yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
     print(f"已生成学者配置: {out}", file=sys.stderr)
     print(str(out))
+    return 0
+
+
+def _cmd_env_check(args: argparse.Namespace) -> int:
+    """检查密钥与数据源：只报状态，不打印任何密钥原文。"""
+    load_env()
+    print("密钥与身份信息（统一存放在项目根 .env，模板 .env.example，说明 docs/api_setup.md）")
+    print("| 变量 | 状态 | 用途 | 获取方式 |")
+    print("|---|---|---|---|")
+    missing_required = []
+    for name, level, purpose, how in ENV_SPEC:
+        value = os.environ.get(name, "")
+        state = _masked(value)
+        print(f"| `{name}` | {state} | {purpose}（{level}） | {how} |")
+        if level == "必填" and not value:
+            missing_required.append(name)
+    print()
+    if os.environ.get("CONTACT_EMAIL"):
+        email = os.environ["CONTACT_EMAIL"]
+        local, _, domain = email.partition("@")
+        shown = f"{local[:2]}…@{domain}" if domain else _masked(email)
+        print(f"联系方式（用于 Crossref/arXiv 的 User-Agent）: {shown}")
+    else:
+        print("联系方式: 未配置（建议设 CONTACT_EMAIL，公开接口的礼貌池要求可联系到人）")
+    print()
+    status = _probe_sources(quiet=True)
+    print()
+    print("数据源可达性（200/202 表示可达；429 表示被限流，配 key 或换时段）")
+    for name, state in status.items():
+        print(f"- {name}: {state}")
+    print()
+    llm_cfg = load_config(args.config)
+    llm = LLMClient(
+        base_url=llm_cfg.get("llm.base_url"),
+        model=llm_cfg.get("llm.model"),
+        api_key=llm_cfg.get("llm.api_key") or None,
+        timeout=30,
+    )
+    if llm.available:
+        try:
+            llm.chat_json("只回 JSON", '返回 {"ok": true}')
+            print(f"LLM: 可用（{llm_cfg.get('llm.base_url')} / {llm_cfg.get('llm.model')}）")
+        except Exception as exc:  # noqa: BLE001 - 体检只报状态
+            print(f"LLM: 配置齐但调用失败（{type(exc).__name__}: {str(exc)[:120]}）")
+    else:
+        print("LLM: 未配置或缺少字段（需要 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL）")
+    print()
+    if missing_required:
+        print("仍有必填项缺失: " + "、".join(missing_required), file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_cache(args: argparse.Namespace) -> int:
+    """缓存治理：看体积、清空、按上限裁剪。默认只统计不删。"""
+    from .utils.cache import DiskCache
+
+    config = load_config(args.config)
+    cache = DiskCache(config.cache_dir, ttl=int(config.get("http.cache_ttl", 86400)))
+    if args.clear:
+        removed = cache.clear()
+        print(f"已清空 {cache.root}（删除 {removed} 个文件）")
+        return 0
+    if args.prune_mb is not None:
+        removed = cache.prune(args.prune_mb)
+        print(f"按上限 {args.prune_mb} MB 裁剪 {cache.root}（删除 {removed} 个文件）")
+    stats = cache.stats()
+    print(f"缓存目录: {stats['root']}")
+    print(f"文件数: {stats['files']}，体积: {stats['bytes'] / 1024 / 1024:.1f} MB，TTL: {stats['ttl_seconds']}s")
+    if stats["namespaces"]:
+        print("按命名空间: " + "，".join(f"{k}={v}" for k, v in stats["namespaces"].items()))
+    print("说明：跨运行缓存与 outputs/<run>/cache 的运行快照是两套目录，清这里不影响已产出的运行。")
     return 0
 
 
@@ -267,14 +370,23 @@ def main(argv: list[str] | None = None) -> int:
 
     run_parser = sub.add_parser("run", help="端到端运行")
     run_parser.add_argument("--config", default="configs/chenlu.yaml")
-    run_parser.add_argument("--offline", action="store_true", help="不访问网络（demo 语料）")
+    run_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="不访问网络；只能与 --replay 搭配，用于重放已跑过的元数据快照",
+    )
     run_parser.add_argument(
         "--corpus",
-        choices=["auto", "demo", "manual", "online"],
-        default="auto",
-        help="语料来源：auto（offline 用 demo）/ demo / manual（人工下载清单+本地 PDF）/ online",
+        choices=["online"],
+        default="online",
+        help="语料来源只有 online：论文与引文一律由程序按输入范围运行时下载",
     )
     run_parser.add_argument("--out", default="", help="输出目录")
+    run_parser.add_argument(
+        "--allow-heuristic",
+        action="store_true",
+        help="没有 LLM 也允许运行（判定退化为关键词基线，报告会标注；仅用于演示）",
+    )
     run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
     _add_scholar_arguments(run_parser)
     run_parser.set_defaults(func=_cmd_run)
@@ -297,9 +409,19 @@ def main(argv: list[str] | None = None) -> int:
     validate_parser.add_argument("--report", required=True)
     validate_parser.set_defaults(func=_cmd_validate)
 
+    env_parser = sub.add_parser("env-check", help="体检：密钥是否就绪、数据源是否可达、LLM 是否可用")
+    env_parser.add_argument("--config", default="configs/chenlu.yaml")
+    env_parser.set_defaults(func=_cmd_env_check)
+
+    cache_parser = sub.add_parser("cache", help="缓存治理：查看体积 / 清空 / 按上限裁剪")
+    cache_parser.add_argument("--config", default="configs/chenlu.yaml")
+    cache_parser.add_argument("--clear", action="store_true", help="清空跨运行缓存")
+    cache_parser.add_argument("--prune-mb", type=float, default=None, help="按体积上限裁剪（MB）")
+    cache_parser.set_defaults(func=_cmd_cache)
+
     eval_parser = sub.add_parser("evaluate", help="在人工标注集上评测判定质量（macro-F1）")
     eval_parser.add_argument("--gold", default="examples/eval/gold_labels.jsonl")
-    eval_parser.add_argument("--config", default="configs/demo.yaml")
+    eval_parser.add_argument("--config", default="configs/chenlu.yaml")
     eval_parser.add_argument("--out", default="outputs/eval")
     eval_parser.add_argument("--heuristic", action="store_true", help="强制使用关键词基线，不调用 LLM")
     eval_parser.add_argument(

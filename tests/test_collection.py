@@ -76,10 +76,22 @@ def test_raw_signature_and_per_author_affiliation():
     item = _work(title="New Paper")
     p = OpenAlexClient._to_paper(item)
     assert p.authors[0] == "Lu Chen"
-    assert disambiguate(_profile(), [p])[0].state == "confirmed"
+    p.focus_match = 1.0
+    assert disambiguate(_profile(), [p], collaborators=["Kai Yu"])[0].state == "confirmed"
     item["authorships"][1]["institutions"] = item["authorships"][0].pop("institutions")
     p = OpenAlexClient._to_paper(item)
-    assert disambiguate(_profile(), [p])[0].state == "pending"
+    p.focus_match = 1.0
+    assert disambiguate(_profile(), [p], collaborators=["Kai Yu"])[0].state == "pending"
+
+
+def test_off_topic_title_without_evidence_stays_pending():
+    """同名混淆挡板：题名不沾研究主题、又没有 ORCID/清单证据时不得确认。"""
+    from citation_agent.ingestion.disambiguation import score_candidate
+
+    paper = PaperRecord("x", "A branch-and-cut algorithm for vehicle routing", 2022, authors=["Lu Chen"])
+    paper.focus_match = 0.0
+    decision = score_candidate(_profile(), paper, [], collaborators=[])
+    assert decision.state == "pending"
 
 
 def test_name_and_year_are_required_even_for_whitelisted_titles():
@@ -301,8 +313,38 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
     file.write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
     def request(method, url, **kwargs):
+        params = kwargs.get("params") or {}
         if url.endswith("/chen"):
             return SimpleNamespace(status_code=200, content=b"<html></html>")
+        if "pub.orcid.org" in url:
+            return SimpleNamespace(status_code=200, content=b"<works/>")
+        if "crossref.org" in url:
+            return SimpleNamespace(status_code=200, json=lambda: {"message": {"items": []}})
+        if "/authors/https://orcid.org/" in url:
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {
+                    "id": "https://openalex.org/A1",
+                    "orcid": "https://orcid.org/0000",
+                    "display_name": "Lu Chen",
+                },
+            )
+        if url.endswith("/authors"):
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {
+                    "results": [
+                        {
+                            "id": "https://openalex.org/A1",
+                            "display_name": "Lu Chen",
+                            "orcid": "https://orcid.org/0000",
+                            "last_known_institutions": [{"display_name": "SJTU"}],
+                        }
+                    ]
+                },
+            )
+        if url.endswith("/paper/batch"):
+            return SimpleNamespace(status_code=200, json=lambda: [_s2()])
         if "/works/https://doi.org/" in url:
             data = _work()
         elif "/paper/DOI:" in url:
@@ -310,7 +352,7 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
         elif url.endswith("/papers"):
             data = {"data": [_s2()]}
         elif url.endswith("/works"):
-            if "cites:" in kwargs["params"]["filter"]:
+            if "cites:" in str(params.get("filter", "")):
                 data = _page(_work("W2", "Citing", 2021, "10.1/citing"))
             else:
                 data = _page(_work())

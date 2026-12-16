@@ -7,7 +7,13 @@ import hashlib
 from collections import Counter
 
 from ..utils.text import normalize_title
-from .disambiguation import check_pending, disambiguate, three_state_table
+from .disambiguation import (
+    author_names,
+    check_pending,
+    derive_collaborators,
+    disambiguate,
+    three_state_table,
+)
 from .discovery import discover, enrich, match_missing_counts
 from .incoming import compare_recall
 from .representative import fill_features, select_across_sources
@@ -25,12 +31,25 @@ def prepare(client, profile, config, record):
         raise ValueError("每页条数应在 1–100 之间，最大页数至少为 1")
     rows, listed = discover(client, profile, options, record)
 
+    names = author_names(profile)
+    # 合作者集合由本次抓到的记录派生，不读配置里的人工名单；派生不出时留空，
+    # 代表作确认退回到"题名/机构/ORCID"这些可核验证据上。
+    derived = derive_collaborators(merge_papers(rows), names)  # 内部只取 ORCID/DBLP/清单记录
+    record(
+        trigger="合作者集合派生",
+        observation=f"从本次 {len(rows)} 条发表记录派生 {len(derived)} 位高频合作者",
+        action="仅作为同名消歧的弱证据；代表作确认由题名/机构/Crossref ORCID 决定",
+        before="配置内人工合作者名单",
+        after="运行时派生合作者集合" + ("（" + "、".join(derived[:10]) + "）" if derived else "（本次为空）"),
+        phase="disambiguate",
+    )
+
     def classify(items):
         papers = merge_papers(items)
         for p in papers:
             p.is_whitelist = normalize_title(p.title) in listed
             fill_features(p, options)
-        return disambiguate(profile, papers)
+        return disambiguate(profile, papers, collaborators=derived)
 
     preliminary = classify(rows)
     candidates = [d.paper for d in preliminary if d.state == "confirmed" or d.score > 2.5]

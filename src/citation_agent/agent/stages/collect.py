@@ -6,22 +6,14 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 from ...ingestion.incoming import collect_incoming
 from ...ingestion.snapshots import SnapshotClient
-from ...judgment.dedup import dedup_sources
 from ...schemas import CitationSource, PaperRecord, RepresentativePaper, ScholarProfile
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
-DEMO_DIR = PROJECT_ROOT / "examples" / "demo"
-
-
-def _load_sources_offline() -> list[CitationSource]:
-    rows = json.loads((DEMO_DIR / "citations.json").read_text(encoding="utf-8"))
-    return [CitationSource.from_dict(row) for row in rows]
 
 
 def stage_collect(
@@ -36,14 +28,9 @@ def stage_collect(
 ) -> tuple[list[tuple[PaperRecord, list[CitationSource]]], bool]:
     """保持按代表作分组的下游接口，在线和快照模式共用采集逻辑。"""
     if offline:
-        pairs = []
-        for representative in selected:
-            sources = _load_sources_offline()
-            coverage["candidate_total"] += len(sources)
-            sources = dedup_sources(sources)
-            coverage["after_dedup"] += len(sources)
-            pairs.append((representative.paper, sources))
-        return pairs, False
+        # 不再有"本地引文清单"这条线：离线只能通过 --replay 重放同一次运行写下的快照，
+        # 由 SnapshotClient 读出原始响应，而不是从仓库里的 JSON 里读引文。
+        raise ValueError("离线模式只能配合 --replay 重放快照；仓库内不存在任何预置引文语料")
     if client is None:
         raise ValueError("真实采集需要元数据客户端")
     pairs = collect_incoming(
