@@ -147,6 +147,7 @@ button.loading .spinner{display:inline-block}
 .pill.running{background:var(--brand-soft);color:var(--brand);border-color:#b6e3ff}
 .pill.done{background:var(--ok-soft);color:var(--ok);border-color:#aceebb}
 .pill.fail{background:var(--danger-soft);color:var(--danger);border-color:#ffcecb}
+.pill.warn{background:var(--warn-soft);color:var(--warn);border-color:#f5e6a3}
 .pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
 .pill.running .dot{animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
@@ -236,8 +237,10 @@ footer .sep{color:#d0d7de}
 .card+.card{margin-top:0}
 .rail{display:flex;flex-direction:column;gap:16px;min-width:0}
 #progress-card{flex:1;display:flex;flex-direction:column}
+.pipe{margin:12px 0 14px;padding-left:20px;color:var(--muted);font-size:12.4px;line-height:1.9}
+.pipe li::marker{color:#94A3B8;font-variant-numeric:tabular-nums}
 .foot-note{margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line-soft);
-  font-size:11.8px;color:#8b949e;line-height:1.6}
+  font-size:11.8px;color:#94A3B8;line-height:1.6}
 .notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:6px 0 26px}
 .note{border-left:2px solid var(--line);padding:2px 0 2px 12px;min-width:0}
 .note b{display:block;font-size:13px;margin-bottom:2px}
@@ -391,11 +394,12 @@ async function start(){
     const d = await r.json();
     if(d.error){ throw new Error(d.error); }
     job = d;
+    job.id = d.job_id || d.out_dir;
     startedAt = Date.now();
     if(elapsedTimer){ clearInterval(elapsedTimer); }
     elapsedTimer = setInterval(tickElapsed, 1000);
     tickElapsed();
-    setHint('任务已启动：' + d.out_dir + '。后台联网抓取中，可保持页面打开看进度。', 'ok');
+    setHint((d.reused ? '同一学者已有任务在跑，已接到那次运行上：' : '任务已启动：') + d.out_dir + '。后台联网抓取中，可保持页面打开看进度。', 'ok');
     $('result').innerHTML = '';
     $('log').textContent = '任务启动，等待日志…';
     poll();
@@ -418,8 +422,16 @@ function finishPill(ok){
 async function poll(){
   if(!job) return;
   try{
-    const r = await fetch('/api/job?id=' + encodeURIComponent(job.out_dir));
+    const r = await fetch('/api/job?id=' + encodeURIComponent(job.id || job.out_dir));
     const d = await r.json();
+    if(d.error){
+      // 查不到任务时不要把界面判成"已退出"，那会把真正在跑的任务说成失败。
+      setPill('warn', '状态未知');
+      setHint(d.error, 'warn');
+      $('log').textContent = '任务 ' + (job.id || job.out_dir) + ' 查不到；看板会自己刷新，也可以直接看 outputs 目录下的 run.log。';
+      timer = setTimeout(poll, 6000);
+      return;
+    }
     $('log').textContent = d.log_tail || '(暂无输出)';
     $('st-decisions').textContent = d.decisions ?? 0;
     $('st-evidence').textContent = d.evidence ?? 0;
@@ -474,6 +486,21 @@ document.querySelector('form').addEventListener('keydown', (e) => {
 $('hindex').value = 40;
 refreshRuns();
 setInterval(refreshRuns, 15000);
+
+// 刷新页面或换标签回来时，接回服务端仍在跑的那一次，别让进度显示成"未开始"。
+async function reconnect(){
+  if(job){ return; }
+  try{
+    const r = await fetch('/api/job');
+    const d = await r.json();
+    if(!d || !d.id){ return; }
+    job = {id: d.id, out_dir: d.out_dir};
+    setPill('running', '运行中');
+    setHint((d.running ? '已接回正在运行的任务：' : '已接回最近一次任务（已结束）：') + d.out_dir, 'ok');
+    poll();
+  }catch(e){ /* 页面未通过本地服务打开时静默 */ }
+}
+reconnect();
 
 // 代码块复制
 document.querySelectorAll('.copy').forEach(btn => {

@@ -49,6 +49,100 @@ def test_root_batch_opens_launcher_first():
     assert 'if "%~1"==""' in text
 
 
+def test_filled_defaults_still_count_as_the_default_scholar(tmp_path, monkeypatch):
+    """点「填入默认学者」再开跑，不能当成换人：否则每次另起目录、复用不到已下载全文。"""
+    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = dashboard_view._yaml_defaults()
+    payload = {
+        "name": base["name"],
+        "affiliation": base["affiliation"],
+        "homepage": base["homepage"],
+        "orcid": base["orcid"],
+        "year_from": base["year_from"],
+        "year_to": base["year_to"],
+    }
+    args, config, out = dashboard_view._build_command(payload)
+    assert config == dashboard_view.DEFAULT_CONFIG
+    assert out.parent == tmp_path / "outputs"
+    assert out.name.startswith("live_chenlu")
+
+
+def test_job_status_accepts_full_path(tmp_path):
+    """面板轮询传的是绝对路径，任务表用目录名做键；两种写法都要能查到。"""
+
+    class _Running:
+        def poll(self):
+            return None
+
+    out = tmp_path / "live_demo_1217"
+    out.mkdir()
+    key = out.name
+    dashboard_view.JOBS[key] = {
+        "kind": "run",
+        "dir": out,
+        "proc": _Running(),
+        "started": "2026-12-17 01:00",
+        "log": out / "run.log",
+        "mode": "online",
+        "config": "configs/chenlu.yaml",
+        "scholar": "陈露",
+    }
+    try:
+        assert dashboard_view.job_status(str(out))["id"] == key
+        assert dashboard_view.job_status(key)["id"] == key
+        assert dashboard_view.job_status("不存在")["error"]
+    finally:
+        dashboard_view.JOBS.clear()
+
+
+def test_start_job_reuses_running_job(tmp_path, monkeypatch):
+    """同一学者已在跑时再点开始分析：接到原任务上，不再起第二个进程。"""
+    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
+    monkeypatch.setattr(dashboard_view, "GENERATED_DIR", tmp_path / "configs")
+    payload = {
+        "name": "测试学者甲",
+        "affiliation": "某某大学",
+        "homepage": "https://example.org/a",
+        "orcid": "",
+        "year_from": 2019,
+        "year_to": 2026,
+    }
+    _args, config, out = dashboard_view._build_command(payload)
+
+    class _Running:
+        def poll(self):
+            return None
+
+        pid = 4321
+
+    dashboard_view.JOBS["live_running"] = {
+        "kind": "run",
+        "dir": tmp_path / "outputs" / "live_running",
+        "proc": _Running(),
+        "started": "2026-12-17 01:00",
+        "log": tmp_path / "outputs" / "live_running" / "run.log",
+        "mode": "online",
+        "config": str(config),
+        "scholar": payload["name"],
+    }
+    try:
+        result = dashboard_view.start_job(payload)
+        assert result.get("reused") is True
+        assert result["job_id"] == "live_running"
+        assert result["pid"] == 4321
+        assert not out.exists()
+    finally:
+        dashboard_view.JOBS.clear()
+
+
+def test_only_one_launcher_bat():
+    """根目录只留一个一键入口：两个用途相同的 bat 最后一定各改各的。"""
+    from citation_agent.paths import PROJECT_ROOT
+
+    bats = sorted(p.name for p in PROJECT_ROOT.glob("*.bat"))
+    assert bats == ["open_dashboard.bat"], bats
+
+
 def test_build_command_uses_default_config_for_chen_lu(tmp_path, monkeypatch):
     monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
     args, config, out = dashboard_view._build_command(

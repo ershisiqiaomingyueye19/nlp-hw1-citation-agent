@@ -76,11 +76,25 @@ def _slug(name: str) -> str:
 
 
 def _is_default_scholar(payload: dict) -> bool:
+    """面板填的身份是否就是模板里那位学者。
+
+    只比"有没有填"会把「填入默认学者」当成换人：那样每次点开始分析都会另起一份
+    配置和下载目录，既复用不到已下载的全文，运行记录也会被拆成一堆同义目录。
+    这里改成逐字段比对，留给空值算一致，值不同才算换了人。
+    """
     base = _yaml_defaults()
-    same_name = (payload.get("name") or "").strip() == base.get("name")
-    no_new_anchor = not payload.get("homepage") and not payload.get("orcid")
-    same_org = (payload.get("affiliation") or "").strip() in {"", base.get("affiliation", "")}
-    return bool(same_name and no_new_anchor and same_org)
+    if (payload.get("name") or "").strip() != base.get("name"):
+        return False
+    org = (payload.get("affiliation") or "").strip()
+    if org and org != (base.get("affiliation") or "").strip():
+        return False
+    home = (payload.get("homepage") or "").strip().rstrip("/")
+    if home and home != (base.get("homepage") or "").strip().rstrip("/"):
+        return False
+    orcid = (payload.get("orcid") or "").strip()
+    if orcid and orcid != (base.get("orcid") or "").strip():
+        return False
+    return True
 
 
 def _write_scholar_config(payload: dict, slug: str) -> Path:
@@ -246,6 +260,25 @@ def start_job(payload: dict) -> dict:
     if error:
         return {"error": error}
     args, config, out = _build_command(payload)
+    # 同一学者已有任务在跑：接到那次运行上，不再起第二个进程。
+    # 面板一旦把状态显示错（比如轮询 id 对不上），用户会连点，这里兜住重复提交。
+    for existing_id, item in JOBS.items():
+        same = (
+            item.get("kind") == "run"
+            and item.get("scholar") == name
+            and Path(str(item.get("config", ""))).name == Path(str(config)).name
+            and item["proc"].poll() is None
+        )
+        if same:
+            return {
+                "job_id": existing_id,
+                "out_dir": str(item["dir"]),
+                "log": str(item["log"]),
+                "pid": item["proc"].pid,
+                "config": str(item["config"]),
+                "scholar": name,
+                "reused": True,
+            }
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     env["PYTHONPATH"] = str(PROJECT_ROOT / "src")
@@ -265,12 +298,21 @@ def start_job(payload: dict) -> dict:
         "scholar": name,
     }
     return {
+        "job_id": out.name,
         "out_dir": str(out),
         "log": str(log_path),
         "pid": proc.pid,
         "config": str(config),
         "scholar": name,
     }
+
+
+def _job_key(raw: str) -> str:
+    """任务 id 既接受目录名也接受完整路径：前端历史上传过绝对路径。"""
+    text = (raw or "").strip().strip('"')
+    if not text:
+        return ""
+    return Path(text).name if ("/" in text or "\\" in text) else text
 
 
 # ---------------------------------------------------------------- 任务状态
@@ -303,9 +345,16 @@ def _log_tail(path: Path, limit: int = 4000) -> str:
 
 
 def job_status(job_id: str) -> dict:
-    item = JOBS.get(job_id)
+    key = _job_key(job_id)
+    if not key:
+        # 不带 id：返回仍在跑的那一次，供刷新后的页面自动接回进度。
+        running_keys = [k for k, v in JOBS.items() if v.get("proc") and v["proc"].poll() is None]
+        if not running_keys:
+            return {"error": "没有正在运行的任务。填好学者后点「开始分析」即可。"}
+        key = running_keys[-1]
+    item = JOBS.get(key)
     if not item:
-        return {"error": "未知任务"}
+        return {"error": "未知任务：这一轮可能是旧页面提交的，或本地服务重启过。刷新页面重开即可。"}
     out: Path = item["dir"]
     code = item["proc"].poll()
     running = code is None

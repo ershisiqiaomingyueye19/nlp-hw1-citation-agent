@@ -139,7 +139,7 @@ citation-agent run --config configs/chenlu.yaml --corpus online --out outputs/ch
 
 # 一键打开启动台（先填学者与范围，点“开始分析”才抓取）
 python scripts/open_dashboard.py --new
-# Windows 也可以直接双击 run_online.bat
+# Windows 双击根目录 open_dashboard.bat 即可（与上面这条等价）
 
 # 在真实引用语境标注集上评测（并跑消融）
 citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval --ablations
@@ -176,7 +176,7 @@ Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动�
 
 - 不带 `--run` 且未加 `--new` 时，命令行直连会把最近一次非临时运行当默认目录；双击入口已固定为启动台，避免一打开就落到上一次的学者。
 - 默认跳过 `_smoke*` 等临时运行，避免展示时点开半成品；`--list` 会标出 `[临时]`。
-- `--new` 强制先打开启动台（不看历史结果），`run_online.bat` 与不带参数的 `open_dashboard.bat` 用的就是它。
+- `--new` 强制先打开启动台（不看历史结果），不带参数的 `open_dashboard.bat` 用的就是它。
 - 默认在 `127.0.0.1:8765` 起静态服务，端口被占用会自动往后试 20 个；同时给出 `report.html` 的地址。
 - 用本地服务而不是 `file://`，是因为部分浏览器会限制 `file://` 下的脚本，看板的筛选、搜索、溯源跳转可能失效。
 
@@ -189,7 +189,7 @@ Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动�
 
 ### 4.2 启动台：先出面板，再开跑
 
-`run_online.bat` 不再直接开跑。双击后只起本地服务并打开启动台（`GET /`），页面里填：学者姓名、机构、主页或 ORCID、年份范围；署名词形、研究主题关键词、高被引门槛在"高级选项"里。**在点"开始分析"之前，页面不会发出任何抓取请求**；默认学者陈露只作为"填入默认学者"按钮的提示值。
+双击根目录的 `open_dashboard.bat` 后只起本地服务并打开启动台（`GET /`），**不会直接开跑**。页面里填：学者姓名、机构、主页或 ORCID、年份范围；署名词形、研究主题关键词、高被引门槛在"高级选项"里。**在点"开始分析"之前，页面不会发出任何抓取请求**；默认学者陈露只作为"填入默认学者"按钮的提示值。
 
 - 提交后后台执行 `citation-agent run --config … --corpus online --out outputs/live_<slug>_<时间>`，页面每 4 秒拉一次进度（状态、候选判定条数、正文证据条数、日志末尾），完成后给出看板与报告链接。
 - 学者是陈露时沿用 `configs/chenlu.yaml`；换人时以它为模板生成 `configs/generated/<slug>.yaml`，只改身份与范围，不动流水线参数（预算、判定窗口、消融等）。

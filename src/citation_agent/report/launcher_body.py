@@ -21,7 +21,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
       <div class="badges">
         __LLM__
         <span class="badge">Python 3.12</span>
-        <span class="badge ok">288 tests passed</span>
+        <span class="badge ok">291 tests passed</span>
         <span class="badge">MIT License</span>
       </div>
       <div class="hero-actions">
@@ -143,6 +143,12 @@ open_dashboard.bat</pre>
           <div class="metric"><div class="k">调查范围</div><div class="v" id="st-range" style="font-size:14px">—</div></div>
         </div>
         <div id="result" class="result"></div>
+        <ol class="pipe">
+          <li>联网召回代表作与施引文献</li>
+          <li>逐篇下载全文并核对标题</li>
+          <li>定位引用语境、截取原文短引</li>
+          <li>判定引用性质并做交叉核验</li>
+        </ol>
         <details class="log-box">
           <summary><span>运行日志（末尾 4000 字符）</span><span style="color:#8b949e">展开</span></summary>
           <pre class="log" id="log">等待开始。这里会显示后台任务的标准输出。</pre>
