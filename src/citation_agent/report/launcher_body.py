@@ -21,12 +21,12 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
       <div class="badges">
         __LLM__
         <span class="badge">Python 3.12</span>
-        <span class="badge ok">240 tests passed</span>
+        <span class="badge ok">288 tests passed</span>
         <span class="badge">MIT License</span>
       </div>
       <div class="hero-actions">
         <a class="btn primary" href="#form-card">开始一次分析 →</a>
-        <a class="btn ghost" href="/runs/test_yukai/dashboard.html" target="_blank" rel="noopener">查看示例看板</a>
+        __EXAMPLE__
         <a class="btn ghost" href="/docs/methodology.md" target="_blank" rel="noopener">口径与实现</a>
       </div>
     </div>
@@ -42,11 +42,11 @@ pip install -r requirements.txt
 <span class="c"># 2 填接口密钥：模型服务 / OpenAlex / GitHub</span>
 cp .env.example .env
 
-<span class="c"># 3 跑一位学者，产物落在 outputs/&lt;名字&gt;</span>
+<span class="c"># 3 跑一位学者（config 由启动台生成，也可自己写）</span>
 python -m citation_agent run \
-  --config configs/chenlu.yaml \
+  --config configs/&lt;学者&gt;.yaml \
   --corpus online \
-  --out outputs/chenlu
+  --out outputs/&lt;名字&gt;
 
 <span class="c"># 4 起本地服务，浏览器里看看板与缓存</span>
 open_dashboard.bat</pre>
@@ -55,35 +55,26 @@ open_dashboard.bat</pre>
 </header>
 
 <div class="stats"><div class="stats-inner">
-  <div class="stat"><b>6</b><span>运行时数据源（OpenAlex / S2 / Crossref / ORCID / GitHub / dblp）</span></div>
-  <div class="stat"><b>8</b><span>引用性质类别，逐条由模型判定</span></div>
+  <div class="stat"><b>6</b><span>运行时数据源</span></div>
+  <div class="stat"><b>8</b><span>引用性质类别</span></div>
   <div class="stat"><b>__RUNCOUNT__</b><span>已完成运行</span></div>
-  <div class="stat"><b>__LASTEVID__</b><span>最近一次运行的正文证据</span></div>
+  <div class="stat"><b>__LASTEVID__</b><span>最近一次正文证据</span></div>
 </div></div>
 
-<main>
-  <section class="features">
-    <div class="feature"><span class="icon">◎</span><h3>运行时抓取</h3>
-      <p>候选论文、施引文献、PDF 全文都在这一轮现场获取；接口挂了就记失败原因，不拿旧数据顶替。</p></div>
-    <div class="feature"><span class="icon">⌕</span><h3>逐条可回查</h3>
-      <p>每条证据带页码、章节、原文短引；短引逐字回核，点开就是施引论文原文。</p></div>
-    <div class="feature"><span class="icon">⇄</span><h3>多源交叉核验</h3>
-      <p>身份用 ORCID 与机构对齐，引用意图与 h-index 作旁证；冲突时保留分歧，不强行合并。</p></div>
-  </section>
-
-  <div class="layout">
+<main class="main">
+  <section class="grid grid-a">
     <section class="card" id="form-card">
       <h2><span class="step">1</span>学者与调查范围</h2>
       <p class="lead">姓名必填；机构、主页、ORCID 至少给一项。给得越具体，同名消歧越稳。</p>
       <form onsubmit="return false">
         <div class="field">
           <label for="name">学者姓名 <span class="opt">必填</span></label>
-          <input id="name" placeholder="例如 陈露 / Geoffrey Hinton">
+          <input id="name" placeholder="填写姓名：中文或英文均可">
           <span class="tip">中文、英文、带中间名都可以</span>
         </div>
         <div class="field">
           <label for="affiliation">机构</label>
-          <input id="affiliation" placeholder="例如 上海交通大学 / SJTU">
+          <input id="affiliation" placeholder="填写机构：中文名或英文名">
           <span class="tip">用于排除同名作者</span>
         </div>
         <div class="field">
@@ -110,7 +101,7 @@ open_dashboard.bat</pre>
           <div class="inner">
             <div class="field">
               <label for="variants">其他署名词形 <span class="opt">逗号分隔</span></label>
-              <input id="variants" placeholder="Lu Chen, L. Chen">
+              <input id="variants" placeholder="Zhang San, S. Zhang">
               <span class="tip">中文名常有英文署名，补上可减少漏检</span>
             </div>
             <div class="field">
@@ -137,7 +128,7 @@ open_dashboard.bat</pre>
       <div id="hint-box" class="alert" style="display:none"></div>
     </section>
 
-    <div>
+    <div class="rail">
       <section class="card" id="progress-card">
         <h2><span class="step">2</span>运行进度</h2>
         <p class="lead">后台任务实时计数；跑完直接从这里打开看板与报告。</p>
@@ -156,28 +147,37 @@ open_dashboard.bat</pre>
           <summary><span>运行日志（末尾 4000 字符）</span><span style="color:#8b949e">展开</span></summary>
           <pre class="log" id="log">等待开始。这里会显示后台任务的标准输出。</pre>
         </details>
-      </section>
-
-      <section class="card" id="runs-card">
-        <h2><span class="step">3</span>运行记录</h2>
-        <p class="lead">同一目录下的看板与报告，都出自这一轮抓取。</p>
-        <div class="table-wrap">
-          <table class="runs"><thead><tr><th>运行目录</th><th>时间</th><th>证据</th><th>页面</th></tr></thead>
-            <tbody id="runs-body">__ROWS__</tbody></table>
-        </div>
-      </section>
-
-      <section class="card" id="artifacts">
-        <h2><span class="step">i</span>一轮跑完得到什么</h2>
-        <p class="lead">产物可直接复核，也可整段贴进报告。</p>
-        <div class="artifacts">
-          <div class="artifact"><b>dashboard.html</b><span>关系图、打分、证据原文</span></div>
-          <div class="artifact"><b>report.md / .html</b><span>结论文字版</span></div>
-          <div class="artifact"><b>evidence.json / .csv</b><span>结构化证据，可校验</span></div>
-          <div class="artifact"><b>decisions.jsonl</b><span>筛选与判定留痕</span></div>
-        </div>
+        <p class="foot-note">任务在后台进程里跑，关掉页面不影响；回到这里仍能看到进度与产物。</p>
       </section>
     </div>
+  </section>
+
+  <section class="grid grid-b">
+    <section class="card" id="runs-card">
+      <h2><span class="step">3</span>运行记录</h2>
+      <p class="lead">同一目录下的看板与报告，都出自这一轮抓取。</p>
+      <div class="table-wrap">
+        <table class="runs"><thead><tr><th>运行目录</th><th>时间</th><th>证据</th><th>页面</th></tr></thead>
+          <tbody id="runs-body">__ROWS__</tbody></table>
+      </div>
+    </section>
+
+    <section class="card" id="artifacts">
+      <h2><span class="step">i</span>一轮跑完得到什么</h2>
+      <p class="lead">产物可直接复核，也可整段贴进报告。</p>
+      <div class="artifacts">
+        <div class="artifact"><b>dashboard.html</b><span>关系图、打分、证据原文</span></div>
+        <div class="artifact"><b>report.md / .html</b><span>结论文字版</span></div>
+        <div class="artifact"><b>evidence.json / .csv</b><span>结构化证据，可校验</span></div>
+        <div class="artifact"><b>decisions.jsonl</b><span>筛选与判定留痕</span></div>
+      </div>
+    </section>
+  </section>
+
+  <div class="notes">
+    <div class="note"><b>运行时抓取</b><span>候选论文、施引文献、PDF 全文都在这一轮现场获取；接口挂了就记失败原因，不拿旧数据顶替。</span></div>
+    <div class="note"><b>逐条可回查</b><span>每条证据带页码、章节、原文短引；短引逐字回核，点开就是施引论文原文。</span></div>
+    <div class="note"><b>多源交叉核验</b><span>身份用 ORCID 与机构对齐，引用意图与 h-index 作旁证；冲突时保留分歧，不强行合并。</span></div>
   </div>
 </main>
 

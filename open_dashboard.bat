@@ -4,6 +4,12 @@ setlocal
 cd /d "%~dp0"
 set "PYTHONPATH=%~dp0src"
 
+rem Default entry is the launcher (the input form): nothing is crawled and no
+rem previous scholar is assumed until the form is submitted.
+rem Pass --run DIR / --list / --file to go straight to a specific dashboard.
+set "ARGS=%*"
+if "%~1"=="" set "ARGS=--new"
+
 rem Prefer Python Launcher (py -3); fall back to python on PATH.
 where py >nul 2>nul
 if %errorlevel%==0 goto :runpy
@@ -14,11 +20,11 @@ pause
 exit /b 1
 
 :runpy
-py -3 "%~dp0scripts\open_dashboard.py" %*
+py -3 "%~dp0scripts\open_dashboard.py" %ARGS%
 goto :done
 
 :runpython
-python "%~dp0scripts\open_dashboard.py" %*
+python "%~dp0scripts\open_dashboard.py" %ARGS%
 goto :done
 
 :done

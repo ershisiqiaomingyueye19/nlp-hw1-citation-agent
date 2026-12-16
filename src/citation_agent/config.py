@@ -50,13 +50,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "perturbation": 0.2,
         "scenarios": 7,
         "stability_threshold": 0.66,
+        "citations_mode": "log",
         "weights": {
             "citations": 1.0,
-            "last_author": 0.8,
+            "corresponding": 0.5,
+            "last_author": 0.5,
             "first_author": 0.5,
             "venue": 0.5,
             "focus": 0.4,
-            "review": -0.6,
+            "review": -0.2,
         },
     },
     "anchor": {
@@ -153,7 +155,7 @@ SCHOLAR_OVERRIDE_FIELDS: tuple[str, ...] = (
 def apply_overrides(config: Config, overrides: dict[str, Any] | None) -> list[str]:
     """把命令行传入的学者/语料字段写进配置，空值忽略。
 
-    默认配置仍是陈露（configs/chenlu.yaml），这里只是允许在不改 yaml 的前提下换人：
+    默认配置取 configs/chenlu.yaml，这里只是允许在不改 yaml 的前提下换人：
     `--scholar 张伟 --homepage ... --affiliation ...`。返回实际生效的键，便于日志与测试。
     """
     applied: list[str] = []
@@ -164,17 +166,17 @@ def apply_overrides(config: Config, overrides: dict[str, Any] | None) -> list[st
     old_name = str(scholar.get("name") or "").strip()
     if new_name and new_name != old_name:
         # 换人时旧学者的署名词形、代表作白名单、合作者与 ORCID 全部作废，
-        # 否则陈露的四篇代表作会给新学者的记录凭空加 5 分。
+        # 否则模板里留存的代表作记录会给新学者的记录凭空加分。
         scholar["name_variants"] = []
         scholar["whitelist_titles"] = []
         scholar["collaborators"] = []
         scholar["orcid"] = ""
         scholar["focus"] = ""
-        # 主页与机构也是"陈露的"，不清就会拿陈露的教师页去解析别人的论文标题
+        # 主页与机构属于模板里的那位学者，不清就会拿旧教师页去解析新学者的论文标题
         scholar["homepage"] = ""
         scholar["affiliation"] = ""
         applied.append("scholar.reset_for_new_name")
-        # 报告标题里写死了旧学者姓名，不改就出现"陈露的报告 + 王小明的内容"；
+        # 报告标题里写死了旧学者姓名，不改就出现"旧学者的报告 + 新学者的内容"；
         # 新学者的职称未知，标题只保留姓名，避免继承"副教授"。
         if str(config.get("report.title") or ""):
             config.data.setdefault("report", {})["title"] = f"{new_name}代表作引用影响力调研报告"

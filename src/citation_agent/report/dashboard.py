@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import html
 import math
+from collections import Counter
 from datetime import date
+
+from ..ingestion.representative import COMPONENT_LABEL
 
 CATEGORY_LABEL = {
     "method_adopt": "方法采用",
@@ -44,22 +47,35 @@ def _card(label: str, value: str, hint: str = "", tone: str = "blue") -> str:
     )
 
 
+_COMPONENT_LABEL = COMPONENT_LABEL
+
+
 def _component_bars(components: dict) -> str:
-    """打分分项画成横向条形：权重是常数，条长按各项绝对值归一到最大项，正负用颜色区分。"""
+    """打分分项画成横向条形：权重是常数，条长按各项绝对值归一到最大项，正负用颜色区分。
+
+    取值为 0 的分项不占行，只在末尾标一句"其余 N 项为 0"，避免每张卡片被零值刷屏。
+    """
     if not components:
         return ""
     values = {str(k): float(v or 0) for k, v in components.items()}
     peak = max((abs(v) for v in values.values()), default=0) or 1
     rows = ['<div class="bars">']
-    for name, value in sorted(values.items(), key=lambda kv: -abs(kv[1])):
+    zeros = [k for k, v in values.items() if abs(v) < 1e-9]
+    for name, value in sorted(
+        ((k, v) for k, v in values.items() if abs(v) >= 1e-9), key=lambda kv: -abs(kv[1])
+    ):
         width = abs(value) / peak * 100
         tone = "pos" if value >= 0 else "neg"
+        label = _COMPONENT_LABEL.get(name, name)
         rows.append(
-            f'<div class="bar-row"><span class="bar-name">{_e(name)}</span>'
+            f'<div class="bar-row"><span class="bar-name">{_e(label)}</span>'
             f'<span class="bar-track"><i class="{tone}" style="width:{width:.1f}%"></i></span>'
             f'<span class="bar-val">{value:+.2f}</span></div>'
         )
     rows.append("</div>")
+    if zeros:
+        names = "、".join(_COMPONENT_LABEL.get(k, k) for k in zeros)
+        rows.append(f'<p class="bar-note">其余 {len(zeros)} 项为 0：{_e(names)}</p>')
     return "".join(rows)
 
 
@@ -71,7 +87,8 @@ def _rep_cards(representatives) -> str:
         paper = item.paper
         cards.append(
             f"""<article class="rep" data-rep="{_e(paper.paper_id)}">
-  <header><span class="badge">{_e(paper.year)}</span><h3>{_e(paper.title)}</h3></header>
+  <header><span class="badge">{_e(paper.year)}</span><h3>{_e(paper.title)}</h3>
+  {'<span class="badge ghost">通讯作者</span>' if getattr(paper, "is_corresponding", False) else ''}</header>
   <div class="rep-metrics">
     <div><b>{paper.citation_count}</b><span>被引</span></div>
     <div><b>{item.score:.2f}</b><span>得分</span></div>
@@ -191,7 +208,15 @@ def _graph(representatives, evidence, sources=None) -> str:
             text = " ".join(b for b in (short_authors, year) if b) or _short_title(
                 src.title if src else ev.source_id, 14
             )
-            labels.append((y, x, ("start" if math.cos(angle) >= 0 else "end"), text, x, y, color))
+            importance = (
+                1 if hot_title else 0,
+                1 if influential else 0,
+                int((ev.identity or {}).get("h_index") or 0),
+                ev.category in {"method_adopt", "method_extend", "result_positive", "negative"},
+            )
+            labels.append(
+                (y, x, ("start" if math.cos(angle) >= 0 else "end"), text, x, y, color, importance)
+            )
         parts.append(
             f'<g class="rep-node" data-rep="{_e(paper.paper_id)}" tabindex="0">'
             f'<circle cx="{rx:.1f}" cy="{ry:.1f}" r="36" fill="#0b4f9e" opacity="0.93"/>'
@@ -201,27 +226,33 @@ def _graph(representatives, evidence, sources=None) -> str:
             f'font-size="9.5">{paper.citation_count} 被引 · {paper.year}</text>'
             f"</g>"
         )
-    # 标签放到左右两侧的固定栏位：按节点纵坐标排序后等距排布，避免压住图形
+    # 标签放到左右两侧的固定栏位：先按重要度挑，再按纵坐标等距排布，
+    # 保证任何节点数下都不会压住图形或溢出画布
+    per_side_max = max(4, int((height - 150) // 22))
     for side, lanchor in ((0, "start"), (1, "end")):
-        column = sorted([lb for lb in labels if (lb[2] == "start") == (side == 0)], key=lambda lb: lb[0])
+        column = [lb for lb in labels if (lb[2] == "start") == (side == 0)]
         if not column:
             continue
-        gap = (height - 108) / max(1, len(column) - 1) if len(column) > 1 else 0
-        gap = min(24.0, gap)
+        column = sorted(column, key=lambda lb: lb[7], reverse=True)[:per_side_max]
+        column = sorted(column, key=lambda lb: lb[0])
+        gap = min(30.0, (height - 130) / max(1, len(column) - 1))
         total = gap * (len(column) - 1)
-        top = 54 + (height - 108 - total) / 2
-        text_x = 16 if side == 0 else width - 16
+        top = 62 + (height - 130 - total) / 2
+        text_x = 18 if side == 0 else width - 18
         text_anchor = "start" if side == 0 else "end"
-        for i, (_y0, _lx, _lanchor, text, nx, ny, _color) in enumerate(column):
+        for i, (_y0, _lx, _lanchor, text, nx, ny, color, _imp) in enumerate(column):
             ty = top + i * gap
-            edge_x = 104 if side == 0 else width - 104
+            edge_x = 118 if side == 0 else width - 118
             parts.append(
-                f'<path d="M{nx:.1f} {ny:.1f} L{edge_x:.1f} {ty - 3.5:.1f} L{text_x + (10 if side == 0 else -10):.1f} {ty - 3.5:.1f}" '
-                f'fill="none" stroke="#d5dde7" stroke-width="0.7" opacity="0.75"/>'
+                f'<path d="M{nx:.1f} {ny:.1f} L{edge_x:.1f} {ty - 3.5:.1f} L{text_x + (9 if side == 0 else -9):.1f} {ty - 3.5:.1f}" '
+                f'fill="none" stroke="#d5dde7" stroke-width="0.7" opacity="0.7"/>'
+            )
+            parts.append(
+                f'<circle cx="{nx:.1f}" cy="{ny:.1f}" r="2" fill="{color}" opacity="0.9"/>'
             )
             parts.append(
                 f'<text class="nlabel" x="{text_x}" y="{ty:.1f}" text-anchor="{text_anchor}" '
-                f'font-size="13" fill="#33404f">{_e(text)}</text>'
+                f'font-size="12" fill="#37465a">{_e(_short_title(text, 24))}</text>'
             )
     parts.append("</g></svg>")
     legend = "".join(
@@ -299,7 +330,7 @@ def _graph(representatives, evidence, sources=None) -> str:
         f'<div class="graph-main"><div class="graph-wrap">{toolbar}{"".join(parts)}'
         f'<div id="gtip" class="gtip" hidden></div></div>'
         f'<div class="legend" role="group" aria-label="按引用性质筛选">{legend}'
-        '<span class="legend-tip">点图例只看某一类</span></div></div>'
+        '<span class="legend-tip">按来源计，点图例只看某一类</span></div></div>'
         f'{sidebar}</div>'
     )
 
@@ -478,201 +509,324 @@ def _eval_block(eval_results) -> str:
 
 CSS = """
 :root{
-  --ink:#1f2328; --muted:#6b7480; --line:#e3e8ef; --line-strong:#d3dae5;
-  --bg:#f7f9fc; --blue:#0b4f9e; --blue-soft:#eaf1fb;
-  --font:"Inter","Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  --ink:#101828; --ink-2:#28374c; --muted:#667085; --faint:#98a2b3;
+  --line:#e4e8f0; --line-strong:#d0d7e4;
+  --bg:#eef1f7; --card:#fff;
+  --navy:#0b1c33; --navy-2:#15304f; --azure:#2f6fed; --azure-dark:#1b47b8;
+  --blue-soft:#eaf0fe; --teal:#0e9488; --amber:#c98510; --rose:#c23b4d; --violet:#6d4bd8;
+  --font:"Inter","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;
   --mono:"JetBrains Mono","Cascadia Mono","Consolas","SFMono-Regular",monospace;
+  --num:"Inter","Segoe UI","Helvetica Neue",Arial,"Microsoft YaHei UI",sans-serif;
+  --r-lg:18px; --r-md:13px; --r-sm:9px;
+  --sh-1:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.03);
+  --sh-2:0 2px 4px rgba(16,24,40,.04),0 18px 40px -28px rgba(16,24,40,.28);
+  --sh-3:0 24px 60px -32px rgba(11,28,51,.45);
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:var(--font);font-size:14px;line-height:1.65;color:var(--ink);background:#fff;
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;font-family:var(--font);font-size:14px;line-height:1.65;color:var(--ink);
+  background:
+    radial-gradient(900px 420px at 12% -8%,#e7edfd 0%,rgba(231,237,253,0) 60%),
+    radial-gradient(760px 400px at 92% 0%,#e6f6f3 0%,rgba(230,246,243,0) 55%),
+    var(--bg);
   -webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 0}
-a{color:var(--blue)}
-header.top{padding:26px 32px 20px;background:linear-gradient(135deg,#eef4ff 0%,#fbfdff 55%,#fff 100%);
+a{color:var(--azure-dark);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ---------- hero ---------- */
+header.top{position:relative;overflow:hidden;color:#fff;
+  background:linear-gradient(140deg,#0a1a30 0%,#102a4a 46%,#17406e 100%);
+  border-bottom:1px solid rgba(255,255,255,.06)}
+header.top::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(620px 300px at 82% 8%,rgba(47,111,237,.42),rgba(47,111,237,0) 65%),
+    radial-gradient(520px 260px at 6% 96%,rgba(14,148,136,.30),rgba(14,148,136,0) 60%)}
+header.top::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.30;
+  background-image:linear-gradient(rgba(255,255,255,.10) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.10) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.55),transparent 78%)}
+.top-inner{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:38px 34px 34px;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:30px;align-items:center}
+.kicker{display:inline-flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:#9fc0f2;font-weight:600}
+.kicker::before{content:"";width:22px;height:1px;background:linear-gradient(90deg,#5f9cf7,transparent)}
+h1{margin:12px 0 10px;font-size:33px;line-height:1.25;letter-spacing:-.022em;font-weight:650;color:#fff}
+.sub{color:#b9cbe4;font-size:13px;max-width:640px}
+.sub .sep{margin:0 9px;color:#4d6b93}
+.meta-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:11.8px;
+  color:#d7e4f7;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(6px);max-width:100%;overflow-wrap:anywhere}
+.hero-rings{display:flex;gap:14px}
+.ring{--p:0;--c:#6fa8ff;position:relative;width:104px;height:104px;border-radius:50%;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.13) 0);
+  display:grid;place-items:center;filter:drop-shadow(0 8px 22px rgba(4,12,26,.35))}
+.ring::after{content:"";position:absolute;inset:7px;border-radius:50%;
+  background:linear-gradient(160deg,#132c4c,#0d2138)}
+.ring>div{position:relative;z-index:1;text-align:center;line-height:1.15}
+.ring b{display:block;font-family:var(--num);font-size:20px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ring span{display:block;font-size:10.5px;color:#a9c1de;margin-top:3px}
+
+/* ---------- layout ---------- */
+main{padding:26px 34px 64px;max-width:1240px;margin:0 auto}
+section{margin:22px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:24px 26px 26px;box-shadow:var(--sh-2)}
+section.bare{background:none;border:none;box-shadow:none;padding:0;margin:18px 0}
+.sec-head{display:flex;align-items:baseline;gap:11px;margin:0 0 18px;padding-bottom:12px;
   border-bottom:1px solid var(--line)}
-.top-inner{max-width:1180px;margin:0 auto}
-.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#5a6b83;font-weight:600}
-h1{margin:6px 0 8px;font-size:26px;line-height:1.35;letter-spacing:-.01em}
-.sub{color:var(--muted);font-size:13px}
-.sub .sep{margin:0 8px;color:#c3ccd8}
-.meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.pill{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);
-  border-radius:999px;padding:3px 10px;font-size:12px;color:#425466}
-main{padding:6px 32px 64px;max-width:1180px;margin:0 auto}
-section{margin:34px 0}
-.sec-head{display:flex;align-items:baseline;gap:10px;margin:0 0 14px}
-.sec-head h2{display:flex;align-items:center;gap:9px}
-.sec-head h2::before{content:"";width:3px;height:15px;border-radius:2px;background:var(--blue)}
-h2{font-size:18px;margin:0;letter-spacing:-.01em}
-.sec-head .hint{font-size:12.5px;color:var(--muted)}
+.sec-head h2{display:flex;align-items:center;gap:10px}
+.sec-head h2::before{content:"";width:4px;height:16px;border-radius:3px;
+  background:linear-gradient(180deg,var(--azure),var(--teal))}
+.sec-head .hint{font-size:12.5px;color:var(--faint);margin-left:auto;text-align:right}
+h2{font-size:17.5px;margin:0;letter-spacing:-.012em;font-weight:650;color:var(--ink)}
 h3{font-size:15px;margin:0;line-height:1.45}
-h4{font-size:14px;margin:16px 0 8px}
-.kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
-.kpi{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:#fff;
-  box-shadow:0 1px 2px rgba(16,24,40,.03)}
-.kpi-label{font-size:12px;color:var(--muted);white-space:nowrap}
-.kpi-value{font-size:22px;font-weight:700;margin-top:3px;letter-spacing:-.02em;
+h4{font-size:14px;margin:18px 0 8px}
+
+/* ---------- kpi ---------- */
+.kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:11px}
+.kpi{position:relative;border:1px solid var(--line);border-radius:var(--r-md);padding:14px 14px 12px;
+  background:linear-gradient(180deg,#fbfcff,#fff);box-shadow:var(--sh-1);
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s}
+.kpi::before{content:"";position:absolute;left:14px;top:12px;width:26px;height:3px;border-radius:3px;
+  background:var(--k,#2f6fed)}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--sh-2);border-color:var(--line-strong)}
+.kpi-label{font-size:11.5px;color:var(--muted);white-space:nowrap;margin-top:10px;letter-spacing:.01em}
+.kpi-value{font-family:var(--num);font-size:27px;font-weight:700;margin-top:2px;letter-spacing:-.03em;color:var(--ink);
+  font-variant-numeric:tabular-nums;line-height:1.15}
+.kpi-hint{font-size:11.2px;color:var(--faint);margin-top:2px;line-height:1.45}
+.kpi.small .kpi-value{font-size:21px}
+.kpi.tone-blue{--k:#2f6fed}
+.kpi.tone-green{--k:#12885f}
+.kpi.tone-purple{--k:#6d4bd8}
+.kpi.tone-amber{--k:#c98510}
+.kpi.tone-gray{--k:#8494ab}
+
+/* ---------- funnel ---------- */
+.funnel{display:grid;gap:9px}
+.fstep{display:grid;grid-template-columns:118px minmax(0,1fr) 96px;align-items:center;gap:12px}
+.fstep-name{font-size:12.3px;color:var(--ink-2);font-weight:550;white-space:nowrap}
+.fstep-track{position:relative;height:26px;border-radius:7px;background:#f2f5fa;overflow:hidden}
+.fstep-track i{display:block;height:100%;border-radius:7px;
+  background:linear-gradient(90deg,#2f6fed,#4f8bf5)}
+.fstep:nth-child(2) .fstep-track i{background:linear-gradient(90deg,#2a63d8,#4a86f2)}
+.fstep:nth-child(3) .fstep-track i{background:linear-gradient(90deg,#1f77a8,#3ba3c9)}
+.fstep:nth-child(4) .fstep-track i{background:linear-gradient(90deg,#0e9488,#39b8a5)}
+.fstep:nth-child(5) .fstep-track i{background:linear-gradient(90deg,#12885f,#3cae7d)}
+.fstep-val{font-family:var(--mono);font-size:12.5px;color:var(--ink);text-align:right;
   font-variant-numeric:tabular-nums}
-.kpi-hint{font-size:11.5px;color:#8a94a3;margin-top:2px}
-.kpi.small .kpi-value{font-size:19px}
-.kpi.tone-blue{border-top:3px solid #0b4f9e}
-.kpi.tone-green{border-top:3px solid #1a7f37}
-.kpi.tone-purple{border-top:3px solid #8250df}
-.kpi.tone-amber{border-top:3px solid #bf8700}
-.kpi.tone-gray{border-top:3px solid #8c959f}
-.warn{border:1px solid #f0c36d;background:#fffaf0;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.fstep-val em{display:block;font-style:normal;font-size:10.8px;color:var(--faint);font-family:var(--font)}
+.fnote{margin:12px 0 0;font-size:11.8px;color:var(--faint)}
+
+/* ---------- composition ---------- */
+.stack{display:flex;height:14px;border-radius:999px;overflow:hidden;background:#f2f5fa;margin:4px 0 14px}
+.stack i{display:block;height:100%}
+.stack i+i{box-shadow:inset 1px 0 0 rgba(255,255,255,.85)}
+.stack-legend{display:flex;flex-wrap:wrap;gap:8px}
+.stack-key{display:inline-flex;align-items:center;gap:7px;font-size:11.8px;color:var(--ink-2);
+  background:#f8fafd;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.stack-key i{width:8px;height:8px;border-radius:3px}
+.stack-key b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:26px;align-items:start}
+.sub-head{font-size:12.5px;font-weight:650;color:var(--ink-2);margin:0 0 10px;letter-spacing:.01em}
+.sub-head span{font-weight:400;color:var(--faint);margin-left:6px}
+
+/* ---------- reps ---------- */
+.warn{border:1px solid #f0c36d;background:#fffaf0;border-radius:var(--r-lg);padding:16px 18px;margin-bottom:16px}
 .warn h2{color:#8a5a00}
 .warn p{margin:8px 0 0;font-size:13px;color:#6b4b0a;line-height:1.7}
-.reps{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
-.rep{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:#fff;
-  box-shadow:0 1px 3px rgba(16,24,40,.04);transition:box-shadow .18s,transform .18s}
-.rep:hover{box-shadow:0 6px 20px rgba(16,24,40,.08);transform:translateY(-1px)}
+.reps{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px}
+.rep{border:1px solid var(--line);border-radius:var(--r-md);padding:17px 18px 15px;background:#fff;
+  box-shadow:var(--sh-1);transition:box-shadow .2s,transform .2s,border-color .2s}
+.rep:hover{box-shadow:var(--sh-2);transform:translateY(-2px);border-color:#c9d6ee}
 .rep header{display:flex;gap:9px;align-items:flex-start}
-.rep h3{font-size:14.5px;font-weight:650}
-.badge{background:var(--blue-soft);color:var(--blue);border-radius:7px;padding:2px 7px;font-size:12px;
-  font-weight:600;white-space:nowrap}
-.rep-metrics{display:flex;gap:22px;margin:14px 0 6px}
-.rep-metrics b{display:block;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
-.rep-metrics span{font-size:11.5px;color:var(--muted)}
-.bars{display:grid;gap:5px;margin-top:8px}
-.bar-row{display:grid;grid-template-columns:92px 1fr 54px;align-items:center;gap:8px;font-size:11.5px;
+.rep h3{font-size:14.2px;font-weight:650;line-height:1.45;letter-spacing:-.005em}
+.badge{background:var(--blue-soft);color:var(--azure-dark);border-radius:6px;padding:2px 7px;font-size:11.5px;
+  font-weight:650;white-space:nowrap;border:1px solid #d6e2fb}
+.badge.ghost{background:#f7f9fc;color:var(--muted);border:1px solid var(--line);font-weight:500}
+.rep-metrics{display:flex;gap:24px;margin:15px 0 8px;padding:10px 0;border-top:1px dashed var(--line);
+  border-bottom:1px dashed var(--line)}
+.rep-metrics b{display:block;font-family:var(--num);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em}
+.rep-metrics span{font-size:11.2px;color:var(--muted)}
+.bars{display:grid;gap:5px;margin-top:10px}
+.path-bars .bar-row{grid-template-columns:104px 1fr 42px}
+.bar-note{margin:8px 0 0;font-size:10.8px;color:var(--faint);line-height:1.5}
+.bar-row{display:grid;grid-template-columns:88px 1fr 52px;align-items:center;gap:9px;font-size:11.4px;
   color:var(--muted)}
 .bar-name{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar-track{height:6px;background:#eef1f6;border-radius:4px;overflow:hidden}
-.bar-track i{display:block;height:100%;border-radius:4px}
-.bar-track i.pos{background:#1a7f37}
-.bar-track i.neg{background:#cf222e}
-.bar-val{font-variant-numeric:tabular-nums;color:var(--ink);font-family:var(--mono);font-size:11px}
-.graph-wrap{position:relative;border:1px solid var(--line);border-radius:14px;background:#fff;
-  padding:8px 8px 0;box-shadow:0 1px 3px rgba(16,24,40,.04)}
-.graph{width:100%;height:auto;border-radius:10px;cursor:grab;touch-action:none}
+.bar-track{height:6px;background:#eef1f6;border-radius:999px;overflow:hidden}
+.bar-track i{display:block;height:100%;border-radius:999px}
+.bar-track i.pos{background:linear-gradient(90deg,#12885f,#3cae7d)}
+.bar-track i.neg{background:linear-gradient(90deg,#c23b4d,#d9697a)}
+.bar-val{font-variant-numeric:tabular-nums;color:var(--ink-2);font-family:var(--mono);font-size:10.8px}
+
+/* ---------- graph ---------- */
+.graph-wrap{position:relative;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;
+  background:radial-gradient(700px 340px at 50% 22%,#f7faff,#fff 72%);box-shadow:var(--sh-1)}
+.graph{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
 .graph.dragging{cursor:grabbing}
 .graph.hide-labels .nlabel{display:none}
-.nlabel{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.nlabel{paint-order:stroke;stroke:#fff;stroke-width:3.2px;stroke-linejoin:round;pointer-events:none;
+  font-weight:500}
 .gnode{cursor:pointer;outline:none}
-.graph-panel{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:14px;align-items:start}
+.graph-panel{display:grid;grid-template-columns:minmax(0,1fr) 282px;gap:14px;align-items:start}
 .graph-main{min-width:0}
-.graph-side{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 12px 10px;
-  box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.side-head{font-size:12.5px;font-weight:700;color:#1f2b3d}
-.side-head span{display:block;font-weight:400;font-size:11.5px;color:var(--muted);margin-top:2px}
+.graph-side{border:1px solid var(--line);border-radius:var(--r-md);background:#fff;padding:14px 14px 10px;
+  box-shadow:var(--sh-1)}
+.side-head{font-size:12.5px;font-weight:700;color:var(--ink)}
+.side-head span{display:block;font-weight:400;font-size:11.3px;color:var(--faint);margin-top:2px}
 .gl{display:grid;gap:2px;margin-top:10px;max-height:430px;overflow:auto}
 .gl-item{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;align-items:start;width:100%;
-  text-align:left;background:none;border:none;border-radius:8px;padding:6px 6px;cursor:pointer;font:inherit}
-.gl-item:hover{background:var(--blue-soft)}
-.gl-item.on{background:#e8f0fe;box-shadow:inset 2px 0 0 var(--blue)}
-.gl-rank{font-size:11px;color:#94a3b8;font-variant-numeric:tabular-nums;padding-top:2px}
+  text-align:left;background:none;border:none;border-radius:8px;padding:7px 7px;cursor:pointer;font:inherit;
+  transition:background .15s}
+.gl-item:hover{background:#f4f7fd}
+.gl-item.on{background:#e9f0fe;box-shadow:inset 2px 0 0 var(--azure)}
+.gl-rank{font-size:10.8px;color:var(--faint);font-variant-numeric:tabular-nums;padding-top:2px}
 .gl-body{min-width:0}
-.gl-title{display:block;font-size:12.3px;color:#1f2b3d;line-height:1.45}
-.gl-meta{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
+.gl-title{display:block;font-size:12.2px;color:var(--ink-2);line-height:1.45;font-weight:500}
+.gl-meta{display:block;font-size:10.9px;color:var(--faint);margin-top:2px;line-height:1.45}
 .gl-meta i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:.5px}
-.side-foot{margin:8px 0 0;font-size:11px;color:#94a3b8}
+.side-foot{margin:9px 0 0;font-size:10.8px;color:var(--faint)}
 @media (max-width:1080px){
   .graph-panel{grid-template-columns:1fr}
   .gl{max-height:none}
 }
-.gnode:hover circle,.gnode:focus circle{stroke:#0b4f9e;stroke-width:3}
-.gnode.dim{opacity:.16}
+.gnode circle{transition:stroke .15s,filter .15s}
+.gnode:hover circle,.gnode:focus circle{stroke:#16345c;stroke-width:2.6}
+.gnode.dim{opacity:.14}
 .rep-node{cursor:pointer}
-.rep-node:hover circle{fill:#063a75}
-.gtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 8px 8px}
+.rep-node circle{transition:filter .18s}
+.rep-node:hover circle{filter:drop-shadow(0 6px 16px rgba(11,28,51,.35))}
+.gtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 10px 9px;
+  border-bottom:1px solid var(--line);background:rgba(255,255,255,.7);backdrop-filter:blur(4px)}
 .gbtn{padding:5px 11px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;
-  font-size:12.5px;cursor:pointer;color:#37424f;font-family:inherit}
-.gbtn:hover{border-color:var(--blue);color:var(--blue);background:#fbfdff}
-.gmuted{font-size:12px;color:#8a94a3;margin-left:auto}
-.gtip{position:fixed;z-index:50;max-width:340px;background:#101828;color:#f4f7fb;border-radius:10px;
-  padding:10px 12px;font-size:12.5px;line-height:1.55;box-shadow:0 10px 30px rgba(16,24,40,.28);
-  pointer-events:none}
-.gtip b{display:block;font-size:13px;margin-bottom:4px;font-weight:600}
-.gtip .row{color:#c6d0dd}
-.gtip .quote{margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.09);
-  color:#e7edf6;font-size:12px;line-height:1.6;max-height:118px;overflow:hidden}
-.gtip .tag{display:inline-block;border-radius:5px;padding:0 6px;font-size:11px;margin-right:6px;
+  font-size:12.2px;cursor:pointer;color:var(--ink-2);font-family:inherit;transition:all .15s}
+.gbtn:hover{border-color:var(--azure);color:var(--azure-dark);background:#f7faff}
+.gmuted{font-size:11.6px;color:var(--faint);margin-left:auto}
+.gtip{position:fixed;z-index:50;max-width:346px;background:#0b1c33;color:#eef3fb;border-radius:11px;
+  padding:11px 13px;font-size:12.3px;line-height:1.55;box-shadow:0 18px 44px rgba(4,12,26,.45);
+  pointer-events:none;border:1px solid rgba(255,255,255,.10)}
+.gtip b{display:block;font-size:12.8px;margin-bottom:5px;font-weight:600}
+.gtip .row{color:#b9c9dd}
+.gtip .quote{margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.08);
+  color:#e3ebf6;font-size:11.8px;line-height:1.6;max-height:118px;overflow:hidden}
+.gtip .tag{display:inline-block;border-radius:5px;padding:0 6px;font-size:10.8px;margin-right:6px;
   background:rgba(255,255,255,.14)}
 .legend{display:flex;flex-wrap:wrap;gap:7px;font-size:12px;color:var(--muted);margin-top:10px;
   align-items:center}
-.legend-chip{font:inherit;cursor:pointer;background:#fff;transition:border-color .15s,background .15s}
-.legend-chip b{font-weight:600;color:#8a94a3;font-variant-numeric:tabular-nums}
-.legend-chip:hover{border-color:var(--blue);color:var(--blue)}
-.legend-chip.on{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:600}
-.legend-chip.on b{color:var(--blue)}
-.legend-tip{font-size:11.5px;color:#9aa5b4}
+.legend-chip{font:inherit;cursor:pointer;background:#fff;transition:all .15s;padding:3px 10px}
+.legend-chip b{font-weight:650;color:var(--faint);font-variant-numeric:tabular-nums;margin-left:1px}
+.legend-chip:hover{border-color:var(--azure);color:var(--azure-dark)}
+.legend-chip.on{border-color:var(--azure);background:var(--blue-soft);color:var(--azure-dark);font-weight:600}
+.legend-chip.on b{color:var(--azure-dark)}
+.legend-tip{font-size:11.2px;color:var(--faint)}
+
+/* ---------- chips / filters ---------- */
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
-  border-radius:999px;padding:2px 9px;font-size:12px;background:#fff;color:#425466}
-.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+  border-radius:999px;padding:2px 9px;font-size:11.8px;background:#fff;color:var(--ink-2)}
+.chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .chip.cat{border-color:var(--c);color:var(--c);background:#fff}
-.chip.eminence{border-color:#bf8700;color:#8a5a00;background:#fff8e6}
+.chip.eminence{border-color:#eccb85;color:#8a5a00;background:#fff8e6}
 .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.filters.sticky{position:sticky;top:0;z-index:20;margin:0 -2px 14px;padding:10px 2px;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .filters input,.filters select{padding:7px 11px;border:1px solid var(--line-strong);border-radius:9px;
-  font-size:13px;font-family:inherit;background:#fff;color:var(--ink)}
-.filters input{min-width:260px}
-.filters input:focus,.filters select:focus{outline:none;border-color:var(--blue);
-  box-shadow:0 0 0 3px rgba(11,79,158,.12)}
-.active-src{display:none;align-items:center;gap:8px;font-size:12.5px;color:#37424f;
-  background:var(--blue-soft);border:1px solid #cddffa;border-radius:999px;padding:3px 10px}
+  font-size:12.8px;font-family:inherit;background:#fff;color:var(--ink);transition:all .15s}
+.filters input{min-width:270px}
+.filters input:focus,.filters select:focus{outline:none;border-color:var(--azure);
+  box-shadow:0 0 0 3px rgba(47,111,237,.14)}
+.active-src{display:none;align-items:center;gap:8px;font-size:12.2px;color:var(--azure-dark);
+  background:var(--blue-soft);border:1px solid #cfdffb;border-radius:999px;padding:3px 10px}
 .active-src.on{display:inline-flex}
-.active-src button{border:none;background:none;color:var(--blue);cursor:pointer;font-size:14px;
+.active-src button{border:none;background:none;color:var(--azure-dark);cursor:pointer;font-size:13px;
   line-height:1;padding:0}
-.ev{border:1px solid var(--line);border-left:4px solid var(--c,#d0d7de);border-radius:12px;
-  padding:13px 16px;margin-bottom:12px;background:#fff}
-.ev:hover{box-shadow:0 4px 14px rgba(16,24,40,.06)}
-.ev.target{box-shadow:0 0 0 3px rgba(11,79,158,.14)}
-.ev-head{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted)}
-.ev-id{margin-left:auto;font-weight:650;color:#5a6572;font-family:var(--mono);font-size:11.5px}
-.ev-rep{color:var(--blue);font-weight:600}
-.ev blockquote{margin:10px 0;padding:10px 13px;background:var(--bg);border-radius:9px;font-size:13.5px;
-  line-height:1.75}
-.ev mark{background:#fff1a8;padding:0 2px;border-radius:3px}
-.ev-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
-.ev-meta a{color:var(--blue);text-decoration:none;font-weight:500}
-.ev-src{color:#37424f;font-weight:500}
-.table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.8px;
-  border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.table th,.table td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
-.table th{background:#f7f9fc;font-size:12px;color:#5a6572;font-weight:600;white-space:nowrap}
+
+/* ---------- evidence ---------- */
+.ev{position:relative;border:1px solid var(--line);border-radius:var(--r-md);padding:14px 17px 13px;
+  margin-bottom:11px;background:#fff;transition:box-shadow .18s,border-color .18s}
+.ev::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:3px;
+  background:var(--c,#d0d7de)}
+.ev:hover{box-shadow:var(--sh-2);border-color:var(--line-strong)}
+.ev.target{box-shadow:0 0 0 3px rgba(47,111,237,.16)}
+.ev-head{display:flex;gap:10px;align-items:center;font-size:11.8px;color:var(--muted);flex-wrap:wrap}
+.ev-id{margin-left:auto;font-weight:650;color:#5a6572;font-family:var(--mono);font-size:11px}
+.ev-rep{color:var(--azure-dark);font-weight:600}
+.ev blockquote{margin:11px 0 10px;padding:11px 14px;background:#f8fafd;border-radius:10px;
+  border:1px solid #eef2f8;font-size:13.2px;line-height:1.78;color:var(--ink-2)}
+.ev mark{background:linear-gradient(180deg,rgba(255,224,102,0) 12%,#ffe066 12%,#ffe066 88%,rgba(255,224,102,0) 88%);
+  padding:0 2px;border-radius:3px;color:#3d2c00}
+.ev-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:11.8px;color:var(--muted)}
+.ev-meta a{color:var(--azure-dark);font-weight:550}
+.ev-src{color:var(--ink-2);font-weight:600}
+
+/* ---------- table ---------- */
+.table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;
+  border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.table th,.table td{border-bottom:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+.table th{background:#f7f9fc;font-size:11.6px;color:var(--muted);font-weight:650;white-space:nowrap;
+  letter-spacing:.02em}
 .table tr:last-child td{border-bottom:none}
-.table tbody tr:hover{background:#fbfdff}
-.snippet{color:#42505f;margin:2px 0;font-size:12px}
-.repos{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.9}
+.table tbody tr:nth-child(even) td{background:#fcfdff}
+.table tbody tr:hover td{background:#f6f9ff}
+
+.snippet{color:#42505f;margin:2px 0;font-size:11.8px}
+.repos{margin:8px 0 0;padding-left:18px;font-size:12.8px;line-height:1.9}
 .repos a{text-decoration:none}
 .muted{color:var(--muted);font-size:12.5px}
-.footnote{color:#8a94a3;font-size:12px;line-height:1.7;margin:10px 0 0}
+.footnote{color:var(--faint);font-size:11.8px;line-height:1.7;margin:10px 0 0}
 .bar{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:12px}
 .bar span{width:64px;color:var(--muted)}
 .kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .eval-dims{margin:16px 0 14px;max-width:520px}
 .eval-table{max-width:640px;margin-bottom:4px}
-.clink{font-size:12.5px;color:var(--blue);text-decoration:none;margin-left:auto;align-self:center}
-.clink:hover{text-decoration:underline}
+.clink{font-size:12.2px;color:var(--azure-dark);margin-left:auto;align-self:center}
 .bar-track{flex:1;height:8px;background:#eef1f6;border-radius:999px;overflow:hidden}
-.bar-track i{display:block;height:100%;background:#2da44e}
+.bar-track i{display:block;height:100%;background:linear-gradient(90deg,#0e9488,#39b8a5)}
 .bar b{font-variant-numeric:tabular-nums}
-footer{padding:22px 32px 30px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;
-  background:#fbfcfe}
-footer .foot-inner{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 18px}
+
+/* ---------- footer / cache ---------- */
+footer{padding:26px 34px 34px;color:var(--faint);font-size:12.2px}
+footer .foot-inner{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 18px;
+  border-top:1px solid var(--line);padding-top:18px}
 .cache-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:10px 0}
-.cache-card{border:1px solid var(--line);border-radius:11px;padding:11px 13px;font-size:12.5px;background:#fff}
-.cache-card b{display:block;font-size:19px;margin:3px 0;font-variant-numeric:tabular-nums}
-.cache-card code{display:block;color:#8a94a3;font-size:11px;word-break:break-all;margin-top:4px;
+.cache-card{border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-size:12.2px;background:#fbfcff}
+.cache-card b{display:block;font-size:19px;margin:3px 0;font-variant-numeric:tabular-nums;color:var(--ink)}
+.cache-card code{display:block;color:var(--faint);font-size:10.8px;word-break:break-all;margin-top:4px;
   font-family:var(--mono)}
-.cbtn{padding:6px 12px;border:1px solid var(--line-strong);border-radius:9px;background:#fff;font-size:13px;
-  cursor:pointer;font-family:inherit;color:#37424f}
-.cbtn:hover{border-color:var(--blue);color:var(--blue);background:#fbfdff}
+.cbtn{padding:6px 12px;border:1px solid var(--line-strong);border-radius:9px;background:#fff;font-size:12.5px;
+  cursor:pointer;font-family:inherit;color:var(--ink-2);transition:all .15s}
+.cbtn:hover{border-color:var(--azure);color:var(--azure-dark);background:#f7faff}
 .cbtn:disabled{opacity:.5;cursor:not-allowed}
-pre.cache-log{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px;
-  font-size:12.5px;line-height:1.7;white-space:pre-wrap;margin:10px 0 0;font-family:var(--font);
-  color:#42505f;max-height:240px;overflow:auto}
+pre.cache-log{background:#0b1c33;border:1px solid #1c3350;border-radius:10px;padding:11px 13px;
+  font-size:12px;line-height:1.7;white-space:pre-wrap;margin:10px 0 0;font-family:var(--mono);
+  color:#c7d6ea;max-height:240px;overflow:auto}
 #cache-log[hidden]{display:none}
+
+@media (max-width:1240px){
+  .top-inner{grid-template-columns:1fr}
+  .hero-rings{display:none}
+}
 @media (max-width:1180px){
   .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .kpi:nth-child(7){grid-column:span 2}
+}
+@media (max-width:1000px){
+  .split{grid-template-columns:1fr}
 }
 @media (max-width:760px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  header.top{padding:20px 18px 16px}
-  main{padding:4px 18px 48px}
-  h1{font-size:21px}
+  header.top{padding:0}
+  .top-inner{padding:26px 18px 24px}
+  main{padding:16px 16px 44px}
+  section{padding:18px 16px 20px;border-radius:14px}
+  h1{font-size:24px}
   .filters input{min-width:0;width:100%}
   .gmuted{margin-left:0;width:100%}
+  .fstep{grid-template-columns:92px minmax(0,1fr) 72px}
+  /* 宽表在窄屏改成横向滚动容器，避免表格把整页撑宽 */
+  .table{display:block;overflow-x:auto;white-space:nowrap}
+  .ev-meta a,.ev-meta span{overflow-wrap:anywhere}
 }
 """
 
@@ -911,6 +1065,89 @@ else if(cacheLog){ cLog('当前是 file:// 打开，缓存管理不可用。请�
 """
 
 
+def _ring(value: int, total: int, label: str, tone: str) -> str:
+    """Hero 里的环形指标：纯 CSS conic-gradient，不依赖图表库。"""
+    pct = 0 if not total else max(0, min(100, round(value / total * 100)))
+    return (
+        f'<div class="ring" style="--p:{pct};--c:{tone}" role="img" '
+        f'aria-label="{_e(label)} {pct}%"><div><b>{pct}%</b><span>{_e(label)}</span></div></div>'
+    )
+
+
+def _funnel(steps: list[tuple[str, int, str]], note: str = "") -> str:
+    """覆盖漏斗：条长按首步归一，右侧标出相对上一步的留存率。"""
+    top = max((value for _, value, _ in steps), default=0) or 1
+    rows = ['<div class="funnel">']
+    prev: int | None = None
+    for label, value, hint in steps:
+        width = max(1.6, value / top * 100)
+        keep = ""
+        if prev:
+            keep = f"<em>{value / prev * 100:.0f}% 留存</em>"
+        elif hint:
+            keep = f"<em>{_e(hint)}</em>"
+        rows.append(
+            f'<div class="fstep"><span class="fstep-name">{_e(label)}</span>'
+            f'<span class="fstep-track"><i style="width:{width:.1f}%"></i></span>'
+            f'<span class="fstep-val">{value:,}{keep}</span></div>'
+        )
+        prev = value or prev
+    rows.append("</div>")
+    if note:
+        rows.append(f'<p class="fnote">{_e(note)}</p>')
+    return "".join(rows)
+
+
+def _composition(evidence) -> str:
+    """证据性质构成：一条堆叠条 + 带计数的图例，比一堆并排小柱更好读。"""
+    counts = Counter(e.category for e in evidence)
+    total = sum(counts.values()) or 1
+    segs: list[str] = []
+    keys: list[str] = []
+    for cat, label in CATEGORY_LABEL.items():
+        n = counts.get(cat, 0)
+        if not n:
+            continue
+        color = CATEGORY_COLOR.get(cat, "#8c959f")
+        segs.append(f'<i style="width:{n / total * 100:.2f}%;background:{color}"></i>')
+        keys.append(
+            f'<span class="stack-key"><i style="background:{color}"></i>{_e(label)}'
+            f"<b>{n}</b></span>"
+        )
+    if not counts:
+        return '<p class="muted">本轮没有正文证据。</p>'
+    return (
+        f'<div class="stack" role="img" aria-label="证据性质构成">{"".join(segs)}</div>'
+        f'<div class="stack-legend">{"".join(keys)}</div>'
+    )
+
+
+def _locate_paths(coverage: dict) -> str:
+    """定位通路：说明证据是靠哪种匹配拿到的，避免"数字涨了但不知道为什么"。"""
+    rows = [
+        ("作者—年份", int(coverage.get("author_year_located") or 0)),
+        ("简称别名", int(coverage.get("alias_located") or 0)),
+        ("作者—年份+书目", int(coverage.get("author_year_ref_located") or 0)),
+        ("标题关键词", int(coverage.get("keyword_located") or 0)),
+    ]
+    rows = [(name, n) for name, n in rows if n]
+    peak = max((n for _, n in rows), default=0) or 1
+    body = "".join(
+        f'<div class="bar-row"><span class="bar-name">{_e(name)}</span>'
+        f'<span class="bar-track"><i class="pos" style="width:{n / peak * 100:.0f}%"></i></span>'
+        f'<span class="bar-val">{n}</span></div>'
+        for name, n in rows
+    )
+    exact = int(coverage.get("in_text_evidence") or 0) - int(coverage.get("approx_location") or 0)
+    exact = max(0, exact)
+    approx = int(coverage.get("approx_location") or 0)
+    return (
+        f'<div class="bars path-bars">{body}</div>'
+        f'<p class="fnote">位置精度：精确到短引 {exact} 条，按页 + 字符区间近似 {approx} 条'
+        "（未接 GROBID 段落解析）。</p>"
+    )
+
+
 def render_dashboard(
     *,
     profile: dict,
@@ -925,6 +1162,35 @@ def render_dashboard(
     selected = [r for r in representatives if r.selected]
     positive = sum(
         1 for e in evidence if e.category in {"method_adopt", "method_extend", "result_positive"}
+    )
+    # 漏斗与环形的分母都取自同一次运行的 coverage，避免"图上好看、口径不同"
+    attempted = int(coverage.get("fulltext_attempted") or 0)
+    success = int(coverage.get("fulltext_success") or 0)
+    located = int(coverage.get("located") or 0)
+    dedup = int(coverage.get("after_dedup") or coverage.get("unique_sources") or 0)
+    compared = int(coverage.get("s2_intent_compared") or 0)
+    agree = int(coverage.get("s2_intent_agree") or 0)
+    titled = int(coverage.get("titled_sources") or 0) + int(coverage.get("titled_name_only") or 0)
+    rings = "".join(
+        [
+            _ring(located, success, "定位成功率", "#6fa8ff"),
+            _ring(agree, compared, "S2 意图一致", "#4fd1c0"),
+            _ring(int(coverage.get("titled_sources") or 0), titled, "头衔已确认", "#f2c46b"),
+        ]
+    )
+    funnel = _funnel(
+        [
+            ("去重后候选", dedup, " 进入筛查"),
+            ("尝试取全文", attempted, " 进入下载"),
+            ("取到全文", success, " 下载成功"),
+            ("定位到引用语境", located, " 找到正文位置"),
+            ("正向支持", int(coverage.get("positive") or 0), " 计入结论"),
+        ],
+        note=(
+            f"每步只统计同一次运行的产物：{coverage.get('in_text_evidence', len(evidence))} 条正文证据"
+            f"由这 {located} 篇文献的多处短引汇总而来；{coverage.get('no_fulltext', 0)} 篇未取到全文、"
+            f"{coverage.get('pdf_mismatch', 0)} 篇下载到的 PDF 文首与来源不符（已剔除）。"
+        ),
     )
     kpis = "".join(
         [
@@ -967,7 +1233,7 @@ def render_dashboard(
     <p>候选池里没有论文能同时对上“姓名 + 机构”并稳定进入排序，因此没有可核查的引用证据。
     这不是程序故障：系统不会用同名者的论文或本地资料来凑数。</p>
     <p>建议按以下顺序补充线索后重跑：① 填 ORCID（最可靠）；② 填教师主页／学院页 URL（可从页面解析代表性论文题名）；
-    ③ 把机构写成接口里的英文名（如 Tsinghua University）；④ 在“其他署名词形”里补上拼写变体（如 Wei Zhang / W. Zhang）。</p>
+    ③ 把机构写成接口里的英文名（中文名与英文名靠配置里的机构别名对齐）；④ 在“其他署名词形”里补上拼写变体（如 Z. Zhang / Zhang San）。</p>
   </section>"""
     )
     return f"""<!DOCTYPE html>
@@ -977,20 +1243,36 @@ def render_dashboard(
 <style>{CSS}</style></head>
 <body>
 <header class="top"><div class="top-inner">
-  <div class="kicker">Citation Agent · 代表作影响力</div>
-  <h1>{_e(profile.get('name'))} 代表作影响力看板</h1>
-  <div class="sub">{_e(profile.get('affiliation')) or '机构未填写'}<span class="sep">·</span>{date.today().isoformat()}
-    <span class="sep">·</span>数据由程序运行时抓取，无本地预置语料</div>
-  <div class="meta-row">
-    <span class="pill">代表作 {len(selected)} 篇</span>
-    <span class="pill">证据 {coverage.get('in_text_evidence', len(evidence))} 条</span>
-    <span class="pill">施引来源 {coverage.get('unique_sources', 0)}</span>
-    <span class="pill">OpenAlex · Semantic Scholar · ORCID · Crossref · GitHub</span>
+  <div>
+    <div class="kicker">Citation Agent · 代表作影响力</div>
+    <h1>{_e(profile.get('name'))} 代表作影响力看板</h1>
+    <div class="sub">{_e(profile.get('affiliation')) or '机构未填写'}<span class="sep">·</span>{date.today().isoformat()}
+      <span class="sep">·</span>数据由程序运行时抓取，无本地预置语料</div>
+    <div class="meta-row">
+      <span class="pill">代表作 {len(selected)} 篇</span>
+      <span class="pill">证据 {coverage.get('in_text_evidence', len(evidence))} 条</span>
+      <span class="pill">施引来源 {coverage.get('unique_sources', 0)}</span>
+      <span class="pill">OpenAlex · Semantic Scholar · ORCID · Crossref · GitHub</span>
+    </div>
   </div>
+  <div class="hero-rings">{rings}</div>
 </div></header>
 <main>
   {empty_banner}
   <section><div class="kpis">{kpis}</div></section>
+
+  <section>
+    <div class="sec-head"><h2>覆盖漏斗</h2><span class="hint">从候选到结论，每一步都写明留存率</span></div>
+    <div class="split">
+      <div>{funnel}</div>
+      <div>
+        <p class="sub-head">证据性质构成<span>共 {len(evidence)} 条</span></p>
+        {_composition(evidence)}
+        <p class="sub-head" style="margin-top:18px">取证通路<span>按匹配方式计</span></p>
+        {_locate_paths(coverage)}
+      </div>
+    </div>
+  </section>
 
   <section>
     <div class="sec-head"><h2>代表作</h2><span class="hint">被引、得分与稳定性</span></div>
@@ -1004,7 +1286,7 @@ def render_dashboard(
 
   <section id="evidence">
     <div class="sec-head"><h2>引用语境与溯源</h2><span class="hint">黄色高亮是已核验短引，点“溯源到原文”回查</span></div>
-    <div class="filters">
+    <div class="filters sticky">
       <input id="q" placeholder="搜索短引 / 来源 / 头衔">
       <select id="rep"><option value="">全部代表作</option>{rep_options}</select>
       <select id="cat"><option value="">全部性质</option>{cat_options}</select>

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -21,9 +22,18 @@ _SECRET_PARAM = re.compile(
     r"(?i)((?:api[_-]?key|apikey|access[_-]?token|token|key|sig|signature)=)[^&\s\"']+"
 )
 
+# mailto 不是密钥，但它是个人邮箱：随 source_snapshot.json 一起交上去等于泄露联系方式。
+_EMAIL_PARAM = re.compile(r"(?i)(mailto=)[^&\s\"']+")
+
 
 def redact_secrets(text: str) -> str:
-    """把 URL / 报错文本里的密钥参数替换成 ***，避免写进日志、快照和报告。"""
+    """把 URL / 报错文本里的密钥参数与邮箱替换成 ***，避免写进日志、快照和报告。"""
+    masked = _SECRET_PARAM.sub(lambda m: m.group(1) + "***", str(text))
+    return _EMAIL_PARAM.sub(lambda m: m.group(1) + "***", masked)
+
+
+def redact_keys_only(text: str) -> str:
+    """只遮密钥、保留邮箱：用于兼容历史快照键（脱敏规则改过，键不能跟着变）。"""
     return _SECRET_PARAM.sub(lambda m: m.group(1) + "***", str(text))
 
 
@@ -153,6 +163,24 @@ class HttpClient:
             self.cache.set(key, data)
         return data
 
+    def get_text(
+        self,
+        url: str,
+        headers: dict[str, str] | None = None,
+        params: dict[str, Any] | None = None,
+        max_retries: int | None = None,
+    ) -> str:
+        """取纯文本/HTML（如 ACL Fellow 名单页）。
+
+        名单页不提供 JSON 接口，只能抓 HTML 再解析；这里单独给一个返回
+        `str` 的入口，避免复用 `get_json` 把 HTML 当 JSON 解析崩掉。
+        """
+        response = self._request(
+            "GET", url, params=params, headers=headers, max_retries=max_retries
+        )
+        response.encoding = response.encoding or "utf-8"
+        return response.text
+
     def get_bytes(
         self,
         url: str,
@@ -160,27 +188,53 @@ class HttpClient:
         max_bytes: int = 80 * 1024 * 1024,
         deadline: float | None = None,
     ) -> tuple[bytes, str]:
-        """流式下载并设两道硬闸：体积上限与总耗时上限。
+        """流式下载并设三道硬闸：体积上限、总耗时上限、停滞检测。
 
-        `requests` 的 timeout 只管单次 socket 读写，遇到持续吐字节的大文件
-        （几百 MB 的会议论文集 PDF）会永远读不完；这里按块累计，超限直接放弃。
+        `requests` 的 timeout 只管单次 socket 读写：服务端慢速滴流（每个 TCP
+        包都赶在超时之前到达）时，单次 read 永远不报错，整轮运行会被这一篇
+        PDF 卡死（2026-12-16 实测卡了 25 分钟以上）。所以这里把读取放进守护线程，
+        主线程按 deadline 强等：到点直接关连接、按 408 放弃这一跳。
         """
         started = time.monotonic()
         response = self._request("GET", url, headers=headers, stream=True, deadline=deadline)
-        chunks: list[bytes] = []
-        total = 0
-        try:
-            for chunk in response.iter_content(64 * 1024):
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > max_bytes:
-                    raise HttpError(
-                        f"文件超过上限 {max_bytes // (1024 * 1024)}MB: {url}", status=413
-                    )
-                if deadline is not None and time.monotonic() - started > deadline:
-                    raise HttpError(f"下载超时（{deadline:.0f}s）: {redact_secrets(url)}", status=408)
-                chunks.append(chunk)
-        finally:
+        holder: dict[str, Any] = {}
+
+        def _pull() -> None:
+            chunks: list[bytes] = []
+            total = 0
+            try:
+                for chunk in response.iter_content(64 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise HttpError(
+                            f"文件超过上限 {max_bytes // (1024 * 1024)}MB: {url}", status=413
+                        )
+                    if deadline is not None and time.monotonic() - started > deadline:
+                        raise HttpError(
+                            f"下载超时（{deadline:.0f}s）: {redact_secrets(url)}", status=408
+                        )
+                    chunks.append(chunk)
+                holder["data"] = b"".join(chunks)
+                holder["ctype"] = response.headers.get("Content-Type", "")
+            except BaseException as exc:  # noqa: BLE001 - 异常要交回主线程判定
+                holder["error"] = exc
+
+        worker = threading.Thread(target=_pull, name="http-stream", daemon=True)
+        worker.start()
+        # 多等 5s 让线程有机会自己抛错（带状态码），避免把"刚好超时"误判成停滞
+        worker.join(None if deadline is None else deadline + 5.0)
+        if worker.is_alive():
             response.close()
-        return b"".join(chunks), response.headers.get("Content-Type", "")
+            worker.join(2.0)
+            raise HttpError(
+                f"下载停滞，超过 {deadline:.0f}s 未收完: {redact_secrets(url)}", status=408
+            )
+        response.close()
+        error = holder.get("error")
+        if isinstance(error, HttpError):
+            raise error
+        if isinstance(error, BaseException):
+            raise error
+        return holder.get("data", b""), holder.get("ctype", "")

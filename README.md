@@ -45,6 +45,17 @@
 - OpenAlex 的 `cited_by_count` 与 S2 的 `hIndex`：识别高被引引用者，与“院士/Fellow”头衔分栏；
 - 头衔核验仍以公开名单命中为准，名单文件可用 `identity.titles_registry` 置空关闭。
 
+## 2.1 不硬编码任何实体（可检验）
+
+作业允许设置筛选标准，但不允许把“答案”写进程序：学者姓名、论文标题、DOI、ORCID、机构名都只能来自配置与运行时接口。这条约束由测试守着，不靠自觉：
+
+- `tests/test_no_hardcoded_entities.py` 反向读取 `configs/chenlu.yaml`，断言配置里的姓名、署名词形、ORCID、机构名**不出现在 `src/` 任何一行**；
+- 同一测试扫描源码里的真实 DOI / ORCID / Semantic Scholar 作者 ID 字面量，只放行两类非实体串：出版商 DOI 前缀（如 `10.18653/v1/`）与全零占位 ORCID；
+- 机构别名不是内置表，而是配置项 `identity.affiliation_aliases`（中文机构名 → 英文名/缩写），程序启动时注入；姓名歧义度也不用姓氏表，改为“单词姓名”+“名册里同名者挂靠 ≥2 个机构”两条运行时规则；
+- 判定提示词里的示例一律用虚构名称（`GraphNet`/`TabSQL` 这类），不放任何真实论文。
+
+换学者时只改 `configs/generated/<slug>.yaml`（或用 `new-scholar` 生成），流水线参数不动。
+
 ## 3. 目录结构
 
 ```
@@ -103,7 +114,7 @@ assignment1-citation-agent/
 │   │   └── template.md
 │   └── utils/                    # HTTP 限流退避、磁盘缓存、.env 读取、文本工具
 ├── tests/                        # 单元 / 端到端测试（含缓存布局与看板脚本）
-├── open_dashboard.bat            # Windows 双击打开看板
+├── open_dashboard.bat            # Windows 双击打开启动台（输入学者用）
 ├── .github/workflows/ci.yml
 ├── pyproject.toml
 ├── requirements.txt
@@ -135,36 +146,37 @@ citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outpu
 
 # 校验报告与证据表
 citation-agent validate \
-  --evidence outputs/live_final_1216_v4/evidence.json \
-  --report outputs/live_final_1216_v4/report.md
+  --evidence outputs/live_final_1216_v6/evidence.json \
+  --report outputs/live_final_1216_v6/report.md
 
 # B 线全文与定位验收统计（命中率 / 锚定抽检 / 失败案例集）
-python scripts/fulltext_stats.py --run outputs/live_final_1216_v4 --out outputs/b-fulltext
+python scripts/fulltext_stats.py --run outputs/live_final_1216_v6 --out outputs/b-fulltext
 
 # 单元测试
 pytest
 ```
 
-覆盖数字随网络与配额变化，不存在固定预期值；最近一次完整在线运行（`outputs/live_final_1216_v4`，耗时 1470 秒）：入选 3 篇代表作、909 篇候选施引、去重后 643 篇、642 个独立来源；尝试取全文 163 篇、成功 139 篇（命中率 85.3%）；其中 35 篇定位到引用语境并全部由 LLM 判定（锚定率 25.2%），产出 42 条正文证据（精确位置 19 条），`validation_ok=true`。命中率与锚定率的逐篇口径见 `outputs/b-fulltext/fulltext_hit_rate.json`，覆盖细节见该目录的 `coverage.json`。
+覆盖数字随网络与配额变化，不存在固定预期值；最近一次完整在线运行（`outputs/live_final_1216_v6`，2026-12-16）：入选 3 篇代表作、1200 篇候选施引、去重后 669 篇、668 个独立来源；尝试取全文 164 篇、成功 141 篇（命中率 86.0%）；其中 55 篇定位到引用语境并全部由 LLM 判定（锚定率 39.0%），归并为 55 个支持单元、79 条正文证据（精确位置 36 条），正向支持 3 条，`validation_ok=true`（CSV/JSON 双通）。命中率与锚定率的逐篇口径见 `outputs/b-fulltext/fulltext_hit_rate.json`，覆盖细节见该目录的 `coverage.json`。
 
 ### 4.1 一键打开看板
 
 展示时不用记命令行，两种方式等价：
 
 ```bash
-python scripts/open_dashboard.py            # 起本地静态服务并自动开浏览器
-python scripts/open_dashboard.py --run outputs/live_final_1216_v4
+python scripts/open_dashboard.py            # 起本地服务并自动开浏览器（默认落在启动台）
+python scripts/open_dashboard.py --run outputs/live_final_1216_v11   # 直接看某次运行
 python scripts/open_dashboard.py --file     # 不起服务，直接 file:// 打开
 python scripts/open_dashboard.py --list     # 列出所有可打开的运行
 citation-dashboard                          # 装过包后的等价命令（pip install -e .）
 ```
 
-Windows 双击根目录 `open_dashboard.bat` 即可（内部按 `py -3` → `python` 的顺序找解释器）。
+Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动台**（可输入学者），只有传 `--run DIR` 才直接进某次运行的看板（内部按 `py -3` → `python` 的顺序找解释器）。
 
 实现分两层：`src/citation_agent/dashboard_view.py` 是包里唯一的逻辑（选目录、起服务、开浏览器），`scripts/open_dashboard.py` 只是给"没装包"场景用的薄包装。
 
+- 不带 `--run` 且未加 `--new` 时，命令行直连会把最近一次非临时运行当默认目录；双击入口已固定为启动台，避免一打开就落到上一次的学者。
 - 默认跳过 `_smoke*` 等临时运行，避免展示时点开半成品；`--list` 会标出 `[临时]`。
-- `--new` 强制先打开启动台（不看历史结果），`run_online.bat` 用的就是它。
+- `--new` 强制先打开启动台（不看历史结果），`run_online.bat` 与不带参数的 `open_dashboard.bat` 用的就是它。
 - 默认在 `127.0.0.1:8765` 起静态服务，端口被占用会自动往后试 20 个；同时给出 `report.html` 的地址。
 - 用本地服务而不是 `file://`，是因为部分浏览器会限制 `file://` 下的脚本，看板的筛选、搜索、溯源跳转可能失效。
 
@@ -190,7 +202,7 @@ Windows 双击根目录 `open_dashboard.bat` 即可（内部按 `py -3` → `pyt
 改了看板模板或前端脚本后，不必重跑抓取，直接按同一次运行的产物重渲染：
 
 ```bash
-PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1216_v4
+PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1216_v6
 ```
 
 `republish` 只读该目录已有的 `run_meta.json`、`representatives.json`、`evidence.json`、`citing_papers.json`、`coverage.json`、`ecosystem.json`、`snippet_leads.json`，数字与结论完全不变，只换页面。
@@ -200,7 +212,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 看板只回答"这是什么、能点哪里"，判定口径与指标定义集中在 [docs/methodology.md](docs/methodology.md)（启动台与看板页脚的"口径说明"链接指向同一份文件，由本地服务以 `GET /docs/<file>` 直接读出）。
 
 - **顶部 KPI**：代表作数、独立施引来源、正文证据、正向支持、S2 具影响力引用、高被引引用者（h-index ≥ 门槛）、S2 意图一致。每个数字都能在下方证据区落到具体条目。
-- **代表作卡**：分数由 citations / venue / focus / last_author / first_author / review 六项加权，条形图右侧是该项的贡献值与稳定性（扰动重算的波动范围）。
+- **代表作卡**：分数由被引 / 通讯作者 / 首位作者 / 末位作者 / 会议期刊 / 方向匹配 / 综述降权七项加权，条形图右侧是该项的贡献值。通讯标记取数据源 `is_corresponding`，不按位次推断；一作与通讯同权 0.5，通讯与末位互斥，同一人不重复拿分。完整权重表与被引归一的两套口径见 `docs/methodology.md`。
 - **引用者关系图**：圆心是代表作，外环是去重后的施引文献，颜色是引用性质；每个节点都带"第一作者 + 年份"标签，悬停显示完整标题、作者、年份与会议、h-index 或已核验头衔，以及该处引用原文的片段。支持滚轮缩放、拖动平移、"显示/隐藏标签"。
 - **图例可当筛选器**：点击任一颜色图例只看该性质，括号里是节点数；再点一次取消。
 - **右侧"高影响力引用者"榜**：把图上最难读的信息列成条目（按已核验头衔 > S2 影响力 > h-index 排序），点任一条只看它名下的证据，再点取消。
@@ -224,7 +236,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 - **枚举句被当成表格行**：Related Work 里"RATSQL [1], LGESQL [23], …"这类句子标记多、数字多，被旧的表格过滤器整句丢弃。现在按"是否含成句小写单词、字母占比"区分，只淘汰真正的表格行。
 - **正文只写编号**：很多论文正文不重复论文名，只给 `[23]`；纯文本兜底解析没有 GROBID 的 callout 链接，关键词路径就整段丢失。新增 `ref_entry` 兜底：编号能落到标题相似度 ≥0.85 且年份兼容的参考文献条目，就算这句在引用目标论文，有页码即精确。
 
-用 `v4` 同一批 139 篇已下载全文、不重新联网重跑定位，前后对比：可定位来源 **41 → 52**，语境点 **56 → 75**，其中精确位置 **25 → 43**（明细见 `outputs/b-fulltext/anchor_fix_ab.json`）。注意这是定位层的重算，不是新一轮联网运行；`v4` 目录里的 35 篇 / 42 条仍是修复前的真实产物，两者不要混读。
+用 `v4` 同一批 139 篇已下载全文、不重新联网重跑定位，前后对比：可定位来源 **41 → 52**，语境点 **56 → 75**，其中精确位置 **25 → 43**（明细见 `outputs/b-fulltext/anchor_fix_ab.json`）。修复随后进入了真正的联网运行：`v6` 一轮 141 篇全文里 55 篇定位到语境（锚定率 39.0%，修复前 25.2%），正文证据 42 → 79 条（见 `outputs/b-fulltext/fulltext_report.md`）。`v4` 目录已清理，`anchor_fix_ab.json` 只保留为定位层的离线对照记录。
 
 ## 5. 输入配置
 
@@ -443,13 +455,14 @@ unclear        = 证据不足 / 短引校验失败
 
 - `examples/eval/gold_pdf_contexts.jsonl`（34 条，**真实 PDF 语境**，主集）：从 44 篇可读被引文献正文定位得到，类别分布 background 15 / data_reuse 9 / comparison 7 / result_positive 2 / method_extend 1，method_adopt、negative、unclear 为 0。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
-- 最近一次完整在线运行：`outputs/live_final_1216_v4`（接交大 `deepseek-chat`，3 篇代表作 / 163 次取全文尝试 / 139 篇成功 / 35 篇定位 / 42 条证据，精确位置 19 条，`validation_ok=true`），看板与报告同目录。同一次运行中第三篇代表作（AAAI 2020）未能取到全文，故其证据为空，属未覆盖而非"无影响"。
+- 最近一次完整在线运行：`outputs/live_final_1216_v11`（接交大 `deepseek-chat`，3 篇代表作 / 164 次取全文尝试 / 141 篇成功 / 72 篇定位 / 98 条证据，精确短引 36 条、正向支持 4 条、已确认 Fellow 3 位，`validation_ok=true`），看板与报告同目录。三篇代表作的证据分布为 LGESQL 47 条、SciEval 30 条、Schema-Guided DST 21 条。第三篇（AAAI 2020）此前只有 5 条，原因是引用者普遍只写 `SST [6]` 或 `(Chen et al., 2020)`，而旧版定位只认标题词；补上“引用简称反推 + 作者—年份 + 书目整段回退”后升到 21 条，其中 16 条由简称通路命中、10 条由作者—年份通路命中。
 
 ```bash
 # 主集评测 + 消融
 citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval_pdf_gold --heuristic --ablations
-# SciCite / ACL-ARC 子集，自动映射到本项目八类
-citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out outputs/eval_scicite
+# 外部数据集（仓库不含其数据）：从 AllenAI 下载 SciCite 的 train/dev/test.jsonl 后直接指向即可
+# 字段名 string / intent / sectionName 与 text / label / section_title 两种写法都能读
+citation-agent evaluate --gold data/scicite/dev.jsonl --mapping scicite --out outputs/eval_scicite
 ```
 
 已跑出的消融（真实主集，关键词模式，均在修订后 gold 上重跑）：baseline 0.1143 / no_window 0.1323 / no_section 0.1143。
@@ -477,6 +490,7 @@ citation-agent evaluate --gold data/scicite_subset.jsonl --mapping scicite --out
 - 数据契约变更必须同时更新 `docs/data_contracts.md` 和相关单测。
 - 报告中的每个数字都必须能由脚本复现；不允许手改 `coverage.json` 或 `evidence.json`。
 - 人工修正证据时，在 `note` 写明“人工修正 + 理由”，并在报告中单列。
+- 交作业打包用 `tools\pack_submission.ps1`：只拷源码/测试/配置/文档/报告产物，排除 `.env`、缓存与 PDF，并在打包前扫一遍疑似密钥形态的字符串；`-Check` 只检查不产包。
 
 ## 12. 后续路线
 

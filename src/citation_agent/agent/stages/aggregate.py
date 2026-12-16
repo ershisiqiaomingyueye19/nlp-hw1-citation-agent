@@ -185,25 +185,39 @@ def intent_agreement(evidence: list[EvidenceItem]) -> dict[str, Any]:
 def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) -> dict[str, int]:
     """按来源去重统计两类"高价值引用者"：正式头衔命中、h-index 高。
 
-    头衔只看 relation 落在个人/团队层面且 titles_match 不是 unconfirmed；
+    头衔分两档，不能合成一个数字：
+    - `titled_sources`：名单命中且机构在引用文献首页核对过（confirmed/人工确认），
+      这才是"知名学者"的硬证据；
+    - `titled_name_only`：名册命中但机构没核对上（名册无机构字段、或首页对不上），
+      只能算“疑似”，报告里必须与上一档分栏，不能拿来撑结论。
     h-index 只在锚点 confidence ≥ medium 时采信（同名者指标不能跨人）。
     阈值走配置 `identity.highly_cited_h_index`：不同学科的量级差很多，
     写死在代码里会让"0"分不清是数据没抓到还是阈值太严。
     """
     titled: set[str] = set()
+    titled_name_only: set[str] = set()
     highly_cited: set[str] = set()
     for item in evidence:
         identity = item.identity or {}
         relation = identity.get("relation", "unverified")
         if relation in {"individual_positive", "team_work", "team_member"}:
-            if identity.get("titles") and identity.get("titles_match") != "unconfirmed":
-                titled.add(item.source_id)
+            if identity.get("titles"):
+                match = str(identity.get("titles_match") or "")
+                if match in {"confirmed", "confirmed_manual"}:
+                    titled.add(item.source_id)
+                elif match in {"name_only", "no_affiliation", "unconfirmed"}:
+                    # unconfirmed 也要单列：机构对不上不等于没关系，但更不能当已确认
+                    titled_name_only.add(item.source_id)
             if (
                 int(identity.get("h_index") or 0) >= h_index_cutoff
                 and identity.get("confidence") in {"high", "medium"}
             ):
                 highly_cited.add(item.source_id)
-    return {"titled_sources": len(titled), "highly_cited_sources": len(highly_cited)}
+    return {
+        "titled_sources": len(titled),
+        "titled_name_only": len(titled_name_only),
+        "highly_cited_sources": len(highly_cited),
+    }
 
 
 def _quote_key(quote: str, keep: int = 80) -> str:

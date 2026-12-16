@@ -29,7 +29,7 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
    （we conduct experiments / we evaluate / we analyze / we target）→ function=compare（comparison）。
    典型句式：“we conduct experiments using three models: [X], [Y], [Z]”、
    “we evaluate / analyze / target mainstream models including [X]”。
-6c. 相关工作段落里的模型罗列（“RASAT and LGESQL further refined ...”“ShadowGNN and LGESQL
+6c. 相关工作段落里的模型罗列（“GraphNet and TabSQL further refined ...”“DocGraph and TabSQL
    are graph-based models”“recent work [X] studies ...”）→ object=method, function=background,
    stance=neutral（background）。罗列本身不是对照，**不要**判 comparison。
 7. 只有“见 [x]/详见/参考文献”、表格行、章节标题这类**没有谓语动词的片段**才判 unclear；
@@ -42,15 +42,15 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 - “We adopt their encoder as the backbone.” → {"object":"method","function":"use","stance":"neutral"}
 - “We extend [3] with a memory module.” → {"object":"method","function":"extend","stance":"positive"}
 - “We evaluate on the dataset of [8].” → {"object":"data","function":"use","stance":"neutral"}
-- “We train our model on the WebSRC benchmark [12].” → {"object":"data","function":"use","stance":"neutral"}
-- “We use the evaluation set from ChemDFM [7] to report our results.” → {"object":"data","function":"use","stance":"neutral"}
-- “The WebSRC dataset pairs screenshots with their underlying HTML [12].” → {"object":"data","function":"background","stance":"neutral"}
+- “We train our model on the TabBench benchmark [12].” → {"object":"data","function":"use","stance":"neutral"}
+- “We use the evaluation set from StructQA [7] to report our results.” → {"object":"data","function":"use","stance":"neutral"}
+- “The DocParser dataset pairs screenshots with their underlying HTML [12].” → {"object":"data","function":"background","stance":"neutral"}
 - “Compared with [5], our model is 2x faster.” → {"object":"method","function":"compare","stance":"neutral"}
-- “We conducted experiments using three models: LGESQL [3], SLSQL [9] and SmBoP [17].” → {"object":"method","function":"compare","stance":"neutral"}
+- “We conducted experiments using three models: GraphNet [3], TabSQL [9] and DocParser [17].” → {"object":"method","function":"compare","stance":"neutral"}
 - “However, [4] fails on long inputs.” → {"object":"method","function":"use","stance":"negative"}
 - “Recent works study long-context modeling.” → {"object":"none","function":"background","stance":"neutral"}
-- “RASAT and LGESQL further refined graph-based modeling.” → {"object":"method","function":"background","stance":"neutral"}
-- “LGESQL [4] achieved higher accuracy on Spider.” → {"object":"result","function":"use","stance":"positive"}
+- “GraphNet and TabSQL further refined graph-based modeling.” → {"object":"method","function":"background","stance":"neutral"}
+- “GraphNet [4] achieved higher accuracy on TabBench.” → {"object":"result","function":"use","stance":"positive"}
 
 输出格式：{"object":"...","function":"...","stance":"...","quote":"...","reason":"..."}"""
 

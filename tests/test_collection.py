@@ -197,7 +197,9 @@ def test_dual_rankings_use_all_weights_and_drop_unstable_leaders():
     reps, audit = select_across_sources(docs, cfg)
     assert all(not r.selected for r in reps)
     assert len(audit["weights"]) == 13 and set(audit["rankings"]) == {"OA", "S2"}
-    assert audit["weights"]["review+"]["review"] == pytest.approx(-0.72)
+    assert audit["weights"]["citations+"]["citations"] == pytest.approx(1.2)
+    assert audit["citations_mode"] == "log"
+    assert audit["definition_sensitivity"]["alternate_mode"] == "log_per_year"
 
 
 def test_pagination_including_filtered_rows_and_repeated_next(tmp_path, monkeypatch):

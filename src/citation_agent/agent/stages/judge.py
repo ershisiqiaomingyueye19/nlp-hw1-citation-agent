@@ -249,7 +249,7 @@ def _quote_touches_trigger(quote: str, point: Any, target: Any) -> bool:
         sentence_hit = sum(1 for w in sentence_words if w in quote_set) / len(sentence_words)
         if max(quote_hit, sentence_hit) >= 0.5:
             return True
-    # 标题常带 "LGESQL:" 这样的系统名前缀，正文引用时未必重复，
+    # 标题常带 "AbcNet:" 这样的系统名前缀，正文引用时未必重复，
     # 因此按实词覆盖率判断，而不是要求标题前缀整体出现
     title_words = [
         w

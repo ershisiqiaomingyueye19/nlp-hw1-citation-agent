@@ -22,6 +22,33 @@ def test_launcher_has_form_and_no_autostart():
     assert "start();" not in html.replace("addEventListener('click', start);", "")
 
 
+def test_launcher_form_is_empty_and_example_link_follows_real_runs():
+    """表单默认留空；示例看板入口只能指向真实存在的运行目录。"""
+    html = render_launcher({"name": "陈露", "affiliation": "上海交通大学"}, [{"name": "live_a", "evidence": 1}], {})
+    assert 'id="name" placeholder=' in html
+    assert 'id="name" value=' not in html
+    assert "/runs/live_a/dashboard.html" in html
+    # 运行目录被清掉后不能留死链
+    assert "test_yukai" not in html
+
+    empty = render_launcher({"name": ""}, [], {})
+    assert 'id="name"' in empty
+    assert "查看最近一次看板" not in empty
+    assert 'href="/runs/live' not in empty
+
+
+def test_root_batch_opens_launcher_first():
+    """双击入口必须先出启动台（可输入学者），而不是直接落进上一次运行。"""
+    from citation_agent.paths import PROJECT_ROOT
+
+    bat = PROJECT_ROOT / "open_dashboard.bat"
+    if not bat.is_file():
+        return
+    text = bat.read_text(encoding="utf-8", errors="replace")
+    assert "--new" in text
+    assert 'if "%~1"==""' in text
+
+
 def test_build_command_uses_default_config_for_chen_lu(tmp_path, monkeypatch):
     monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
     args, config, out = dashboard_view._build_command(

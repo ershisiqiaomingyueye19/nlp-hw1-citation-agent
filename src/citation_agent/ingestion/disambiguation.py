@@ -70,6 +70,27 @@ def derive_collaborators(
     return [spellings[key] for key, count in counts.items() if count >= min_shared]
 
 
+def bind_author_credit(profile: ScholarProfile, papers: list[PaperRecord]) -> None:
+    """按最终的作者列表与 authorship 明细，重算位次与通讯标记。
+
+    合并后的论文对象可能在打分之后又被补充了 OpenAlex 的 authorship 明细
+    （`match_missing_counts` 会按题名回查），此时 is_corresponding 还是旧值、
+    甚至整篇都拿不到通讯标记。所以排序前用这一遍统一重算，保证"看到的署名信息"
+    与"参与打分的署名信息"是同一份。
+    """
+    names = author_names(profile)
+    for paper in papers:
+        positions = [i for i, name in enumerate(paper.authors) if normalize_title(name) in names]
+        if len(positions) != 1:
+            continue
+        pos = positions[0]
+        paper.author_position = (
+            "first" if pos == 0 else "last" if pos == len(paper.authors) - 1 else "middle"
+        )
+        matched = [a for a in paper.author_details if normalize_title(a.get("name", "")) in names]
+        paper.is_corresponding = any(bool(a.get("corresponding")) for a in matched)
+
+
 def score_candidate(
     profile: ScholarProfile,
     paper: PaperRecord,
@@ -101,6 +122,13 @@ def score_candidate(
             paper.author_position = (
                 "first" if pos == 0 else "last" if pos == len(paper.authors) - 1 else "middle"
             )
+            # 通讯作者标记只来自数据源（OpenAlex is_corresponding），不在这里推断。
+            # 合并后的 author_details 会保留两个库各一份作者列表（顺序、下标都不对齐），
+            # 所以按姓名匹配所有同名的 authorship，任一标了 corresponding 即算通讯。
+            matched = [
+                a for a in paper.author_details if normalize_title(a.get("name", "")) in names
+            ]
+            paper.is_corresponding = any(bool(a.get("corresponding")) for a in matched)
     else:
         reasons.append("作者列表未命中目标姓名")
 

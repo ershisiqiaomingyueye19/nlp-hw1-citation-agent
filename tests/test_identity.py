@@ -145,16 +145,47 @@ def test_last_author_is_checked():
 
 
 def test_affiliation_alias_match():
-    from citation_agent.judgment.identity import affiliation_match
+    from citation_agent.judgment.identity import (
+        affiliation_match,
+        configure_affiliation_aliases,
+    )
 
-    assert affiliation_match("北京邮电大学", "Beijing University of Posts and Telecommunications")
-    assert not affiliation_match("北京邮电大学", "Tsinghua University")
-    # 目标学者机构：中文名与英文名/缩写都要能匹配
-    assert affiliation_match("上海交通大学", "Shanghai Jiao Tong University")
-    assert affiliation_match("上海交通大学", "SJTU")
-    # 中科院与中国科学院大学是不同机构，不能因为前缀相同而误判
-    assert not affiliation_match("中国科学院", "中国科学院大学")
-    assert not affiliation_match("中国科学院", "University of Chinese Academy of Sciences")
+    # 代码里不登记任何机构名：别名表由配置注入，这里显式给一份测试用表
+    configured = configure_affiliation_aliases(
+        {
+            "北京邮电大学": ["Beijing University of Posts and Telecommunications", "BUPT"],
+            "上海交通大学": ["Shanghai Jiao Tong University", "SJTU"],
+            "中国科学院": ["Chinese Academy of Sciences", "CAS"],
+            "中国科学院大学": ["University of Chinese Academy of Sciences", "UCAS"],
+        }
+    )
+    try:
+        assert configured, "别名表应被实际写入"
+        assert affiliation_match("北京邮电大学", "Beijing University of Posts and Telecommunications")
+        assert affiliation_match("北京邮电大学", "BUPT")
+        assert not affiliation_match("北京邮电大学", "Tsinghua University")
+        # 目标学者机构：中文名与英文名/缩写都要能匹配
+        assert affiliation_match("上海交通大学", "Shanghai Jiao Tong University")
+        assert affiliation_match("上海交通大学", "SJTU")
+        # 中科院与中国科学院大学是不同机构，不能因为前缀相同而误判
+        assert not affiliation_match("中国科学院", "中国科学院大学")
+        assert not affiliation_match("中国科学院", "University of Chinese Academy of Sciences")
+        # 归一化后全等始终成立，不依赖别名表
+        assert affiliation_match("Tsinghua University", "tsinghua-university")
+    finally:
+        configure_affiliation_aliases({})
+
+
+def test_affiliation_alias_table_is_config_driven():
+    """默认必须是空表：机构名属于输入，不能写进代码。"""
+    from citation_agent.judgment.identity import (
+        affiliation_match,
+        configure_affiliation_aliases,
+    )
+
+    assert configure_affiliation_aliases({}) == {}
+    # 未注入时不做跨语言猜测
+    assert not affiliation_match("上海交通大学", "SJTU")
 
 def test_title_registry_payload_keeps_affiliation_and_merges() -> None:
     from citation_agent.judgment.identity import (

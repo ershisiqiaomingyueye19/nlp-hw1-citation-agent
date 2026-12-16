@@ -143,8 +143,13 @@ def load_external(path: str | Path, mapping: str) -> list[GoldItem]:
             if not line:
                 continue
             row = json.loads(line)
-            text = str(row.get("text") or row.get("context") or row.get("sentence") or "").strip()
-            raw_label = str(row.get("label") or row.get("category") or "").strip()
+            # SciCite 官方文件用 string/intent/sectionName，ACL-ARC 用 text/label：两种都认
+            text = str(
+                row.get("text") or row.get("context") or row.get("string") or row.get("sentence") or ""
+            ).strip()
+            raw_label = str(
+                row.get("label") or row.get("category") or row.get("intent") or ""
+            ).strip()
             if not text:
                 continue
             category = table.get(_norm_label(raw_label), "unclear")
@@ -157,7 +162,7 @@ def load_external(path: str | Path, mapping: str) -> list[GoldItem]:
                     id=str(row.get("id") or f"{mapping}-{index}"),
                     context=text,
                     sentence=str(row.get("sentence") or text),
-                    section_title=str(row.get("section_title", "")),
+                    section_title=str(row.get("section_title") or row.get("sectionName") or ""),
                     labels=dict(CATEGORY_LABELS[category]),
                     category=category,
                 )

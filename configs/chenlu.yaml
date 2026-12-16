@@ -52,6 +52,10 @@ collection:
   title_lookups: 10
   venue_terms: [ACL, EMNLP, NAACL, COLING, LREC, NeurIPS, ICASSP, INTERSPEECH, AAAI, IJCAI,
                 ICLR, ICML, "Association for Computational Linguistics", "Acoustics, Speech and Signal Processing"]
+  # 二级 venue：同属本领域、但通常被视为次一档或 Findings/期刊类，给 0.5 而不是 0，
+  # 避免"非一级会议 = 没有会议"这种二值化把整篇论文的 venue 分抹掉。
+  venue_terms_secondary: [Findings, TACL, TASLP, "Transactions on Audio", EACL, AACL, SIGDIAL,
+                  ICME, ASRU, SLT, IWSDS, "Computer Speech", "Speech Communication", IJCNLP]
   focus_terms: [language, LLM, LLMs, dialogue, dialog, conversation, semantic, SQL, reading comprehension,
                 speech, text, reasoning, agent, retrieval, question answering, generation]
 
@@ -60,13 +64,18 @@ selection:
   perturbation: 0.2
   scenarios: 13
   stability_threshold: 0.66
+  # 被引口径：log = log1p(累计被引)；log_per_year = log1p(被引/发表年数)，抵消"老论文攒得久"。
+  # 两种读法在代表作评价里都成立，默认累计口径，同时在 ranking.json 报一次口径切换的对照。
+  citations_mode: log
+  # citations_reference_year: 2026   # 不填则取运行当年
   weights:
     citations: 1.0
-    last_author: 0.8
+    corresponding: 0.5   # 通讯作者（数据源 is_corresponding 标记）；与一作同权
+    last_author: 0.5     # 末位作者；同时是通讯作者时不再重复计分
     first_author: 0.5
     venue: 0.5
     focus: 0.4
-    review: -0.6
+    review: -0.2         # 只轻微降权：综述也是学术产出，没有文献支持更重的惩罚
 
 judgment:
   default_window: 1
@@ -82,8 +91,23 @@ judgment:
 
 identity:
   # 头衔名单不随仓库分发：给 URL 时程序运行时下载并缓存；留空则只用动态声望(h-index)核验。
+  # 这里配两份公开名册，覆盖作业点名的“Fellow / 图灵奖”：
+  # 1) ACL Wiki 的 Fellows 页（按年份列姓名，无机构 → 只能 name_only）；
+  # 2) Wikidata 奖项目录（ACL/AAAI/ACM Fellow + 图灵奖，带 employer，可与首页机构核对）。
+  # 名单抓取失败不阻塞主流程，决策日志会记“哪份失败、为什么”。
   titles_registry: ""
-  titles_registry_urls: []
+  titles_registry_urls:
+    - url: https://aclweb.org/aclwiki/ACL_Fellows
+      parser: acl_fellow_html
+    - url: https://query.wikidata.org/sparql
+      parser: wikidata_awards
+      awards: [Q59765913, Q18748042, Q18748039, Q185667]   # ACL/AAAI/ACM Fellow + Turing
+  titles_registry_ttl: 604800
+  # 机构别名（消歧线索，不是判定答案）：中文机构名 ↔ 接口与 PDF 里常见的英文名/缩写。
+  # 放在这里而不是代码里：换学者只改这一行，代码中不出现任何机构名。
+  affiliation_aliases:
+    上海交通大学: [Shanghai Jiao Tong University, SJTU]
+    上海创智学院: [Shanghai Innovation Institute]
   # “高被引引用者”的 h-index 门槛。CS 领域资深作者普遍 40+，但对博士后/企业研究员偏严，
   # 换学科或换学者时调这里，别改代码。
   highly_cited_h_index: 40
@@ -101,7 +125,8 @@ ecosystem:
 # B 线：全文获取与结构化解析
 fulltext:
   # GROBID 服务地址。留空 = 直连 PyMuPDF 纯文本兜底（无 ref 锚点，位置一律标近似）。
-  # 当前值留空是显式决定：本机没起 GROBID，正式运行走 manual 语料也用不到它。
+  # 当前值留空是显式决定：本机没起 GROBID，正式运行因此只用 PyMuPDF 纯文本，
+  # 43/79 条证据的位置只能标近似（页码 + 字符区间），报告里按 approx_location 计数。
   # 要启用 TEI 结构化解析：docker run -p 8070:8070 lfoppiano/grobid:0.8.1，
   # 然后把下面一行改回 "http://localhost:8070"，代码不用动。
   grobid_url: ""

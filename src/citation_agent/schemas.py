@@ -80,6 +80,7 @@ class PaperRecord:
     homepage: str = ""
     arxiv_url: str = ""
     author_position: str = ""  # first / last / middle
+    is_corresponding: bool = False  # 目标学者是否为通讯作者（沿用数据源的 corresponding 标记）
     citation_context: str = ""  # S2 返回的首条引用片段（全文缺失时只作线索）
     s2_contexts: list[str] = field(default_factory=list)  # S2 给出的全部原文片段
     s2_intents: list[str] = field(default_factory=list)  # S2 意图标签：background/methodology/result

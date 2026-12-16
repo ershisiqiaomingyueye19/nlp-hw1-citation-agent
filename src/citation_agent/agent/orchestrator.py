@@ -13,6 +13,7 @@ from typing import Any
 
 from ..agent.llm import LLMClient
 from ..config import Config, load_config
+from ..fulltext.anchor import derive_citation_aliases
 from ..fulltext.parser import load_document
 from ..fulltext.resolver import FulltextResult
 from ..fulltext.tei_resolver import TeiResolver
@@ -24,12 +25,14 @@ from ..ingestion.snapshots import SnapshotClient
 from ..ingestion.versions import mark_read_version
 from ..judgment.identity import (
     ExternalAuthor,
+    configure_affiliation_aliases,
     load_affiliation_overrides,
     load_title_registry,
     merge_title_registries,
     title_registry_from_payload,
 )
 from ..judgment.policy import DecisionLog, PolicyEngine
+from ..judgment.titles import fetch_registry_sources
 from ..paths import resolve, run_dir
 from ..schemas import (
     EvidenceItem,
@@ -69,6 +72,10 @@ class CitationAgent:
         overrides: dict[str, Any] | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
+        # 机构别名只从配置来：代码不登记任何具体机构，换学者改 yaml 即可
+        self.affiliation_aliases = configure_affiliation_aliases(
+            self.config.get("identity.affiliation_aliases") or {}
+        )
         load_env()  # 直接以脚本/库方式调用时也认 .env，不只 CLI 入口
         self.offline = offline
         # corpus: auto / demo / online
@@ -96,6 +103,8 @@ class CitationAgent:
         self.s2: SemanticScholarClient | None = None
         self.openalex: OpenAlexClient | None = None
         self.ecosystem: dict[str, Any] = {}
+        # 头衔名册的抓取报告（哪几份、各多少条、失败原因），写进 run_meta 供报告引用
+        self.registry_report: list[dict[str, Any]] = []
         if not offline:
             cache = DiskCache(self.config.cache_dir, ttl=int(self.config.get("http.cache_ttl", 86400)))
             # 记下 HTTP 层缓存实例，run_meta 里要用它的 hits 说明"哪些数据来自缓存"
@@ -332,7 +341,7 @@ class CitationAgent:
         # 没配就只用动态声望（h-index）与人工同名判定，绝不按姓名直接认头衔。
         title_registry: dict[str, list[dict[str, str]]] = {}
         registry_spec = str(self.config.get("identity.titles_registry") or "").strip()
-        registry_urls = [str(u) for u in (self.config.get("identity.titles_registry_urls") or [])]
+        registry_urls = list(self.config.get("identity.titles_registry_urls") or [])
         if registry_spec.startswith(("http://", "https://")):
             registry_urls.insert(0, registry_spec)
         elif registry_spec:
@@ -340,33 +349,33 @@ class CitationAgent:
             if not registry_path.is_absolute():
                 registry_path = PROJECT_ROOT / registry_path
             title_registry = load_title_registry(registry_path)
-        for url in registry_urls:
-            if self.http is None:
-                break
-            try:
-                payload = self.http.get_json(
-                    url, cache_ttl=int(self.config.get("identity.titles_registry_ttl", 604800))
-                )
-            except Exception as exc:  # noqa: BLE001 - 名单下载失败不阻塞主流程
-                self._record(
-                    trigger="头衔名单下载失败",
-                    observation=f"{url}: {type(exc).__name__}: {str(exc)[:120]}",
-                    action="本轮不采用该名单，头衔留空；身份仍按动态声望与文献作者名单核验",
-                    before="计划用正式头衔名单",
-                    after="仅动态声望",
-                    phase="identity",
-                )
-                continue
-            fetched = title_registry_from_payload(payload)
+        registry_report: list[dict[str, Any]] = []
+        if registry_urls:
+            # 名册解析器写在配置里（acl_fellow_html / wikidata_awards / json），
+            # 抓取结果逐份记进决策日志：报告要能回答“查了哪几份名单、各多少条”。
+            records, registry_report = fetch_registry_sources(registry_urls, self.http)
+            fetched = title_registry_from_payload(records)
             title_registry = merge_title_registries(title_registry, fetched)
+            ok = [r for r in registry_report if r.get("status") == "ok"]
+            failed = [r for r in registry_report if r.get("status") != "ok"]
             self._record(
                 trigger="头衔名单运行时获取",
-                observation=f"{url} → {len(fetched)} 个姓名",
-                action="合并进本轮头衔名单，用于“同名 + 机构”双重核验",
-                before="无名单",
-                after=f"名单共 {len(title_registry)} 个姓名",
+                observation="；".join(
+                    f"{r['url'].split('/')[2] if '//' in r['url'] else r['url']} → {r['count']} 条"
+                    for r in registry_report
+                )[:400],
+                action=(
+                    "合并进本轮头衔名单，按“姓名命中 + 机构可核对”分两档计入；"
+                    "名单只有姓名时只标 name_only，不当作已核验"
+                ),
+                before="无名单（头衔一律留空）",
+                after=f"名单覆盖 {len(title_registry)} 个姓名（成功 {len(ok)} 份、失败 {len(failed)} 份）",
                 phase="identity",
             )
+            self.registry_report = registry_report
+            with self._coverage_lock:
+                coverage["titles_registry_lists"] = len(ok)
+                coverage["titles_registry_people"] = len(title_registry)
         if not title_registry:
             self._record(
                 trigger="未配置正式头衔名单",
@@ -412,6 +421,29 @@ class CitationAgent:
         # 跨代表作轮转配额：每篇代表作先各读一条最高价值来源，再进入第二轮。
         # 否则预算会被被引最多的那篇吃光，其余代表作在报告里连一条证据都没有。
         work_pairs = _round_robin_pairs(pairs)
+        # 每篇代表作先反推“社区简称”：标题里没有简称时（如某篇只以系统名被引用），
+        # 例：引用者只写三字母简称 + [6]，或 (第一作者 et al., 年份)），
+        # 只按标题定位会整篇漏检。简称只作补充键，且要求参考文献区含目标标题才采信。
+        target_aliases: dict[str, tuple[str, ...]] = {}
+        for target, sources in pairs:
+            contexts = [
+                str(ctx)
+                for source in sources
+                for ctx in (source.s2_contexts or [])
+            ]
+            aliases = derive_citation_aliases(
+                contexts, target.authors[0] if target.authors else ""
+            )
+            if aliases:
+                target_aliases[target.dedup_key] = tuple(aliases)
+                self._record(
+                    trigger="引用简称自动反推",
+                    observation=f"{target.title[:36]}… 片段中出现：{'、'.join(aliases)}",
+                    action="作为定位补充键（仅在参考文献区列出目标标题时采信），用于标题无简称的论文",
+                    before="只按标题词定位",
+                    after=f"标题词 + {len(aliases)} 个社区简称",
+                    phase="locate",
+                )
         if len(pairs) > 1:
             self._record(
                 trigger="多篇代表作争用同一份取全文预算",
@@ -533,6 +565,7 @@ class CitationAgent:
                         document, target, coverage,
                         min_similarity=min_similarity,
                         year_tolerance=year_tolerance,
+                        aliases=target_aliases.get(target.dedup_key, ()),
                         lock=self._coverage_lock,
                     )
                     with self._coverage_lock:
@@ -544,6 +577,17 @@ class CitationAgent:
                         coverage["author_year_located"] = coverage.get(
                             "author_year_located", 0
                         ) + sum(1 for point in points if point.match_method == "keyword_author_year")
+                        # 简称补召回与“纯作者—年份”两条新通路单列，便于说明改动带来的增量
+                        coverage["alias_located"] = coverage.get("alias_located", 0) + sum(
+                            1 for point in points if point.match_method.startswith("keyword_alias")
+                        )
+                        coverage["author_year_ref_located"] = coverage.get(
+                            "author_year_ref_located", 0
+                        ) + sum(
+                            1
+                            for point in points
+                            if point.match_method.startswith("author_year_ref_title")
+                        )
                     if points and len(points) > max_points_per_source:
                         kept = points[:max_points_per_source]
                         self._record(
@@ -867,6 +911,7 @@ class CitationAgent:
             "unique_sources": unique_source_ids(evidence),
             "coverage": coverage,
             "budget": self.budget.snapshot(),
+            "titles_registry": self.registry_report,
             "validation_ok": not issues,
             "validation_issues": issues,
             "offline": self.offline,

@@ -29,27 +29,25 @@ from typing import Any
 # 不内置任何名单文件：正式运行的头衔名单由配置给出，程序运行时下载；
 DEFAULT_REGISTRY = None
 
-# 常见姓氏：仅用于给“只有姓名”的锚点降权，不参与任何推断
-COMMON_NAMES = {
-    "wang", "li", "zhang", "liu", "chen", "yang", "zhao", "huang", "zhou", "wu",
-    "xu", "sun", "ma", "zhu", "hu", "guo", "he", "gao", "lin", "luo",
-    "smith", "johnson", "lee", "kim", "chen", "wang", "li", "zhang", "liu",
-    "王", "李", "张", "刘", "陈", "杨", "赵", "黄", "周", "吴",
-}
+# 机构别名表：代码里不登记任何具体机构名，全部由配置 identity.affiliation_aliases 注入
+# （形如 中文机构名: [英文名, 缩写]）。换学者只改配置，不改代码。
+_AFFILIATION_ALIASES: dict[str, tuple[str, ...]] = {}
 
-# 机构别名：中文名与英文名/缩写视为同一机构，避免字符串全等导致永不匹配
-AFFILIATION_ALIASES: dict[str, tuple[str, ...]] = {
-    "上海交通大学": ("shanghai jiao tong university", "sjtu"),
-    "上海创智学院": ("shanghai innovation institute",),
-    "北京邮电大学": ("beijing university of posts and telecommunications", "bupt"),
-    "清华大学": ("tsinghua university",),
-    "北京大学": ("peking university",),
-    "浙江大学": ("zhejiang university", "zju"),
-    "北京航空航天大学": ("beihang university", "buaa"),
-    "中国科学院": ("chinese academy of sciences", "cas"),
-    "中国科学院大学": ("university of chinese academy of sciences", "ucas"),
-    "微软研究院": ("microsoft research",),
-}
+
+def configure_affiliation_aliases(mapping: dict | None) -> dict[str, tuple[str, ...]]:
+    """用配置里的机构别名表初始化匹配器；返回实际生效的表，便于写进决策日志。"""
+    global _AFFILIATION_ALIASES
+    table: dict[str, tuple[str, ...]] = {}
+    for canonical, aliases in (mapping or {}).items():
+        key = str(canonical or "").strip()
+        if not key:
+            continue
+        if isinstance(aliases, str):
+            aliases = [aliases]
+        values = tuple(str(a).strip() for a in (aliases or []) if str(a).strip())
+        table[key] = values
+    _AFFILIATION_ALIASES = table
+    return table
 
 
 def _norm_affiliation(value: str) -> str:
@@ -57,10 +55,10 @@ def _norm_affiliation(value: str) -> str:
 
 
 def affiliation_match(target: str, candidate: str) -> bool:
-    """机构匹配：归一化后全等或别名表匹配。
+    """机构匹配：归一化后全等或命中配置注入的别名组。
 
-    不做子串包含（"中国科学院" 会误匹配 "中国科学院大学"）；
-    别名表显式登记中英文名/缩写，避免字符串全等导致永不匹配。
+    不做子串包含（母机构名会误匹配其下属机构）；
+    中文名与英文名/缩写靠配置里的别名组对齐，避免字符串全等导致永不匹配。
     """
     if not target or not candidate:
         return False
@@ -70,8 +68,8 @@ def affiliation_match(target: str, candidate: str) -> bool:
     # 归一化后全等（去空格/标点/大小写后比较）
     if left == right:
         return True
-    # 别名表：同一机构的别名归为同一组
-    for canonical, aliases in AFFILIATION_ALIASES.items():
+    # 别名表：同一机构的别名归为同一组（表由配置注入，代码里不含机构名）
+    for canonical, aliases in _AFFILIATION_ALIASES.items():
         group = {_norm_affiliation(canonical), *(_norm_affiliation(a) for a in aliases)}
         if left in group and right in group:
             return True
@@ -166,7 +164,7 @@ def _display_name_match(queried: str, returned: str) -> bool:
 
     S2/OpenAlex 按姓名取首条，可能返回同名的另一个人。
     要求：token 数量相同且逐位匹配（全等或首字母缩写互认），
-    避免 "Wei Wang" 与 "Wang Wei"（词序不同）误判为同一人。
+    避免中英文姓名词序不同（名在前 / 姓在前）被误判为同一人。
     """
     if not queried or not returned:
         return False
@@ -180,12 +178,28 @@ def _display_name_match(queried: str, returned: str) -> bool:
     return True
 
 
-def name_rarity(name: str) -> str:
+def name_rarity(
+    name: str, registry: dict[str, list[dict[str, str]]] | None = None
+) -> str:
+    """姓名歧义度，决定“机构撞上”能不能直接算确认。
+
+    不内置姓氏表，只用两条来自运行时数据的规则：
+    - ``common``：只有一个词的名字（没有姓/名之分，检索必撞），机构命中也不足以认人；
+    - ``ambiguous``：名册里同名者挂靠 ≥2 个机构（重名确实存在），但首页机构命中是按
+      姓名窗口逐词比对的，命中本身已带定位信息，只作复核提示，不直接降级；
+    - ``rare``：以上都不成立。
+
+    2026-12-16 修：上一版把 ``ambiguous`` 也记成 ``common``，导致“名册里同名有两人”
+    就把首页机构明确对上的真命中一起降级（实测把一位首页写清华、名册也记清华的
+    AAAI Fellow 从已确认降成仅姓名）。歧义只影响复核提示，不影响确认。
+    """
     tokens = [token for token in _norm(name).replace("-", " ").split() if token]
     if not tokens:
         return "unknown"
-    if len(tokens) == 1 or any(token in COMMON_NAMES for token in tokens):
+    if len(tokens) == 1:
         return "common"
+    if registry and len(declared_affiliations(name, [], registry)) >= 2:
+        return "ambiguous"
     return "rare"
 
 
@@ -283,6 +297,55 @@ def _affiliation_tokens(affiliation: str) -> list[str]:
     return [t for t in tokens if t not in _AFFIL_STOPWORDS and len(t) >= 4]
 
 
+def _page_tokens(page_text: str, limit: int = 1500) -> set[str]:
+    """首页前 1500 字符的词集合：作者与单位在这块，参考文献里的机构名不算该作者的单位。"""
+    return set(re.findall(r"[a-z\u4e00-\u9fff]+", page_text.lower()[:limit]))
+
+
+def _tokens_near_name(page_text: str, name: str, limit: int = 1500, window: int = 300) -> set[str]:
+    """只取姓名出现处 ±window 字符内的词。
+
+    光看"首页出现过机构词"不够：一页里往往同时印着多个单位（作者单位表、资助信息、
+    脚注），旧口径因此把「同名但单位写另一所高校」的人认成了名册里那位的头衔。
+    """
+    head = page_text[:limit].lower()
+    parts = [p for p in _norm(name).replace("-", " ").split() if p]
+    if not head or not parts:
+        return set()
+    surname = parts[-1]
+    tokens: set[str] = set()
+    for match in re.finditer(re.escape(surname), head):
+        start = max(0, match.start() - window)
+        piece = head[start : match.start() + window]
+        tokens |= set(re.findall(r"[a-z\u4e00-\u9fff]+", piece))
+    return tokens
+
+
+# 这些词在任何一份中文论文首页都能命中，不能单独拿来"确认"
+_GENERIC_AFFIL_TOKENS = {
+    "south", "north", "east", "west", "state", "tech", "technology", "national",
+    "chinese", "china", "academy", "international", "applied", "information",
+    "computer", "engineering", "science", "sciences", "institute", "college",
+    "school", "department", "research", "center", "centre", "university",
+    "laboratory", "group", "beijing", "shanghai", "hangzhou", "shenzhen",
+}
+
+
+def declared_affiliations(
+    name: str,
+    aliases: list[str],
+    registry: dict[str, list[dict[str, str]]],
+) -> list[str]:
+    """名册里这个名字（含别名）登记过的当选机构，去重后返回。"""
+    out: list[str] = []
+    for key in [_norm(name), *(_norm(alias) for alias in aliases)]:
+        for record in registry.get(key, []):
+            affiliation = str(record.get("affiliation_at_election", "") or "").strip()
+            if affiliation and affiliation not in out:
+                out.append(affiliation)
+    return out
+
+
 def affiliation_confirmed(
     name: str,
     aliases: list[str],
@@ -292,25 +355,51 @@ def affiliation_confirmed(
     """判断名单里的机构能否在引用文献首页找到。
 
     返回 confirmed / unconfirmed / no_affiliation：
-    - confirmed：名单机构的关键词出现在首页（如 waterloo、langboat、north carolina）；
+    - confirmed：名单机构在首页作者区按词精确命中，且不止一个关键词（或一个足够独特的词）；
     - unconfirmed：名单有机构但首页找不到（可能是同名陌生人，也可能只是换过单位）；
     - no_affiliation：名单本身没有机构字段，无法判断。
     只有 confirmed 才允许把头衔计入高影响力。
+
+    2026-12-16 修：旧版用子串包含，只要首页任何位置出现 "south"/"tech" 这类通用词就判 confirmed，
+    实测把两位「同名、但首页单位与名册不同」的作者都判成了 confirmed。
     """
-    declared = []
-    for key in [_norm(name), *(_norm(alias) for alias in aliases)]:
-        for record in registry.get(key, []):
-            affiliation = str(record.get("affiliation_at_election", "") or "").strip()
-            if affiliation:
-                declared.append(affiliation)
+    declared = declared_affiliations(name, aliases, registry)
     if not declared:
         return "no_affiliation"
-    haystack = page_text.lower()
+    near = _tokens_near_name(page_text, name)
+    if not near:
+        return "unconfirmed"
     for affiliation in declared:
         tokens = _affiliation_tokens(affiliation)
-        if tokens and any(token in haystack for token in tokens):
+        if not tokens:
+            continue
+        matched = [token for token in tokens if token in near]
+        if len(matched) >= 2:
             return "confirmed"
+        if len(matched) == 1:
+            token = matched[0]
+            if len(token) >= 8 and token not in _GENERIC_AFFIL_TOKENS:
+                return "confirmed"
     return "unconfirmed"
+
+
+def gate_common_name(
+    page_match: str,
+    name: str,
+    aliases: list[str],
+    registry: dict[str, list[dict[str, str]]],
+    rarity: str,
+) -> str:
+    """单名（无姓/名之分）时，机构命中只能算疑似：这种名字在任何单位都可能重名。
+
+    注意只对 ``rarity == "common"``（单词姓名）生效；``ambiguous``（名册里同名者
+    挂靠多个机构）不降级——首页机构命中是姓名窗口内逐词比对的结果，本身带定位信息，
+    名册歧义只写进复核提示，让 人工复核 决定，而不是程序替人否决。
+    """
+    if page_match == "confirmed" and rarity == "common":
+        if len(declared_affiliations(name, aliases, registry)) >= 2:
+            return "name_only"
+    return page_match
 
 
 def load_affiliation_overrides(path: str | Path | None) -> dict[str, dict[str, str]]:
@@ -357,7 +446,7 @@ def verify_identity(
 ) -> IdentityResult:
     externals = externals or []
     registry = registry if registry is not None else {}
-    rarity = name_rarity(name)
+    rarity = name_rarity(name, registry)
     if not name:
         return IdentityResult(name="", name_rarity=rarity)
 
@@ -367,7 +456,7 @@ def verify_identity(
 
     # 共同署名：目标学者本人在引用文献作者列表里 → 只记“参与”。
     # 目标学者的中文名不会出现在英文作者表里，必须连英文署名词形一起比，
-    # 否则这条规则永远不会触发（陈露 / Lu Chen）。
+    # 否则这条规则永远不会触发（中文名 / 英文署名词形）。
     target_keys = {_norm(n) for n in [target_scholar, *(target_names or [])] if n}
     shared = next(
         (a for a in citer_authors if _norm(a) in target_keys), ""
@@ -491,6 +580,12 @@ def verify_identity(
         if deduped and citer_page_text
         else ("name_only" if deduped else "")
     )
+    if page_match == "confirmed" and rarity == "common":
+        # 常见姓氏在同名册里往往对应好几个人：机构撞上只能算疑似，
+        # 否则同名但单位不同的作者会被名册里同名的那位认走。
+        page_match = gate_common_name(
+            page_match, name, [ext.display_name for ext in externals], registry, rarity
+        )
     if deduped and override and override.get("verdict") == "same_person":
         # 人工核过是本人（含换单位/双聘）：机构比对可能因为名单写的是旧单位而失败，
         # 这里以人工结论为准，并在证据里留下依据。
@@ -512,7 +607,7 @@ def verify_identity(
         evidence_quote=(
             f"锚点={anchor}（confidence={confidence}），{name} 是引用文献第 {position + 1} 作者"
             + ("；作者名单取自书目元数据" if anchor == "paper_author_list" else "")
-            + ("；未命中静态头衔名单" if not deduped else "")
+            + ("；未命中本轮抓取的头衔名册（ACL/AAAI/ACM Fellow、图灵奖）" if not deduped else "")
             + (
                 f"；同名判定经人工核验：{override.get('evidence', '')}"
                 if deduped and override and override.get("verdict") == "same_person"

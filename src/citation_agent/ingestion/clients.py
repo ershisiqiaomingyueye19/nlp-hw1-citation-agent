@@ -287,6 +287,7 @@ class OpenAlexClient:
                 "institutions": [
                     i["display_name"] for i in a.get("institutions") or [] if i.get("display_name")
                 ],
+                "corresponding": bool(a.get("is_corresponding")),
             }
             for a in item.get("authorships") or []
         ]

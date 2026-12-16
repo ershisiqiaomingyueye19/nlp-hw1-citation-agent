@@ -8,7 +8,7 @@
     citation-dashboard --list
 
 启动台是第一入口：填学者与调查范围 → 点"开始分析" → 后台起 `citation-agent run`。
-点按钮之前页面不发任何请求；默认学者（陈露）只作为一键填入的提示。
+点按钮之前页面不发任何请求；默认配置里的学者只作为一键填入的提示。
 服务只监听 127.0.0.1，暴露的接口限于：启动一次分析、查询任务进度、缓存统计与清理、
 `/runs/<目录>/…` 下的运行产物。
 """
@@ -87,7 +87,7 @@ def _write_scholar_config(payload: dict, slug: str) -> Path:
     """以 chenlu.yaml 为模板复制一份学者配置：保留流水线参数，只改身份与范围。
 
     不预置任何论文；只把姓名/机构/主页/ORCID/年份/主题词写进 scholar 与 collection。
-    换成其他学者时，模板里属于陈露的身份线索（主页、ORCID、署名词形、白名单、
+    换成其他学者时，模板里属于原学者的身份线索（主页、ORCID、署名词形、白名单、
     锚点 DOI/dblp、主题词、会议词表、引用年份）必须清掉，否则会张冠李戴。
     """
     base = _yaml_defaults()
@@ -102,10 +102,10 @@ def _write_scholar_config(payload: dict, slug: str) -> Path:
             set(scholar.get("name_variants") or []) | {payload["name"]} | set(variants)
         )
     else:
-        # 换人时不继承模板里的 Lu Chen；只保留用户给的词形 + 姓名本身
+        # 换人时不继承模板里的英文署名词形；只保留用户给的词形 + 姓名本身
         scholar["name_variants"] = sorted(set(variants) | {payload["name"]})
 
-    # 这三项一律以面板为准（留空就是空），不沿用模板里陈露的值
+    # 这三项一律以面板为准（留空就是空），不沿用模板里原学者的值
     scholar["affiliation"] = (payload.get("affiliation") or "").strip()
     scholar["homepage"] = (payload.get("homepage") or "").strip()
     orcid = (payload.get("orcid") or "").strip()
@@ -125,7 +125,7 @@ def _write_scholar_config(payload: dict, slug: str) -> Path:
     if focus:
         collection["focus_terms"] = focus
     elif not is_default:
-        # 模板里的 16 个 NLP 词只对陈露成立；换学科必须清空，否则会把候选全过滤掉
+        # 模板里的主题词只对原学者所在领域成立；换学科必须清空，否则会把候选全过滤掉
         collection["focus_terms"] = []
     collection["citation_year_from"] = year_from
     collection["citation_year_to"] = year_to

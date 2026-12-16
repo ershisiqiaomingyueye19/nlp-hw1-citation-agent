@@ -113,7 +113,7 @@ _KW_STOP = {
 def keyword_for(title: str) -> str:
     """取代表作的方法/数据集名，尽量选"别人会拿来当仓库名"的那串词。
 
-    LGESQL: Line Graph ... → LGESQL；WebSRC: A Dataset ... → WebSRC。
+    AbcNet: Line Graph ... → AbcNet；XyzQA: A Dataset ... → XyzQA。
     没有缩写、也没有短标题时，取去掉功能词后的前四个实词（保留原词序），
     这样 "A Heterogeneous Graph to Abstract Syntax Tree Framework" 不会退化成
     "Heterogeneous Graph Abstract" 这种半截短语。

@@ -148,7 +148,7 @@ def _crossref_pool(client, profile) -> list[PaperRecord]:
 
 
 def _resolve_institutions(client, affiliation: str) -> tuple[set[str], set[str]]:
-    """把机构名解析成 OpenAlex 机构 ID + 英文名，解决"清华大学"vs"Tsinghua University"。
+    """把机构名解析成 OpenAlex 机构 ID + 英文名，解决中文机构名与其英文写法不互认的问题。
 
     只在运行时查接口，不在仓库里放中英对照表。
     """
@@ -273,7 +273,7 @@ def bootstrap_s2_author(client, profile: ScholarProfile, records, names: set[str
     """从已收集论文的 DOI 反查 S2 作者 ID：论文级证据 → 作者档案，不写死 ID。
 
     S2 的 /author/search 对常见姓名几乎不可用（同名者几十个，真正的作者排在后面），
-    但"这篇论文的作者列表里谁是 Lu Chen"是确定的。因此先用已知 DOI 取论文作者，
+    但"这篇论文的作者列表里谁是目标学者"是确定的。因此先用已知 DOI 取论文作者，
     再用该 ID 的作品列表核对标题重叠，重叠 >= 2 才采信。
     """
     known = {norm(p.title) for p in records if p.title}

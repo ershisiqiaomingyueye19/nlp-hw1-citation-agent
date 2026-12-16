@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..schemas import CitationSource, RepresentativePaper, ScholarProfile
+from . import manual_review
 from .dashboard import render_dashboard
 from .html import markdown_to_html
 from .renderer import render_report, runtime_limitations
@@ -99,6 +100,15 @@ def write_publications(
         ablation=ablation,
     )
     (output_dir / "report.md").write_text(report_text, encoding="utf-8")
+    manual_review.write_sheet(
+        output_dir,
+        evidence,
+        {
+            item.paper.paper_id: item.paper.title
+            for item in representatives
+            if getattr(item, "paper", None) is not None
+        },
+    )
     (output_dir / "report.html").write_text(
         markdown_to_html(report_text, title=title), encoding="utf-8"
     )

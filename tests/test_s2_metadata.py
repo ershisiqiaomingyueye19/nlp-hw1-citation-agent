@@ -133,7 +133,12 @@ def test_identity_eminence_requires_anchor_and_title_confirmation():
         identity={"relation": "unverified", "h_index": 90, "confidence": "low"},
     )
     counts = identity_eminence([high, unconfirmed, weak_anchor])
-    assert counts == {"titled_sources": 1, "highly_cited_sources": 1}
+    assert counts == {
+        "titled_sources": 1,
+        # 机构对不上的同名者要单列成"疑似"，不能悄悄消失，也不能算已确认
+        "titled_name_only": 1,
+        "highly_cited_sources": 1,
+    }
 
 
 def test_citation_source_roundtrip_keeps_s2_fields():

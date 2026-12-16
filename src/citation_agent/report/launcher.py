@@ -213,7 +213,70 @@ footer .sep{color:#d0d7de}
   details.advanced .inner{grid-template-columns:1fr}
   .artifacts{grid-template-columns:1fr}
   .actions .btn{flex:1 1 46%}
-}"""
+}
+
+/* ---------- 布局 v2：等宽栅格 + 明确的垂直节奏 ----------
+   修掉两类问题：① pre 的长行撑破栅格、盖到左栏文字和 KPI 条上；
+   ② 用负 margin 让 KPI 压住 hero，窄屏时看起来像模块重叠。 */
+:root{--max:1120px}
+.nav-inner,.hero-inner,.stats,.main,footer{max-width:var(--max)}
+.hero{padding:46px 24px 40px}
+.hero-inner{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:44px;align-items:center}
+.hero-inner>*{min-width:0}
+.hero .sub{max-width:540px}
+.term{min-width:0;max-width:100%}
+.term pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow:visible}
+.stats{margin:18px auto 0}
+.stats-inner{box-shadow:none}
+.main{padding:20px 24px 6px}
+.grid{display:grid;gap:16px;margin-bottom:16px;align-items:stretch}
+.grid-a{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.grid-b{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.card{min-width:0}
+.card+.card{margin-top:0}
+.rail{display:flex;flex-direction:column;gap:16px;min-width:0}
+#progress-card{flex:1;display:flex;flex-direction:column}
+.foot-note{margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line-soft);
+  font-size:11.8px;color:#8b949e;line-height:1.6}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:6px 0 26px}
+.note{border-left:2px solid var(--line);padding:2px 0 2px 12px;min-width:0}
+.note b{display:block;font-size:13px;margin-bottom:2px}
+.note span{display:block;font-size:12.4px;color:var(--muted);line-height:1.65}
+@media (max-width:1080px){
+  .hero-inner{grid-template-columns:1fr;gap:26px}
+  .grid-a,.grid-b{grid-template-columns:1fr}
+  .notes{grid-template-columns:1fr;gap:12px}
+}
+@media (max-width:560px){
+  .metrics{grid-template-columns:1fr}
+}
+
+/* ---------- 视觉：沿用 Travel-planner-agent 的 slate + indigo 令牌 ----------
+   同一套底色/正文色/边框色与圆角阴影，两个项目看起来是一家的。 */
+:root{
+  --ink:#0F172A; --muted:#64748B; --line:#E2E8F0; --line-soft:#F1F5F9;
+  --bg:#F8FAFC; --card:#FFFFFF; --brand:#4361EE; --brand-dark:#3730A3;
+  --brand-soft:#EEF2FF; --ok:#15803D; --ok-soft:#DCFCE7; --warn:#B45309;
+  --warn-soft:#FEF3C7; --danger:#DC2626; --danger-soft:#FEE2E2;
+  --radius:14px;
+  --shadow:0 4px 16px -2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.03);
+}
+body{background:var(--bg)}
+.hero{background:#fff}
+.card,.stats-inner,.feature{box-shadow:var(--shadow);border-color:var(--line)}
+.brand .mark{background:#1E293B}
+input,.btn{border-radius:10px}
+.btn.primary{background:linear-gradient(135deg,#4361EE 0%,#3B82F6 100%);
+  box-shadow:0 4px 12px rgba(67,97,238,.22)}
+.btn.primary:hover{background:linear-gradient(135deg,#4361EE 0%,#3B82F6 100%);filter:brightness(1.06)}
+.btn.ghost{background:#fff;border-color:var(--line)}
+.btn.ghost:hover{background:#F8FAFC}
+.step,.feature .icon{background:var(--brand-soft);color:var(--brand)}
+.pill.running{background:var(--brand-soft);color:var(--brand);border-color:#C7D2FE}
+.btn-link{background:var(--brand-soft);color:var(--brand);border-color:#C7D2FE}
+.btn-link:hover{background:#E0E7FF}
+.runs th{background:#F8FAFC}
+.term{box-shadow:0 16px 40px -12px rgba(15,23,42,.35)}"""
 
 JS = """
 const $ = (id) => document.getElementById(id);
@@ -459,11 +522,19 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
     ) or '<tr><td colspan="4" class="muted">还没有运行结果。第一次跑完会出现在这里。</td></tr>'
     count = len(runs)
     last_evidence = max((int(r.get("evidence") or 0) for r in runs), default=0)
+    # 示例看板入口跟着真实运行目录走：没有运行就不显示，目录被清掉也不会留死链。
+    example = (
+        f'<a class="btn ghost" href="/runs/{html.escape(runs[0]["name"])}/dashboard.html" '
+        f'target="_blank" rel="noopener">查看最近一次看板</a>'
+        if runs
+        else ""
+    )
     body = (
         BODY.replace("__ROWS__", rows)
         .replace("__LLM__", llm_state)
         .replace("__RUNCOUNT__", str(count))
         .replace("__LASTEVID__", str(last_evidence))
+        .replace("__EXAMPLE__", example)
         .replace("__DEFAULT__", default_json)
         .replace("__JS__", JS)
     )

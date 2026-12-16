@@ -70,6 +70,26 @@ def test_load_external_maps_scicite_labels(tmp_path):
     assert items[0].labels["object"] == "method"
 
 
+def test_load_external_reads_official_scicite_columns(tmp_path):
+    """SciCite 官方 train.jsonl 的列名是 string/intent/sectionName，不是 text/label。"""
+    path = tmp_path / "scicite_official.jsonl"
+    path.write_text(
+        "\n".join([
+            json.dumps({
+                "string": "We follow the schema graph of SST.",
+                "intent": "method",
+                "sectionName": "3 Approach",
+            }),
+            json.dumps({"string": "Schema linking was studied before.", "intent": "background"}),
+        ]),
+        encoding="utf-8",
+    )
+    items = load_external(path, "scicite")
+    assert [item.category for item in items] == ["method_adopt", "background"]
+    assert items[0].context == "We follow the schema graph of SST."
+    assert items[0].section_title == "3 Approach"
+
+
 def test_scicite_method_with_dataset_becomes_data_reuse(tmp_path):
     path = tmp_path / "scicite.jsonl"
     path.write_text(

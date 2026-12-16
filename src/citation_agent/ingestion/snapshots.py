@@ -12,7 +12,7 @@ from typing import Any
 
 import requests
 
-from ..utils.http import HttpClient, redact_secrets
+from ..utils.http import HttpClient, redact_keys_only, redact_secrets
 from .budget import Budget, BudgetExceeded
 from .clients import OPENALEX_BASE, S2_BASE
 
@@ -97,11 +97,21 @@ class SnapshotClient:
     def get(self, url, params=None, *, body=None, plain=False):
         if self.stopped:
             return None
-        # 快照键只保留可复现的公开 URL；api_key / token 这类参数先脱敏，
-        # 否则密钥会随 source_snapshot.json 一起进仓库
-        public = redact_secrets(requests.Request("GET", url, params=params).prepare().url)
-        key = hashlib.sha256((public + json.dumps(body, sort_keys=True)).encode()).hexdigest()
+        # 快照键与脱敏规则解耦：键只由原始 URL 决定，脱敏后的 URL 只用于展示与索引。
+        # （2026-12-16：给 mailto 加了脱敏后，键跟着变，v6 的历史快照全部重放失败。）
+        raw = requests.Request("GET", url, params=params).prepare().url
+        public = redact_secrets(raw)
+        key = hashlib.sha256((raw + json.dumps(body, sort_keys=True)).encode()).hexdigest()
         path = self.cache / f"{key}.json"
+        if not path.is_file():
+            # 兼容旧规则（只遮密钥、不遮邮箱）算出的历史快照名
+            legacy = redact_keys_only(raw)
+            legacy_path = self.cache / (
+                hashlib.sha256((legacy + json.dumps(body, sort_keys=True)).encode()).hexdigest()
+                + ".json"
+            )
+            if legacy_path.is_file():
+                path = legacy_path
         try:
             self.budget.check_wall_clock()
             if path.is_file():
@@ -109,7 +119,8 @@ class SnapshotClient:
                 if self.expected and self.expected.get(path.name) != hashlib.sha256(payload).hexdigest():
                     raise ValueError(f"原始响应与快照清单不符 {path.name}")
                 record = json.loads(payload)
-                if record["url"] != public or record.get("request_body") != body:
+                # 历史快照里的 url 未遮邮箱，比较前统一脱敏，避免把"同一请求"判成不一致
+                if redact_secrets(record["url"]) != public or record.get("request_body") != body:
                     raise ValueError(f"快照请求与索引不符 {path.name}")
                 if key not in self.manifest:
                     self.budget.spend("max_searches", max(1, len(record["attempts"])))

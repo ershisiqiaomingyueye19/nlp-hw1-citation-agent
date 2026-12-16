@@ -61,7 +61,7 @@ def split_sentences(text: str) -> list[str]:
     """轻量切句，保留中英文句末标点。仅用于兜底解析。
 
     先保护英文缩写，再按"句末标点 + 空白 + 大写起始"切分，切完还原缩写。
-    这样 `... and WebSRC (Chen et al., 2021); zero-shot ...` 不会被 `al.` 切断。
+    这样 `... and 某系统 (第一作者 et al., 2021); zero-shot ...` 不会被 `al.` 切断。
     """
     normalized = normalize_ws(text)
     if not normalized:

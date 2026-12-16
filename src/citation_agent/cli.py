@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 import requests
@@ -27,14 +28,16 @@ from .report.validators import validate_report
 from .schemas import EvidenceItem
 from .utils.env import load_env
 
+# 只探“能不能连通”，不指向任何真实论文/作者/ORCID。
+# 带实体 ID 的探针一旦那篇论文下架就会被误读成“数据源挂了”，也会把某篇具体论文写进代码。
 SOURCES = {
-    "dblp": "https://dblp.org/search/publ/api?q=WebSRC&format=json&h=1",
+    "dblp": "https://dblp.org/search/publ/api?q=test&format=json&h=1",
     "OpenAlex": "https://api.openalex.org/works?per-page=1",
-    "SemanticScholar": "https://api.semanticscholar.org/graph/v1/author/1390833791?fields=name",
+    "SemanticScholar": "https://api.semanticscholar.org/graph/v1/paper/search?query=test&limit=1",
     "Crossref": "https://api.crossref.org/works?rows=1",
-    "OpenCitations": "https://opencitations.net/index/api/v2/citations/doi:10.18653/v1/2021.acl-long.198",
-    "ORCID": "https://pub.orcid.org/v3.0/0000-0001-8687-4806/works",
-    "GitHub": "https://api.github.com/search/repositories?q=LGESQL&per_page=1",
+    "OpenCitations": "https://opencitations.net/index/api/v2/citation-count/doi:10.0000/0",
+    "ORCID": "https://pub.orcid.org/v3.0/expanded-search/?q=keyword%3Ascience&rows=1",
+    "GitHub": "https://api.github.com/rate_limit",
 }
 
 # 所有密钥/身份信息的唯一登记处：项目根 .env（模板见 .env.example，说明见 docs/api_setup.md）
@@ -95,7 +98,7 @@ def _probe_sources(quiet: bool = False) -> dict[str, int | str]:
 
 
 def _scholar_overrides(args: argparse.Namespace) -> dict:
-    """收集命令行里显式给出的学者字段；默认（不给）就是 configs/chenlu.yaml 里的陈露。"""
+    """收集命令行里显式给出的学者字段；不给就沿用配置文件里的学者（默认 configs/chenlu.yaml）。"""
     titles: list[str] = []
     whitelist_file = getattr(args, "whitelist_file", "") or ""
     if whitelist_file:
@@ -271,7 +274,71 @@ def _cmd_republish(args: argparse.Namespace) -> int:
     )
     (run / "dashboard.html").write_text(html, encoding="utf-8")
     print(f"看板已重渲染: {run / 'dashboard.html'}")
+    if not args.report:
+        return 0
+    _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, args.config)
+    print(f"报告已重渲染: {run / 'report.md'}、{run / 'report.html'}")
     return 0
+
+
+def _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, config_path):
+    """用当前模板与当前代码重渲染 report.md / report.html。
+
+    只重排已有产物，不重新抓取、不改判定；改动文案（例如身份核验措辞）后
+    不必再花十几分钟跑一遍网络。
+    """
+    from .config import load_config
+    from .report.html import markdown_to_html
+    from .report.publish import load_eval_reports
+    from .report.renderer import render_report, runtime_limitations
+    from .schemas import DecisionRecord
+
+    cfg = load_config(config_path)
+    project_root = Path(config_path).resolve().parent.parent
+    template = project_root / str(cfg.get("report.template", "src/citation_agent/report/template.md"))
+    decisions = []
+    path = run / "decisions.jsonl"
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            decisions.append(
+                DecisionRecord(
+                    decision_id=str(row.get("decision_id", "")),
+                    trigger=str(row.get("trigger", "")),
+                    observation=str(row.get("observation", "")),
+                    action=str(row.get("action", "")),
+                    before=str(row.get("before", "")),
+                    after=str(row.get("after", "")),
+                    phase=str(row.get("phase", "")),
+                    timestamp=str(row.get("timestamp", "")),
+                )
+            )
+    title = str(cfg.get("report.title", "学者引用影响力调研报告"))
+    text = render_report(
+        template,
+        meta={
+            "title": title,
+            "scholar": f"{profile.get('name', '')}（{profile.get('affiliation', '')}）",
+            "date": str(meta.get("date") or date.today().isoformat()),
+            "representative_count": str(len(representatives)),
+        },
+        representatives=representatives,
+        evidence=evidence,
+        coverage=coverage,
+        decisions=decisions,
+        sources=sources,
+        limitations=runtime_limitations(evidence, coverage),
+        eval_results=load_eval_reports(cfg, project_root) or None,
+        ecosystem=json.loads((run / "ecosystem.json").read_text(encoding="utf-8"))
+        if (run / "ecosystem.json").is_file()
+        else {},
+        ablation=None,
+    )
+    (run / "report.md").write_text(text, encoding="utf-8")
+    (run / "report.html").write_text(markdown_to_html(text, title=title), encoding="utf-8")
 
 
 def _evidence_from_csv_row(row: dict[str, str]) -> EvidenceItem:
@@ -339,12 +406,12 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def _add_scholar_arguments(parser: argparse.ArgumentParser) -> None:
-    """换学者用的覆盖参数：不给任何一项就沿用配置文件（默认陈露）。"""
+    """换学者用的覆盖参数：不给任何一项就沿用配置文件里的学者。"""
     group = parser.add_argument_group("学者覆盖（默认沿用配置文件）")
-    group.add_argument("--scholar", default="", help="学者姓名，如 --scholar 陈露")
+    group.add_argument("--scholar", default="", help="学者姓名（中文或英文），如 --scholar Zhang San")
     group.add_argument("--homepage", default="", help="学者主页或学院教师页 URL")
     group.add_argument("--affiliation", default="", help="任职机构，用于同名消歧")
-    group.add_argument("--orcid", default="", help="ORCID，如 0000-0001-8687-4806")
+    group.add_argument("--orcid", default="", help="ORCID，格式 0000-0000-0000-000X（可从 ORCID 页面复制）")
     group.add_argument("--variant", action="append", default=[], help="英文/其他署名词形，可重复")
     group.add_argument("--year-from", type=int, default=None, help="调查起始年份")
     group.add_argument("--year-to", type=int, default=None, help="调查截止年份")
@@ -352,7 +419,7 @@ def _add_scholar_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _cmd_new_scholar(args: argparse.Namespace) -> int:
-    """为另一位学者生成独立配置，不动 configs/chenlu.yaml（默认仍是陈露）。"""
+    """为另一位学者生成独立配置，不动默认配置文件。"""
     import re
 
     import yaml
@@ -410,7 +477,7 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
     }
     header = (
         f"# 由 `citation-agent new-scholar` 生成：{name}\n"
-        "# 默认学者仍是 configs/chenlu.yaml 里的陈露，本文件是独立档案。\n"
+        "# 默认学者仍取默认配置文件，本文件是独立档案。\n"
         "# 运行期按 scholar 的姓名/主页/ORCID 与 collection 的年份范围实时抓取；\n"
         "# 代表作由程序从抓到的发表记录里筛选，不在配置中预先指定篇目。\n\n"
     )
@@ -505,6 +572,27 @@ def _cmd_cache(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review_report(args: argparse.Namespace) -> int:
+    """把人工回填的结论收成一份独立记录：改判条目逐条列出，并注明理由。"""
+    from .report import manual_review
+
+    run = Path(args.run)
+    if not run.is_dir():
+        print(f"{run} 不是目录", file=sys.stderr)
+        return 2
+    rows = manual_review.read_sheet(run)
+    text = manual_review.render_markdown(rows)
+    target = run / manual_review.REPORT_NAME
+    target.write_text(text, encoding="utf-8")
+    stats = manual_review.summarize(rows)
+    print(f"已写出 {target}")
+    print(
+        f"证据 {stats['total']} 条：维持 {stats['kept']}、改判 {stats['changed']}、"
+        f"其他表述 {stats['other']}、未回填 {stats['pending']}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # 先加载 .env：LLM/S2/OpenAlex 的密钥都在环境变量里读，不加载就等于没配
     load_env()
@@ -589,7 +677,18 @@ def main(argv: list[str] | None = None) -> int:
         default="configs/chenlu.yaml",
         help="运行配置，用于补齐旧运行目录缺失的评测报告",
     )
+    republish_parser.add_argument(
+        "--report",
+        action="store_true",
+        help="同时用当前模板重渲染 report.md / report.html（只改文案、不重跑抓取时用）",
+    )
     republish_parser.set_defaults(func=_cmd_republish)
+
+    review_parser = sub.add_parser(
+        "review-report", help="回收人工复核表 review_evidence.csv，生成人工复核记录.md"
+    )
+    review_parser.add_argument("--run", required=True, help="运行目录，如 outputs/live_final_1216_v7")
+    review_parser.set_defaults(func=_cmd_review_report)
 
     args = parser.parse_args(argv)
     return args.func(args)

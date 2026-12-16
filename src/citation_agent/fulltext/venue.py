@@ -48,7 +48,7 @@ def arxiv_identifier(source: CitationSource) -> str:
 
 
 def acl_anthology_identifier(source: CitationSource) -> str:
-    """从 ACL DOI（``10.18653/v1/2021.acl-long.123``）取 Anthology 标识符。"""
+    """从 ACL DOI（``10.18653/v1/<年份>.<会议>-<编号>``）取 Anthology 标识符。"""
     if not source.doi:
         return ""
     match = _ACL_DOI.match(source.doi.strip())

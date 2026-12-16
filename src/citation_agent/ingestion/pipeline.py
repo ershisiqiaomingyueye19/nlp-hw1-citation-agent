@@ -9,6 +9,7 @@ from collections import Counter
 from ..utils.text import normalize_title
 from .disambiguation import (
     author_names,
+    bind_author_credit,
     check_pending,
     derive_collaborators,
     disambiguate,
@@ -62,6 +63,8 @@ def prepare(client, profile, config, record):
     check_pending(client, profile, decisions, options.get("crossref_checks", 10), record)
     confirmed = [d.paper for d in decisions if d.state == "confirmed"]
     match_missing_counts(client, confirmed, profile, options.get("title_lookups", 10), record)
+    # 上面两步可能给论文补进新的 authorship 明细，署名信息要在排序前统一重算一次。
+    bind_author_credit(profile, confirmed)
     reps, audit = select_across_sources(confirmed, config)
     record(
         trigger="代表作稳定性核验",
@@ -181,6 +184,7 @@ def write_collection(out, profile, config, client, decisions, reps, audit, pairs
                 "论文",
                 "年份",
                 "作者位次",
+                "通讯",
                 "会议项",
                 "方向项",
                 "综述",
@@ -198,6 +202,7 @@ def write_collection(out, profile, config, client, decisions, reps, audit, pairs
                     p.title,
                     p.year,
                     p.author_position,
+                    p.is_corresponding,
                     p.venue_tier,
                     p.focus_match,
                     p.is_review,

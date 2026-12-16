@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ..ingestion.representative import COMPONENT_LABEL
 from ..judgment.classifier import POSITIVE_CATEGORIES
 from ..schemas import CitationSource, DecisionRecord, EvidenceItem, RepresentativePaper
 from ..utils.text import is_bibliography_evidence
@@ -97,8 +98,21 @@ def _identity_text(item: EvidenceItem) -> str:
     position = int(identity.get("position") or 0)
     evidence = str(identity.get("evidence_quote") or "")
 
-    if titles:
+    match = str(identity.get("titles_match") or "")
+    # 头衔能不能"计入"要看核验结果，不能只看有没有命中名册：
+    # unconfirmed/name_only 只是疑似，team_member 只是参与，都不算个人层面的知名学者背书。
+    title_counted = (
+        bool(titles)
+        and match in {"confirmed", "confirmed_manual"}
+        and relation in {"individual_positive", "team_work"}
+    )
+    if title_counted:
         head = f"头衔={'、'.join(titles)}（{_RELATION_LABEL.get(relation, relation)}，计入高影响力）"
+    elif titles:
+        head = (
+            f"头衔={'、'.join(titles)}（{_RELATION_LABEL.get(relation, relation)}，"
+            f"核对={match or '未核对'}，不计入高影响力）"
+        )
     elif relation == "coauthor_only":
         head = "目标学者本人参与该文（仅记参与，不计入个人评价）"
     else:
@@ -315,13 +329,18 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
 
 def representatives_table(representatives: list[RepresentativePaper]) -> str:
     rows = [
-        "| 论文 | 年份 | 被引 | 得分 | 扰动稳定性 | 是否入选 |",
-        "|---|---|---|---|---|---|",
+        "| 论文 | 年份 | 署名 | 被引 | 得分 | 扰动稳定性 | 是否入选 |",
+        "|---|---|---|---|---|---|---|",
     ]
     for item in representatives:
         paper = item.paper
+        role = "通讯" if getattr(paper, "is_corresponding", False) else {
+            "first": "一作",
+            "last": "末位",
+            "middle": "中间",
+        }.get(paper.author_position, "—")
         rows.append(
-            f"| {_cell(paper.title)} | {paper.year} | {paper.citation_count} | "
+            f"| {_cell(paper.title)} | {paper.year} | {role} | {paper.citation_count} | "
             f"{item.score:.2f} | {item.stability:.2f} | {'是' if item.selected else '否'} |"
         )
     return "\n".join(rows)
@@ -342,7 +361,9 @@ def representative_sections(
         items = [e for e in in_text if e.target_paper_id == paper.paper_id]
         stats = _rep_stats(items)
         conflict_refs = _conflict_refs(items)
-        components = "、".join(f"{k}={v:.2f}" for k, v in representative.components.items())
+        components = "、".join(
+            f"{COMPONENT_LABEL.get(k, k)}={v:.2f}" for k, v in representative.components.items()
+        )
         heading = f"### 4.{index} 《{paper.title}》（{paper.year}；被引 {paper.citation_count}）"
         basis = (
             f"- 筛选依据：score={representative.score:.2f}，"
@@ -460,7 +481,7 @@ def applicability(meta: dict[str, str], coverage: dict[str, int]) -> str:
     lines = [
         "- 引用方向：仅统计后续论文对代表作的引用（outgoing citations），不含参考文献方向的反向引用。",
         "- 材料范围：仅限可获取全文的文献；无全文来源记 no_fulltext，不推断用途，也不计入正向。",
-        "- 引用体例：方括号数字制（如 [12]）与作者-年份制（如 (Cao et al., 2021)）都处理；"
+        "- 引用体例：方括号数字制（如 [12]）与作者-年份制（如 (第一作者 et al., 2021)）都处理；"
         "作者-年份制要求姓氏与代表作首作者一致，否则不算命中。",
         "- 引用语境：只统计正文；落在 References/Bibliography 的命中单列附录，不计入单元与类别统计。",
         f"- 检索截止：{meta.get('date', '')}；只覆盖 {meta.get('representative_count', '0')} 篇代表作、"
@@ -757,7 +778,7 @@ def ecosystem_section(ecosystem: dict[str, Any] | None) -> str:
     lines += [
         "",
         "- 口径：GitHub 检索是按代表作方法名/数据集名做的**复用代理指标**，只说明仓库提到了该方法，"
-        "不等于代码来自作者；方法名本身是通用技术词时（如 AgentGraph）仓库数会混入同名噪声，"
+        "不等于代码来自作者；方法名本身是通用技术词时（如某通用技术词）仓库数会混入同名噪声，"
         "以“前列项目 + 星标”为准，仓库总数只作量级参考。"
         "托管平台不可达时记不可用，不用其他数字替代。",
     ]
@@ -795,7 +816,10 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "biblio_duplicates": "与正文重复、已从附录去掉的参考文献条目",
         "snippet_only": "仅有 S2 引用片段、未读正文（只作线索，不计证）",
         "s2_influential_sources": "S2 标记为具影响力的来源（用于排序）",
-        "titled_sources": "命中正式头衔的引用者（去重）",
+        "titles_registry_lists": "本轮实际核验的头衔名册份数",
+        "titles_registry_people": "名册覆盖的姓名数（合并去重后）",
+        "titled_sources": "命中头衔且机构已核对的引用者（去重）",
+        "titled_name_only": "名册命中但机构没核对上（疑似，单列，不计入上一行）",
         "highly_cited_sources": "高被引引用者（h-index ≥ 40 且锚点 ≥ medium）",
         "s2_intent_compared": "与 S2 意图标签可比的证据条数",
         "s2_intent_agree": "其中与 S2 标签一致的条数",
@@ -830,7 +854,7 @@ def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str
         return (
             "本次运行未形成可判定的证据条目。候选池里没有论文能同时对上姓名与机构，"
             "系统没有用同名者的论文或任何本地资料来补足。"
-            "建议补充 ORCID、教师主页 URL，或把机构写成接口里的英文名（如 Tsinghua University）后重跑。"
+            "建议补充 ORCID、教师主页 URL，或在配置里补上机构的英文名/缩写别名后重跑。"
         )
     parts = [
         f"本次在正文命中 {coverage.get('in_text_evidence', len(evidence))} 处引用，"
