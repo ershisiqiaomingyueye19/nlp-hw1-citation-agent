@@ -249,7 +249,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 - **图例可当筛选器**：点击任一颜色图例只看该性质，括号里是节点数；再点一次取消。
 - **右侧"高影响力引用者"榜**：把图上最难读的信息列成条目（按已核验头衔 > S2 影响力 > h-index 排序），点任一条只看它名下的证据，再点取消。
 - **点节点 = 筛证据**：点外环节点筛选该来源的证据并跳到证据区，点圆心筛选该代表作；证据卡上的黄色高亮是已核验短引，"溯源到原文"直达 DOI / arXiv / OpenAlex。
-- **系统评测**：只放一条主口径（真实 PDF 语境的 34 条人工标注），给出 macro-F1、95% 区间、短引忠实度与三维准确率；分类别列精确率/召回率/F1，没有标注样本的类别显示"—"而不是 0。
+- **系统评测**：只放一条主口径（真实 PDF 语境的 46 条人工标注），给出 macro-F1、95% 区间、短引忠实度与三维准确率；分类别列精确率/召回率/F1，没有标注样本的类别显示"—"而不是 0。支持通过 `--external NAME:PATH` 加载 SciCite / ACL-ARC 等公开数据集做外部对照。
 - 页面不写原理性长文；要改口径或写报告时看 `docs/methodology.md`，要改样式看 `src/citation_agent/report/render/dashboard.py`。
 
 ### 4.4 缓存与"精确位置"的口径
@@ -422,7 +422,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 | LLM 判定 + 短引校验 | 已实现；短引失败自动降级 `unclear` |
 | 身份核验 | 已实现：第一+末位作者都查；S2 ORCID 优先，ORCID 需通过 display_name 逐位匹配 + paperCount≥1 校验才给 high；机构别名表匹配（含上海交通大学/SJTU，不做子串包含）；作者重叠 ≥3 为高置信；只查可用 `max_identity_calls`，不抢引文预算 |
 | 高影响力引用者口径 | 只有 `individual_positive`（个人明确评价）与 `team_work`（团队工作）进高影响力；`coauthor_only`（仅共同署名）单列且不计入；未核验只列来源编号 |
-| 评测 | `citation-agent evaluate` 输出每类 P/R、混淆矩阵、bootstrap 95% CI；支持多标注集并排（真实 PDF 语境集为主集，模板自造集仅作管线自检）；支持 SciCite / ACL-ARC 映射 |
+| 评测 | `citation-agent evaluate` 输出每类 P/R、混淆矩阵、bootstrap 95% CI；支持多标注集并排（真实 PDF 语境集为主集，模板自造集仅作管线自检）；支持 SciCite / ACL-ARC 等公开数据集外部对照（`--external NAME:PATH`，输出独立分区报告） |
 | 消融 | `--ablations` 一键跑：去章节脚手架 / 只给引用句 / 关键词基线对照，写 `ablation_report.json` |
 | 复核与投票 | 已实现：四类正向/复用证据二次审查；复核失败标 `skipped` 并记“复核未执行”；`vote_samples > 1` 启用多次采样投票 |
 | 报告一致性与编号回查 | 已实现，`validation.json` 必须为 `ok: true`；正文/附录编号集合双向核对，编号连续；摘要/覆盖表/正文统一由支持单元导出 |
@@ -483,27 +483,28 @@ unclear        = 证据不足 / 短引校验失败
 | 采集 | 去重后召回 | ≥90% | S2 和 OpenAlex 合并后，逐篇对照 OpenCitations 的同期 DOI 子集 |
 | 全文 | 命中率 | ≥70% | 依赖真实 OA 链接 |
 | 锚定 | 引用句定位准确率 | ≥80% | 合成 TEI 通过；真实 PDF 走关键词降级，**未人工抽检 30 条**，不能声称达标 |
-| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（34 条）：接交大 `deepseek-chat` **0.5752**，CI [0.416, 0.875]，短引忠实度 1.0；同一 batch 的关键词基线 0.1143，CI [0.040, 0.208]。模板自造集 0.7454 仅作管线自检，不代表真实质量 |
-| 判定 | 计入类精确率 | ≥80% | LLM 模式：data_reuse P=1.000、background P=0.833、comparison P=0.800；method_adopt/negative 在真实集支持为 0，无从计算 |
+| 判定 | macro-F1 | 60–75 正常 | 真实 PDF 语境集（46 条）：接交大 `deepseek-chat` **0.5752**（34 条时，12-17 扩充前），CI [0.416, 0.875]，短引忠实度 1.0；关键词基线 0.1603（46 条）。模板自造集 0.7454 仅作管线自检，不代表真实质量 |
+| 判定 | 计入类精确率 | ≥80% | LLM 模式：data_reuse P=1.000、background P=0.833、comparison P=0.800（34 条时）；12-17 扩充后 method_adopt/negative 有样本，待 LLM 模式重评 |
 
 评测数据说明：
 
-- `examples/eval/gold_pdf_contexts.jsonl`（34 条，**真实 PDF 语境**，主集）：从 44 篇可读被引文献正文定位得到，类别分布 background 15 / data_reuse 9 / comparison 7 / result_positive 2 / method_extend 1，method_adopt、negative、unclear 为 0。这是报告第六节的主集。
+- `examples/eval/gold_pdf_contexts.jsonl`（46 条，**真实 PDF 语境**，主集）：从已下载被引文献正文定位得到，类别分布 background 19 / data_reuse 13 / comparison 4 / method_adopt 2 / negative 6 / result_positive 1 / method_extend 1。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
 - 最近一次完整在线运行：`outputs/live_final_1216_v11`（接交大 `deepseek-chat`，3 篇代表作 / 164 次取全文尝试 / 141 篇成功 / 72 篇定位 / 98 条证据，精确短引 36 条、正向支持 4 条、已确认 Fellow 3 位，`validation_ok=true`），看板与报告同目录。三篇代表作的证据分布为 LGESQL 47 条、SciEval 30 条、Schema-Guided DST 21 条。第三篇（AAAI 2020）此前只有 5 条，原因是引用者普遍只写 `SST [6]` 或 `(Chen et al., 2020)`，而旧版定位只认标题词；补上“引用简称反推 + 作者—年份 + 书目整段回退”后升到 21 条，其中 16 条由简称通路命中、10 条由作者—年份通路命中。
 
 ```bash
 # 主集评测 + 消融
 citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outputs/eval_pdf_gold --heuristic --ablations
-# 外部数据集（仓库不含其数据）：从 AllenAI 下载 SciCite 的 train/dev/test.jsonl 后直接指向即可
-# 字段名 string / intent / sectionName 与 text / label / section_title 两种写法都能读
-citation-agent evaluate --gold data/scicite/dev.jsonl --mapping scicite --out outputs/eval_scicite
+# 外部数据集对照（输出独立分区报告，不与主集混比）：
+# --external 可重复，格式 NAME:PATH，NAME 须匹配已注册映射（scicite / aclarc）
+citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --external scicite:data/scicite/dev.jsonl --out outputs/eval_pdf_gold --heuristic
 ```
 
-已跑出的消融（真实主集，关键词模式，均在修订后 gold 上重跑）：baseline 0.1143 / no_window 0.1323 / no_section 0.1143。
-`no_section` 与 baseline 相同是数据性质导致的——真实集 34 条的 `section_title` 全为空，章节脚手架在这份 gold 上无从消融；要测这一项必须先回填章节标题（接 GROBID 或人工补标）。
+已跑出的消融（真实主集，关键词模式）：baseline 0.1603（46 条）。扩充后新增的 12 条覆盖 negative、method_adopt 等此前缺失类别，heuristic 基线 macro-F1 从 0.1143 升至 0.1603。
 
 > 2026-12-13 修了四条 gold 的句界（G010/G026 补上评价对象与结果句、G019 改锚到 p.14 真正点名 WebSRC 的实验设置、G030 裁掉跨双栏残句），category 一条未改。修完关键词基线的 data_reuse 命中从 6 条降到 5 条（G019 的新句子不含 heuristic 依赖的 "dataset/webpage" 词），macro-F1 因此从 0.1333 落到 0.1143。这是按真实引用句计分的结果，不再回到旧值。
+
+> 2026-12-17 复核了 34 条 gold 的标签正确性（6 条修正：G010 result→background、G022/G029/G033 data→method/comparison、G030/G031 comparison→method_adopt），并从已下载 PDF 中新增 12 条真实引用语境（G035–G046），覆盖此前缺失的 negative（6 条）、method_adopt（2 条）、method_extend（1 条）类别。主集从 34 条扩到 46 条，heuristic 基线 macro-F1 从 0.1143 升至 0.1603。
 
 ## 10. 三人纵切分工
 
