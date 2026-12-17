@@ -19,11 +19,11 @@ dependencies = [
 
 [project.optional-dependencies]
 pdf = ["PyMuPDF>=1.24"]
-dev = ["pytest>=8.0", "ruff>=0.12,<0.13"]
+dev = ["pytest>=8.0,<10", "ruff>=0.12,<0.13"]
 
 [project.scripts]
 citation-agent = "citation_agent.cli:main"
-citation-dashboard = "citation_agent.dashboard_view:main"
+citation-dashboard = "citation_agent.web:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
