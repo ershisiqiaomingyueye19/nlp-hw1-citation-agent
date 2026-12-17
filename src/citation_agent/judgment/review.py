@@ -47,10 +47,19 @@ def apply_review(
     from ..ingestion.budget import BudgetExceeded
 
     try:
-        payload = llm.chat_json(
-            REVIEW_SYSTEM,
-            review_user_prompt(judgment.quote, judgment.category, bundle.text),
-        )
+        # 并发复核时不能用共享的 last_cache_hit 判断本次是否命中缓存
+        chat_meta = getattr(llm, "chat_json_meta", None)
+        if callable(chat_meta):
+            payload, _review_cached = chat_meta(
+                REVIEW_SYSTEM,
+                review_user_prompt(judgment.quote, judgment.category, bundle.text),
+            )
+        else:
+            payload = llm.chat_json(
+                REVIEW_SYSTEM,
+                review_user_prompt(judgment.quote, judgment.category, bundle.text),
+            )
+            _review_cached = bool(getattr(llm, "last_cache_hit", False))
     except BudgetExceeded:
         raise
     except Exception as exc:
@@ -67,7 +76,7 @@ def apply_review(
             )
         return judgment
 
-    cached = bool(getattr(llm, "last_cache_hit", False))
+    cached = _review_cached
     cited_object = str(payload.get("cited_object", "") or "").strip().lower()
     relation_check = _truthy(payload.get("relation_check"), default=True)
     quote_complete = _truthy(payload.get("quote_complete"), default=True)

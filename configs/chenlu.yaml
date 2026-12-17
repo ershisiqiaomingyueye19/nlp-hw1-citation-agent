@@ -45,6 +45,18 @@ llm:
   model: deepseek-chat
   timeout: 120
   temperature: 0.0
+  # 客户端限速（只管"什么时候发"，不改任何一次判定的输入输出）：
+  # 实测该端点持续只能吃约 12–13 次/分钟——3 路齐发立刻 429；2 路齐发短突发也会撞，
+  # 撞完不管怎么降档，稳态都还是 12–13 次/分钟。说明配额是按分钟计的，堆线程没用。
+  # 所以直接按配额发：max_requests_per_minute=11（约 5.45s 一次），从第一发就不撞墙。
+  # max_inflight 是在飞上限（只用来重叠等待，2 就够），连续 20 次成功后最多抬到
+  # max_inflight_ceiling；真撞了 429 就全体共享冷却（cooldown_cap 秒封顶）并降档。
+  max_requests_per_minute: 11
+  max_inflight: 2
+  max_inflight_ceiling: 3
+  cooldown_cap: 20.0
+  # 只想手动设起跑间隔时用 min_interval（秒），给了上面每分钟上限就以它折算的间隔为准。
+  min_interval: 0.5
 
 collection:
   # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
@@ -113,6 +125,13 @@ judgment:
   positive_vote_samples: 3
   # 短引未覆盖完整句或含省略号时，正向类别降级为 unclear，防止半句支撑强势结论。
   require_quote_complete: true
+  # 判定并发：串行时一轮 42 分钟里约 39 分钟只是在等模型回包（deepseek-chat 约 5–10s/次）。
+  # 这里 6 路只是"判定线程数"，真正的出口速率由下面 llm 段的客户端限速器管：
+  # 该端点实测持续只吃 ~12–13 次/分钟（3 路齐发立刻 429），所以线程多不等于请求多。
+  # 证据仍按来源顺序回收、编号与内容不变。
+  # parallel_window 是"同时在飞的来源数"，超出就先收队首，避免内存里堆满未落盘证据。
+  max_workers: 6
+  parallel_window: 6
 
 # 高声望引用者预筛：下载预算有限（160 篇），取全文前先用本地头衔名册 + 作者 ID 计量重排。
 # priority_citers 为可选的优先引用者姓名列表（scholar.priority_citers），留空表示不预设名单。
@@ -120,6 +139,11 @@ retrieval:
   prestige_enabled: true
   high_prestige_quota: 8        # 每篇代表作最多少条高声望来源被稳定前置
   author_lookup_max: 60         # 按 author id 查 OpenAlex/S2 计量的最大次数（计 max_identity_calls）
+  # 取全文并发：下载、GROBID 解析、定位、身份核验都在这条线上。
+  # 并发只把"等网络/等解析"重叠起来——请求速率仍由 HttpClient 的按域名限速器控制
+  # （S2 匿名池 1 RPS、OpenAlex 礼貌池同理），不会因为并发把站点打出 429。
+  # GROBID 在本机跑 4 线程解析不会拖垮机器；调到 1 即退回逐篇串行。
+  max_workers: 3
 
 identity:
   # 头衔名单不随仓库分发：给 URL 时程序运行时下载并缓存；留空则只用动态声望(h-index)核验。

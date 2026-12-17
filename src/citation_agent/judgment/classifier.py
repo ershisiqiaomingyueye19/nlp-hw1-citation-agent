@@ -267,7 +267,13 @@ def _llm_judgment(
     from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
 
     system = _fallback_classify_system() if relaxed_quote else CLASSIFY_SYSTEM
-    payload = llm.chat_json(system, classify_user_prompt(bundle))
+    # 并发判定时 last_cache_hit 会被别的线程覆盖，优先用 chat_json_meta 的返回值标记 provenance
+    chat_meta = getattr(llm, "chat_json_meta", None)
+    if callable(chat_meta):
+        payload, classify_cached = chat_meta(system, classify_user_prompt(bundle))
+    else:
+        payload = llm.chat_json(system, classify_user_prompt(bundle))
+        classify_cached = bool(getattr(llm, "last_cache_hit", False))
     labels = _validate_labels(payload)
     quote = str(payload.get("quote", "")).strip()
     if labels is None or not quote:
@@ -302,7 +308,7 @@ def _llm_judgment(
         extra={
             "cited_object": cited_object,
             "quote_complete": quote_complete,
-            "classify_cached": bool(getattr(llm, "last_cache_hit", False)),
+            "classify_cached": classify_cached,
         },
     )
 

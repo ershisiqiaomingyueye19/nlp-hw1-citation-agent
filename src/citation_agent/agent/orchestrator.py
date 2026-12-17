@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +64,31 @@ from .stages.judge import reset_online_cache, stage_judge_point
 from .stages.locate import stage_locate
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+@dataclass
+class _PreparedSource:
+    """一条来源"取全文 → 定位 → 身份核验"的结果。
+
+    并发改造的关键约束：这个阶段会写三种共享状态（决策日志、覆盖统计、名单外列表）。
+    为了既提速又不让日志顺序随线程调度漂移，阶段内只把要说的话攒进 `records`、
+    把计数攒进 `coverage`，由主线程按来源顺序统一补记。
+    """
+
+    target: Any
+    source: Any
+    # ready=有可判定语境；no_fulltext=五跳都没拿到正文；mismatch=下到的不是这篇；
+    # budget=取全文时预算耗尽（由主线程收口）
+    status: str = "ready"
+    points: list[Any] = field(default_factory=list)
+    document: Any = None
+    identity: Any = None
+    unverified: bool = False
+    # 墙钟不足、跳过了在线作者档案查询（由主线程汇总成一条决策，避免每个来源各记一次）
+    wall_skip: bool = False
+    snippet_lead: dict[str, Any] | None = None
+    records: list[dict[str, Any]] = field(default_factory=list)
+    coverage: dict[str, int] = field(default_factory=dict)
 
 
 class CitationAgent:
@@ -172,6 +200,11 @@ class CitationAgent:
                 budget_spend=self.budget.spend,
                 cache=self.llm_cache,
                 cache_only=self.llm_mode == "cache-only",
+                max_inflight=int(self.config.get("llm.max_inflight", 3)),
+                min_interval=float(self.config.get("llm.min_interval", 0.4)),
+                inflight_ceiling=int(self.config.get("llm.max_inflight_ceiling", 5)),
+                cooldown_cap=float(self.config.get("llm.cooldown_cap", 20.0)),
+                max_requests_per_minute=float(self.config.get("llm.max_requests_per_minute", 0) or 0) or None,
             )
 
     # ---------- 学者与代表作 ----------
@@ -269,6 +302,252 @@ class CitationAgent:
                 phase="preflight",
             )
 
+    def _prepare_source(
+        self,
+        target: Any,
+        source: Any,
+        *,
+        fixture_path: str | None,
+        aliases: tuple[str, ...] | list[str],
+        min_similarity: float,
+        year_tolerance: int,
+        max_points_per_source: int,
+        identity_cache: dict[str, Any],
+        profile: ScholarProfile,
+        identity_fixture: dict[str, dict[str, Any]],
+        title_registry: dict[str, list[dict[str, str]]],
+        affiliation_overrides: dict[str, str],
+    ) -> _PreparedSource:
+        """取全文 → 解析 → 定位 → 身份核验，返回"待判定语境"。
+
+        在取全文池里执行：只读共享缓存/预算/限速器，写操作全部攒进返回值的
+        `records` 与 `coverage`，由主线程按来源顺序补记（日志与计数不会随调度漂移）。
+        """
+        prepared = _PreparedSource(target=target, source=source)
+        cov = prepared.coverage
+        # stage_locate 用 += 记账，先给这两个键归零（主线程合并时再累加）
+        cov["cited_but_no_context"] = 0
+        cov["located"] = 0
+
+        def note(**kwargs: Any) -> None:
+            prepared.records.append(dict(kwargs))
+
+        cov["fulltext_attempted"] = 1
+        try:
+            result = self.resolver.resolve(source, fixture_path=fixture_path)
+        except BudgetExceeded:
+            # 预算耗尽必须整体收口：交给主线程判定并停轮，不在这里吞掉
+            raise
+        except Exception as exc:  # noqa: BLE001 - 单篇失败不能拖垮整轮
+            result = FulltextResult(
+                source_id=source.source_id,
+                status="no_fulltext",
+                reason_codes=[f"resolver_error:{type(exc).__name__}"],
+            )
+            note(
+                trigger="取全文异常",
+                observation=f"{source.source_id} {type(exc).__name__}: {exc}"[:200],
+                action="该来源记 no_fulltext，继续下一篇",
+                before="待判定",
+                after="用途未知",
+                phase="retrieve",
+            )
+
+        if result.status != "fulltext":
+            prepared.status = "no_fulltext"
+            cov["no_fulltext"] = 1
+            # 五跳都失败时，S2 的引用片段只能当“线索”，不能替代正文：
+            # 单列成 snippet_leads，既不进证据表也不进正向统计，
+            # 报告里明说“有片段、未读正文”，避免把摘要措辞当成正文评价。
+            if source.s2_contexts:
+                cov["snippet_only"] = 1
+                prepared.snippet_lead = {
+                    "source_id": source.source_id,
+                    "title": source.title,
+                    "year": source.year,
+                    "doi": source.doi,
+                    "url": source.url,
+                    "intents": list(source.s2_intents),
+                    "influential": bool(source.s2_influential),
+                    "snippets": list(source.s2_contexts)[:3],
+                    "reason_codes": list(result.reason_codes or []),
+                    "note": "仅有 S2 引用片段，未取得正文，不参与正向证据统计",
+                }
+            note(
+                trigger="全文获取五跳失败",
+                observation=f"{source.source_id} 失败原因码: {result.reason_codes}",
+                action=(
+                    "标记 no_fulltext；有 S2 片段则列入线索表（不计证），不推断引用用途"
+                    if source.s2_contexts
+                    else "标记 no_fulltext，不进入判定，也不推断引用用途"
+                ),
+                before="待判定",
+                after="用途未知（仅有片段）" if source.s2_contexts else "用途未知",
+                phase="retrieve",
+            )
+            return prepared
+
+        cov["fulltext_success"] = 1
+        cached_hit = next(
+            (a for a in result.attempts if a.strategy in {"cache", "tei_cache"}), None
+        )
+        if cached_hit is not None:
+            cov["fulltext_cache_hits"] = 1
+            note(
+                trigger="复用本地已下载全文",
+                observation=(
+                    f"{source.source_id} 命中 data/fulltext 缓存"
+                    + ("（PDF + 已解析 TEI）" if cached_hit.strategy == "tei_cache" else "")
+                    + "，且文首标题一致"
+                ),
+                action="直接复用，跳过五跳下载与 GROBID 重解析（不消耗下载预算）",
+                before="重新下载并重新解析",
+                after="缓存复用",
+                phase="retrieve",
+            )
+        successful_url = next((a.url for a in result.attempts if a.status == "success"), "")
+        if not self.offline:
+            mark_read_version(source, successful_url)
+        document = load_document(result.path, source.source_id)
+        # 下到的可能不是这篇论文：S2 的 openAccessPdf 有时指向会议整卷或同作者另一篇。
+        # 文首找不到标题就先判为错件，继续下一篇——否则会拿别人的正文去"定位引用"，
+        # 既产出不了证据，又白花解析与判定预算。
+        if source.title and not (
+            title_in_head(source.title, document.text)
+            or title_in_head(source.title, getattr(document, "title", ""))
+        ):
+            prepared.status = "mismatch"
+            cov["pdf_mismatch"] = 1
+            note(
+                trigger="下载到的 PDF 与来源标题不符",
+                observation=f"{source.source_id} 文首未出现标题「{source.title[:40]}」",
+                action="判为错件，不进定位与判定；该来源记为无可用全文",
+                before="按成功全文处理",
+                after="错件（pdf_mismatch）",
+                phase="retrieve",
+            )
+            return prepared
+
+        points = stage_locate(
+            document, target, cov,
+            min_similarity=min_similarity,
+            year_tolerance=year_tolerance,
+            aliases=aliases,
+        )
+        # 方括号制与作者-年份制分开计：两者都不核对参考文献条目，
+        # 但定位靠的信号不同，混在一个数字里说不清为什么"近似"。
+        cov["keyword_located"] = sum(1 for point in points if point.match_method == "keyword")
+        cov["author_year_located"] = sum(
+            1 for point in points if point.match_method == "keyword_author_year"
+        )
+        # 简称补召回与“纯作者—年份”两条新通路单列，便于说明改动带来的增量
+        cov["alias_located"] = sum(
+            1 for point in points if point.match_method.startswith("keyword_alias")
+        )
+        cov["author_year_ref_located"] = sum(
+            1 for point in points if point.match_method.startswith("author_year_ref_title")
+        )
+        if points and len(points) > max_points_per_source:
+            kept = points[:max_points_per_source]
+            note(
+                trigger="单篇文献命中过多引用语境",
+                observation=f"{source.source_id} 命中 {len(points)} 处，保留前 {len(kept)} 处",
+                action="同一来源最多留 N 条证据单元，避免一篇文献的自由度吃掉整个证据表",
+                before=f"{len(points)} 条",
+                after=f"{len(kept)} 条（其余仍计入定位数，不判定）",
+                phase="judge",
+            )
+            points = kept
+        # 参考文献条目在送 LLM 之前就拦掉：这类片段只有作者、刊名、卷号、页码，
+        # 没有"采用/比较/评价"可言，送判定只会稳定产出 unclear，白花一次调用，
+        # 还会让决策日志里堆满"证据不足"（看起来像判定器失灵）。
+        if points:
+            kept_points: list[Any] = []
+            dropped = 0
+            for point in points:
+                cp = getattr(point, "point", point)  # 兼容 ContextBundle / CitationPoint
+                sentence = getattr(cp, "sentence", "") or ""
+                section = getattr(cp, "section_title", "") or ""
+                if (
+                    is_bibliography_evidence(section, sentence)
+                    or is_title_only_quote(sentence, target.title)
+                    # 条目里带着完整标题、却没有谓语：参考文献页被拆行后的碎片
+                    or (
+                        looks_like_reference_entry(sentence)
+                        and title_in_head(
+                            target.title, sentence, head_chars=max(len(sentence), 1)
+                        )
+                    )
+                ):
+                    dropped += 1
+                    continue
+                kept_points.append(point)
+            if dropped:
+                cov["bibliography_prefiltered"] = dropped
+                note(
+                    trigger="参考文献条目提前拦截",
+                    observation=f"{source.source_id} 有 {dropped} 处命中落在书目串上",
+                    action="不送 LLM 判定，直接按附录条目处理（不进证据表、不进类别统计）",
+                    before=f"{len(points)} 处待判定",
+                    after=f"{len(kept_points)} 处送判定",
+                    phase="judge",
+                )
+                points = kept_points
+
+        # 身份核验：每个来源只查一次（跨代表作复用缓存）
+        cache_key = source.source_id
+        identity = identity_cache.get(cache_key)
+        if identity is None:
+            from .stages.judge import _verify_identity_cached
+
+            # 首页文本用于机构比对：作者单位几乎总在第一页，
+            # 拿它核"名单上的同名者"是否真是这篇引用文献的作者。
+            first_page = " ".join(
+                sent.text for sent in document.sentences if sent.page <= 1
+            ) or document.text[:3000]
+            # 墙钟所剩不多时不再做在线作者档案查询：
+            # 姓名检索会 404 → OpenAlex 兜底 → 429 退避，能把剩余预算全吃掉，
+            # 结果反而一条证据都判不出来。此时只用文献作者名单 + 本地头衔名单。
+            wall_left = self._wall_left()
+            online_identity = wall_left is None or wall_left > 90
+            if not online_identity:
+                prepared.wall_skip = True
+            identity = _verify_identity_cached(
+                source,
+                offline=self.offline,
+                openalex=self.openalex if online_identity else None,
+                s2=self._s2_for_identity if online_identity else None,
+                target_scholar=profile.name,
+                target_names=profile.name_variants,
+                target_authors=target.authors,
+                target_affiliation=profile.affiliation,
+                external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
+                registry=title_registry,
+                record_fn=note,
+                first_page_text=first_page,
+                affiliation_overrides=affiliation_overrides,
+            )
+            identity_cache[cache_key] = identity
+            # 名单上有同名的人、但引用文献首页找不到其机构：可能是同名陌生人，
+            # 也可能是本人换过单位。按作业要求宁可不算，也不写成正面证据。
+            if identity.titles and identity.titles_match == "unconfirmed":
+                note(
+                    trigger="引用者身份同名待核",
+                    observation=(
+                        f"{source.source_id} 的作者 {identity.name} 与名单"
+                        f"「{'、'.join(identity.titles)}」同名，但该机构未出现在文献首页"
+                    ),
+                    action="头衔记为待核，不计入高影响力证据，留待人工核对机构",
+                    before="按姓名命中头衔",
+                    after="同名待核（不计入）",
+                    phase="identity",
+                )
+        prepared.identity = identity
+        prepared.document = document
+        prepared.points = points
+        prepared.unverified = identity.relation == "unverified"
+        return prepared
+
     def run(self, *, collect_only: bool = False, replay: str | Path | None = None) -> dict[str, Any]:
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
@@ -335,7 +614,14 @@ class CitationAgent:
                 "本系统不读取任何预置语料，论文与引文必须由程序运行时下载"
             )
         cache = (Path(replay) if replay else self.output_dir) / "cache"
-        client = SnapshotClient(self.http, self.budget, cache, replay=bool(replay))
+        # 共享快照库：跨轮复用同一份"真实响应"。之前快照只留在本轮输出目录，
+        # cache-only 轮必然空库，旧代码于是偷偷联网补请求（"不联网"名不副实）。
+        shared_cache = resolve(self.config.get("snapshots_dir", "data/snapshots"))
+        client = SnapshotClient(
+            self.http, self.budget, cache, replay=bool(replay), shared=shared_cache
+        )
+        # 留住实例：cache_usage 要报"检索请求真的发了多少、复用了多少旧快照"
+        self._snapshot_client = client
         decisions, representatives, audit = prepare(client, profile, self.config, self._record)
         pending = sum(d.state == "pending" for d in decisions)
         if pending:
@@ -474,7 +760,6 @@ class CitationAgent:
             self.config.get("judgment.max_consecutive_no_evidence")
             or self.config.get("judgment.max_consecutive_no_new", 10)
         )
-        no_new_streak = 0
         stopped_on_material_gap = False
         # 已尝试过的 (代表作, 来源)，用于判断"剩余候选里还有没有值得读的"
         attempted: set[tuple[str, str]] = set()
@@ -522,39 +807,104 @@ class CitationAgent:
                 after="跨代表作轮转，保证每篇都有证据或明确的失败原因",
                 phase="retrieve",
             )
-        for target, sources in work_pairs:
-            if self._budget_stopped(budget_interrupted) or stopped_on_material_gap:
-                break
-            for source in sources:
+        # 两级流水线：抓取/解析（等网络 + CPU）与判定（等模型回包）是两种互不相干的等待。
+        # 串行跑时后者把前者的时间整段浪费掉——实测一轮 42:41 里有约 39 分钟只是在等 LLM 回包。
+        # 现在拆成两个池：
+        #   · 取全文池：下载、GROBID 解析、定位、身份核验。并发只是把"等待"重叠起来，
+        #     请求速率仍由 HttpClient 按域名串行放行（_throttle 锁），不会把站点打出 429；
+        #   · 判定池：只送已定位的语境，并发上限可配。
+        # 回收严格按来源顺序：证据编号与决策日志顺序和串行跑法一致，产物内容不随调度变化。
+        judge_workers = max(1, int(self.config.get("judgment.max_workers", 6)))
+        judge_window = max(1, int(self.config.get("judgment.parallel_window", 6)))
+        retrieval_workers = max(1, int(self.config.get("retrieval.max_workers", 3)))
+        if judge_workers == 1:
+            judge_window = 1
+        tasks: list[tuple[Any, Any]] = [
+            (task_target, task_source)
+            for task_target, task_sources in work_pairs
+            for task_source in task_sources
+        ]
+        retrieval_pool = ThreadPoolExecutor(max_workers=retrieval_workers, thread_name_prefix="fulltext")
+        judge_pool = ThreadPoolExecutor(max_workers=judge_workers, thread_name_prefix="judge")
+        lookahead = max(retrieval_workers * 2, 2)
+        prepared_futures: dict[int, Any] = {}
+        pending: deque[dict[str, Any]] = deque()
+        source_deltas: list[int] = []
+
+        def _submit_retrieval(index: int) -> None:
+            if index >= len(tasks):
+                return
+            task_target, task_source = tasks[index]
+            prepared_futures[index] = retrieval_pool.submit(
+                self._prepare_source,
+                task_target,
+                task_source,
+                fixture_path=fixture_map.get(task_source.source_id),
+                aliases=target_aliases.get(task_target.dedup_key, ()),
+                min_similarity=min_similarity,
+                year_tolerance=year_tolerance,
+                max_points_per_source=max_points_per_source,
+                identity_cache=identity_cache,
+                profile=profile,
+                identity_fixture=identity_fixture,
+                title_registry=title_registry,
+                affiliation_overrides=affiliation_overrides,
+            )
+
+        def _recorder(sink: list[dict[str, Any]]) -> Any:
+            """并发判定时的"延迟记账"：先把决策攒起来，回到主线程再按顺序写。"""
+
+            def _keep(**kwargs: Any) -> None:
+                sink.append(kwargs)
+
+            return _keep
+
+        def _drain_one() -> int:
+            """按来源顺序回收一个来源的判定结果；证据编号在回收时统一分配。"""
+            entry = pending.popleft()
+            added = 0
+            for future, records in entry["items"]:
+                item = future.result()  # 预算耗尽会在此抛出，由调用方收口
+                for record in records:
+                    self._record(**record)
+                item.note = f"target={entry['target'].title}; " + item.note
+                item.evidence_id = f"E{len(evidence) + 1:03d}"
+                evidence.append(item)
+                added += 1
+            source_deltas.append(added)
+            return added
+
+        def _drain_all() -> None:
+            while pending:
+                _drain_one()
+
+        def _no_new_streak() -> int:
+            """已回收来源里，末尾连续"没有新增证据单元"的篇数。"""
+            streak = 0
+            for delta in reversed(source_deltas):
+                if delta:
+                    break
+                streak += 1
+            return streak
+
+        budget_record = dict(
+            trigger="LLM/预算耗尽",
+            action="停止判定并收口，仅用已判定证据出报告",
+            before="继续判定",
+            after="收口",
+            phase="stop",
+        )
+
+        try:
+            for index in range(min(lookahead, len(tasks))):
+                _submit_retrieval(index)
+            for index, (target, source) in enumerate(tasks):
                 if self._budget_stopped(budget_interrupted) or stopped_on_material_gap:
                     break
-                evidence_before = len(evidence)
                 attempted.add((target.dedup_key, source.source_id))
-
-                coverage["fulltext_attempted"] += 1
                 try:
-                    try:
-                        result = self.resolver.resolve(
-                            source, fixture_path=fixture_map.get(source.source_id)
-                        )
-                    except BudgetExceeded:
-                        raise
-                    except Exception as exc:  # noqa: BLE001 - 单篇失败不能拖垮整轮
-                        result = FulltextResult(
-                            source_id=source.source_id,
-                            status="no_fulltext",
-                            reason_codes=[f"resolver_error:{type(exc).__name__}"],
-                        )
-                        self._record(
-                            trigger="取全文异常",
-                            observation=f"{source.source_id} {type(exc).__name__}: {exc}"[:200],
-                            action="该来源记 no_fulltext，继续下一篇",
-                            before="待判定",
-                            after="用途未知",
-                            phase="retrieve",
-                        )
+                    prepared = prepared_futures.pop(index).result()
                 except BudgetExceeded as exc:
-                    # 下载/解析预算耗尽同样必须收口，不能掀掉整个 run
                     budget_interrupted = True
                     self._record(
                         trigger="全文下载/解析预算耗尽",
@@ -565,341 +915,133 @@ class CitationAgent:
                         phase="retrieve",
                     )
                     break
-                if result.status != "fulltext":
-                    coverage["no_fulltext"] += 1
-                    # 五跳都失败时，S2 的引用片段只能当“线索”，不能替代正文：
-                    # 单列成 snippet_leads，既不进证据表也不进正向统计，
-                    # 报告里明说“有片段、未读正文”，避免把摘要措辞当成正文评价。
-                    if source.s2_contexts:
-                        coverage["snippet_only"] += 1
-                        snippet_leads.append(
-                            {
-                                "source_id": source.source_id,
-                                "title": source.title,
-                                "year": source.year,
-                                "doi": source.doi,
-                                "url": source.url,
-                                "intents": list(source.s2_intents),
-                                "influential": bool(source.s2_influential),
-                                "snippets": list(source.s2_contexts)[:3],
-                                "reason_codes": list(result.reason_codes or []),
-                                "note": "仅有 S2 引用片段，未取得正文，不参与正向证据统计",
-                            }
-                        )
-                    self._record(
-                        trigger="全文获取五跳失败",
-                        observation=f"{source.source_id} 失败原因码: {result.reason_codes}",
-                        action=(
-                            "标记 no_fulltext；有 S2 片段则列入线索表（不计证），不推断引用用途"
-                            if source.s2_contexts
-                            else "标记 no_fulltext，不进入判定，也不推断引用用途"
-                        ),
-                        before="待判定",
-                        after="用途未知（仅有片段）" if source.s2_contexts else "用途未知",
-                        phase="retrieve",
-                    )
-                else:
-                    coverage["fulltext_success"] += 1
-                    cached_hit = next(
-                        (a for a in result.attempts if a.strategy in {"cache", "tei_cache"}), None
-                    )
-                    if cached_hit is not None:
-                        coverage["fulltext_cache_hits"] = coverage.get("fulltext_cache_hits", 0) + 1
-                        self._record(
-                            trigger="复用本地已下载全文",
-                            observation=(
-                                f"{source.source_id} 命中 data/fulltext 缓存"
-                                + ("（PDF + 已解析 TEI）" if cached_hit.strategy == "tei_cache" else "")
-                                + "，且文首标题一致"
-                            ),
-                            action="直接复用，跳过五跳下载与 GROBID 重解析（不消耗下载预算）",
-                            before="重新下载并重新解析",
-                            after="缓存复用",
-                            phase="retrieve",
-                        )
-                    successful_url = next((a.url for a in result.attempts if a.status == "success"), "")
-                    if not self.offline:
-                        mark_read_version(source, successful_url)
-                    document = load_document(result.path, source.source_id)
-                    # 下到的可能不是这篇论文：S2 的 openAccessPdf 有时指向会议整卷或同作者另一篇。
-                    # 文首找不到标题就先判为错件，继续下一篇——否则会拿别人的正文去"定位引用"，
-                    # 既产出不了证据，又白花解析与判定预算。
-                    if source.title and not (
-                        title_in_head(source.title, document.text)
-                        or title_in_head(source.title, getattr(document, "title", ""))
-                    ):
-                        coverage["pdf_mismatch"] = coverage.get("pdf_mismatch", 0) + 1
-                        self._record(
-                            trigger="下载到的 PDF 与来源标题不符",
-                            observation=f"{source.source_id} 文首未出现标题「{source.title[:40]}」",
-                            action="判为错件，不进定位与判定；该来源记为无可用全文",
-                            before="按成功全文处理",
-                            after="错件（pdf_mismatch）",
-                            phase="retrieve",
-                        )
-                        continue
-                    points = stage_locate(
-                        document, target, coverage,
-                        min_similarity=min_similarity,
-                        year_tolerance=year_tolerance,
-                        aliases=target_aliases.get(target.dedup_key, ()),
-                        lock=self._coverage_lock,
-                    )
-                    with self._coverage_lock:
-                        # 方括号制与作者-年份制分开计：两者都不核对参考文献条目，
-                        # 但定位靠的信号不同，混在一个数字里说不清为什么"近似"。
-                        coverage["keyword_located"] += sum(
-                            1 for point in points if point.match_method == "keyword"
-                        )
-                        coverage["author_year_located"] = coverage.get(
-                            "author_year_located", 0
-                        ) + sum(1 for point in points if point.match_method == "keyword_author_year")
-                        # 简称补召回与“纯作者—年份”两条新通路单列，便于说明改动带来的增量
-                        coverage["alias_located"] = coverage.get("alias_located", 0) + sum(
-                            1 for point in points if point.match_method.startswith("keyword_alias")
-                        )
-                        coverage["author_year_ref_located"] = coverage.get(
-                            "author_year_ref_located", 0
-                        ) + sum(
-                            1
-                            for point in points
-                            if point.match_method.startswith("author_year_ref_title")
-                        )
-                    if points and len(points) > max_points_per_source:
-                        kept = points[:max_points_per_source]
-                        self._record(
-                            trigger="单篇文献命中过多引用语境",
-                            observation=f"{source.source_id} 命中 {len(points)} 处，保留前 {len(kept)} 处",
-                            action="同一来源最多留 N 条证据单元，避免一篇文献的自由度吃掉整个证据表",
-                            before=f"{len(points)} 条",
-                            after=f"{len(kept)} 条（其余仍计入定位数，不判定）",
-                            phase="judge",
-                        )
-                        points = kept
-                    # 参考文献条目在送 LLM 之前就拦掉：这类片段只有作者、刊名、卷号、页码，
-                    # 没有"采用/比较/评价"可言，送判定只会稳定产出 unclear，白花一次调用，
-                    # 还会让决策日志里堆满"证据不足"（看起来像判定器失灵）。
-                    if points:
-                        kept: list = []
-                        dropped = 0
-                        for point in points:
-                            cp = getattr(point, "point", point)  # 兼容 ContextBundle / CitationPoint
-                            sentence = getattr(cp, "sentence", "") or ""
-                            section = getattr(cp, "section_title", "") or ""
-                            if (
-                                is_bibliography_evidence(section, sentence)
-                                or is_title_only_quote(sentence, target.title)
-                                # 条目里带着完整标题、却没有谓语：参考文献页被拆行后的碎片
-                                or (
-                                    looks_like_reference_entry(sentence)
-                                    and title_in_head(
-                                        target.title, sentence, head_chars=max(len(sentence), 1)
-                                    )
-                                )
-                            ):
-                                dropped += 1
-                                continue
-                            kept.append(point)
-                        if dropped:
-                            coverage["bibliography_prefiltered"] = (
-                                coverage.get("bibliography_prefiltered", 0) + dropped
-                            )
-                            self._record(
-                                trigger="参考文献条目提前拦截",
-                                observation=f"{source.source_id} 有 {dropped} 处命中落在书目串上",
-                                action="不送 LLM 判定，直接按附录条目处理（不进证据表、不进类别统计）",
-                                before=f"{len(points)} 处待判定",
-                                after=f"{len(kept)} 处送判定",
-                                phase="judge",
-                            )
-                            points = kept
-                    # 身份核验：每个来源只查一次（跨代表作复用缓存）
-                    cache_key = source.source_id
-                    if cache_key not in identity_cache:
-                        from .stages.judge import _verify_identity_cached
+                finally:
+                    # 队尾补一个新任务，保持"取全文"比"判定"提前 lookahead 篇
+                    _submit_retrieval(index + lookahead)
 
-                        # 首页文本用于机构比对：作者单位几乎总在第一页，
-                        # 拿它核"名单上的同名者"是否真是这篇引用文献的作者。
-                        first_page = " ".join(
-                            sent.text for sent in document.sentences if sent.page <= 1
-                        ) or document.text[:3000]
-                        # 墙钟所剩不多时不再做在线作者档案查询：
-                        # 姓名检索会 404 → OpenAlex 兜底 → 429 退避，能把剩余预算全吃掉，
-                        # 结果反而一条证据都判不出来。此时只用文献作者名单 + 本地头衔名单。
-                        wall_left = self._wall_left()
-                        online_identity = wall_left is None or wall_left > 90
-                        if not online_identity and not wall_skip_noted:
-                            wall_skip_noted = True
-                            self._record(
-                                trigger="剩余墙钟不足以保证身份查询",
-                                observation=f"剩余约 {int(wall_left or 0)} 秒",
-                                action="停用在线作者档案查询，改用文献作者名单与本地头衔名单核验",
-                                before="逐名在线核验",
-                                after="降级为名单核验（unverified 照实标注）",
-                                phase="identity",
-                            )
-                        identity = _verify_identity_cached(
-                            source,
+                for record in prepared.records:
+                    self._record(**record)
+                with self._coverage_lock:
+                    for name, value in prepared.coverage.items():
+                        coverage[name] = coverage.get(name, 0) + value
+                if prepared.snippet_lead is not None:
+                    snippet_leads.append(prepared.snippet_lead)
+                if prepared.unverified:
+                    unverified_sources.append(source.source_id)
+                if prepared.wall_skip and not wall_skip_noted:
+                    wall_skip_noted = True
+                    self._record(
+                        trigger="剩余墙钟不足以保证身份查询",
+                        observation=f"剩余约 {int(self._wall_left() or 0)} 秒",
+                        action="停用在线作者档案查询，改用文献作者名单与本地头衔名单核验",
+                        before="逐名在线核验",
+                        after="降级为名单核验（unverified 照实标注）",
+                        phase="identity",
+                    )
+
+                if prepared.status != "ready" or not prepared.points:
+                    source_deltas.append(0)
+                else:
+                    items: list[tuple[Any, list[dict[str, Any]]]] = []
+                    for point_index, point in enumerate(prepared.points):
+                        records: list[dict[str, Any]] = []
+                        future = judge_pool.submit(
+                            stage_judge_point,
+                            source, target, point, prepared.document, prepared.document.text,
+                            evidence_index=point_index + 1,
+                            llm=self.llm,
+                            policy=self.policy,
+                            config=self.config,
                             offline=self.offline,
-                            openalex=self.openalex if online_identity else None,
-                            s2=self._s2_for_identity if online_identity else None,
+                            openalex=self.openalex,
+                            s2=self._s2_for_identity,
                             target_scholar=profile.name,
                             target_names=profile.name_variants,
                             target_authors=target.authors,
                             target_affiliation=profile.affiliation,
                             external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
                             registry=title_registry,
-                            record_fn=self._record,
-                            first_page_text=first_page,
+                            identity_result=prepared.identity,
+                            record_fn=_recorder(records),
                             affiliation_overrides=affiliation_overrides,
                         )
-                        identity_cache[cache_key] = identity
-                        if identity.relation == "unverified":
-                            unverified_sources.append(source.source_id)
-                        # 名单上有同名的人、但引用文献首页找不到其机构：可能是同名陌生人，
-                        # 也可能是本人换过单位。按作业要求宁可不算，也不写成正面证据。
-                        if identity.titles and identity.titles_match == "unconfirmed":
-                            self._record(
-                                trigger="引用者身份同名待核",
-                                observation=(
-                                    f"{source.source_id} 的作者 {identity.name} 与名单"
-                                    f"「{'、'.join(identity.titles)}」同名，但该机构未出现在文献首页"
-                                ),
-                                action="头衔记为待核，不计入高影响力证据，留待人工核对机构",
-                                before="按姓名命中头衔",
-                                after="同名待核（不计入）",
-                                phase="identity",
-                            )
-                    max_workers = int(self.config.get("judgment.max_workers", 4))
-                    try:
-                        if max_workers <= 1:
-                            # 串行路径（保持原行为）
-                            for point in points:
-                                item = stage_judge_point(
-                                    source, target, point, document, document.text,
-                                    evidence_index=len(evidence) + 1,
-                                    llm=self.llm,
-                                    policy=self.policy,
-                                    config=self.config,
-                                    offline=self.offline,
-                                    openalex=self.openalex,
-                                    s2=self._s2_for_identity,
-                                    target_scholar=profile.name,
-                                    target_names=profile.name_variants,
-                                    target_authors=target.authors,
-                                    target_affiliation=profile.affiliation,
-                                    external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
-                                    registry=title_registry,
-                                    identity_result=identity_cache[cache_key],
-                                    record_fn=self._record,
-                                    affiliation_overrides=affiliation_overrides,
-                                )
-                                item.note = f"target={target.title}; " + item.note
-                                with self._coverage_lock:
-                                    evidence.append(item)
-                        else:
-                            # 并发路径：同一 source 的所有 point 并行判定
-                            from concurrent.futures import ThreadPoolExecutor as TPE
-                            from concurrent.futures import as_completed
+                        items.append((future, records))
+                    pending.append({"target": target, "source": source, "items": items})
 
-                            with TPE(max_workers=max_workers) as executor:
-                                futures = {}
-                                for idx, point in enumerate(points):
-                                    future = executor.submit(
-                                        stage_judge_point,
-                                        source, target, point, document, document.text,
-                                        evidence_index=idx + 1,
-                                        llm=self.llm,
-                                        policy=self.policy,
-                                        config=self.config,
-                                        offline=self.offline,
-                                        openalex=self.openalex,
-                                        s2=self._s2_for_identity,
-                                        target_scholar=profile.name,
-                                        target_names=profile.name_variants,
-                                        target_authors=target.authors,
-                                        target_affiliation=profile.affiliation,
-                                        external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
-                                        registry=title_registry,
-                                        identity_result=identity_cache[cache_key],
-                                        record_fn=self._record,
-                                        affiliation_overrides=affiliation_overrides,
-                                    )
-                                    futures[future] = (idx, point)
-                                # 按完成顺序收集结果
-                                completed_items = []
-                                for future in as_completed(futures):
-                                    idx, point = futures[future]
-                                    item = future.result()
-                                    item.note = f"target={target.title}; " + item.note
-                                    completed_items.append((idx, item))
-                                # 按原始 point 顺序分配编号
-                                completed_items.sort(key=lambda x: x[0])
-                                for new_idx, (_, item) in enumerate(completed_items):
-                                    item.evidence_id = f"E{len(evidence) + new_idx + 1:03d}"
-                                with self._coverage_lock:
-                                    evidence.extend(item for _, item in completed_items)
-                    except BudgetExceeded as exc:
-                        # 预算耗尽必须停止并收口，不能继续用关键词法批量产出证据
-                        budget_interrupted = True
-                        self._record(
-                            trigger="LLM/预算耗尽",
-                            observation=str(exc),
-                            action="停止判定并收口，仅用已判定证据出报告",
-                            before="继续判定",
-                            after="收口",
-                            phase="stop",
-                        )
-                        break
-
-                if budget_interrupted:
+                try:
+                    # 判定积压超过窗口就先收队首：内存里同时挂着的证据不会被无上限放大
+                    while len(pending) > judge_window:
+                        _drain_one()
+                except BudgetExceeded as exc:
+                    budget_interrupted = True
+                    self._record(observation=str(exc), **budget_record)
                     break
 
-                # 连续无新增证据单元（任何类别，含 background/comparison）→ 材料不足就停手。
-                # 不能按“新增正向”计：真实引用里背景与基线占多数，按正向计会在十几篇后
-                # 就误判“材料不足”，把 300 多篇候选池浪费掉，证据量和正向数一起被压低。
-                no_new_streak = 0 if len(evidence) > evidence_before else no_new_streak + 1
-                if no_new_streak >= max_streak:
-                    # 收口前先看剩余候选：S2 标为具影响力或片段意图是方法/结果的那些，
-                    # 很可能藏着实质引用。还剩就按中间证据继续读，别在背景引用上提前停手。
-                    remaining = [
-                        (t, s)
-                        for t, srcs in pairs
-                        for s in srcs
-                        if (t.dedup_key, s.source_id) not in attempted
-                        and (
-                            s.s2_influential
-                            or any(i.lower() in {"methodology", "result"} for i in s.s2_intents)
-                        )
-                    ]
-                    if remaining and extensions_used < promising_extensions:
-                        extensions_used += 1
-                        no_new_streak = 0
-                        sample = "、".join(s.title[:40] for _, s in remaining[:3])
-                        self._record(
-                            trigger=f"连续 {max_streak} 篇无新增证据单元",
-                            observation=f"仍有 {len(remaining)} 篇高价值候选未读（S2 具影响力或方法/结果型），样例：{sample}",
-                            action="按中间证据继续核查高价值候选，暂不收口",
-                            before="准备停止",
-                            after=f"继续（第 {extensions_used}/{promising_extensions} 次延展）",
-                            phase="stop",
-                        )
-                    else:
-                        stopped_on_material_gap = True
-                        self._record(
-                            trigger=f"连续 {no_new_streak} 篇无新增证据单元",
-                            observation=(
-                                "剩余候选已无 S2 具影响力/方法结果型线索"
-                                if not remaining
-                                else f"延展次数已用尽（{extensions_used} 次），仍有 {len(remaining)} 篇未读"
-                            ),
-                            action="材料不足就停手：停止继续核查，仅用已获取材料出报告",
-                            before="继续",
-                            after="收口",
-                            phase="stop",
-                        )
-            if stopped_on_material_gap:
-                break
+                if _no_new_streak() >= max_streak:
+                    # 收口前先把在飞的判定收完，再按完整计数重算——否则会把"还没回收"误当"没有证据"
+                    try:
+                        _drain_all()
+                    except BudgetExceeded as exc:
+                        budget_interrupted = True
+                        self._record(observation=str(exc), **budget_record)
+                        break
+                    streak = _no_new_streak()
+                    if streak >= max_streak:
+                        # 收口前先看剩余候选：S2 标为具影响力或片段意图是方法/结果的那些，
+                        # 很可能藏着实质引用。还剩就按中间证据继续读，别在背景引用上提前停手。
+                        remaining = [
+                            (t, s)
+                            for t, srcs in pairs
+                            for s in srcs
+                            if (t.dedup_key, s.source_id) not in attempted
+                            and (
+                                s.s2_influential
+                                or any(i.lower() in {"methodology", "result"} for i in s.s2_intents)
+                            )
+                        ]
+                        if remaining and extensions_used < promising_extensions:
+                            extensions_used += 1
+                            sample = "、".join(s.title[:40] for _, s in remaining[:3])
+                            self._record(
+                                trigger=f"连续 {streak} 篇无新增证据单元",
+                                observation=f"仍有 {len(remaining)} 篇高价值候选未读（S2 具影响力或方法/结果型），样例：{sample}",
+                                action="按中间证据继续核查高价值候选，暂不收口",
+                                before="准备停止",
+                                after=f"继续（第 {extensions_used}/{promising_extensions} 次延展）",
+                                phase="stop",
+                            )
+                            source_deltas.append(1)  # 延展后重新计数，避免下一轮立刻再触发
+                        else:
+                            stopped_on_material_gap = True
+                            self._record(
+                                trigger=f"连续 {streak} 篇无新增证据单元",
+                                observation=(
+                                    "剩余候选已无 S2 具影响力/方法结果型线索"
+                                    if not remaining
+                                    else f"延展次数已用尽（{extensions_used} 次），仍有 {len(remaining)} 篇未读"
+                                ),
+                                action="材料不足就停手：停止继续核查，仅用已获取材料出报告",
+                                before="继续",
+                                after="收口",
+                                phase="stop",
+                            )
+                            break
+            for index in list(prepared_futures):
+                if index >= len(tasks):
+                    prepared_futures.pop(index)
+        finally:
+            # 未启动的取全文任务直接取消，不再白等
+            retrieval_pool.shutdown(wait=False, cancel_futures=True)
+            prepared_futures.clear()
+
+        # 收尾：把还在飞的判定按来源顺序收干净（预算已耗尽就放弃，不再扣额度）
+        if not budget_interrupted:
+            try:
+                _drain_all()
+            except BudgetExceeded as exc:
+                budget_interrupted = True
+                self._record(observation=str(exc), **budget_record)
+        judge_pool.shutdown(wait=False, cancel_futures=True)
 
         # 全局独立来源数（跨代表作去重），与按代表作累计的 after_dedup 区分
         coverage["unique_sources"] = len({s.source_id for _, srcs in pairs for s in srcs})
@@ -1018,6 +1160,7 @@ class CitationAgent:
 
     def _cache_meta(self, coverage: dict[str, Any]) -> dict[str, Any]:
         """这次运行"抓了多少、从缓存拿多少"的一份快照。报告与 run_meta 共用。"""
+        snap = getattr(self, "_snapshot_client", None)
         return {
             "mode": self.cache_mode,
             "mode_label": MODE_LABEL.get(self.cache_mode, self.cache_mode),
@@ -1025,12 +1168,20 @@ class CitationAgent:
             "llm_mode_label": LLM_MODE_LABEL.get(self.llm_mode, self.llm_mode),
             "llm_live_calls": getattr(self.llm, "live_calls", 0),
             "llm_cache_hits": getattr(self.llm, "cache_hits", 0),
+            # 判定请求的限速实况：被端点 429 压过几次、收尾时的并发与起跑间隔
+            "llm_throttled": getattr(self.llm, "throttled", 0),
+            "llm_inflight_cap": getattr(self.llm, "pacing_state", lambda: {})().get("inflight_cap"),
+            "llm_min_interval": getattr(self.llm, "pacing_state", lambda: {})().get("min_interval"),
             "llm_model": str(getattr(self.llm, "model", "") or ""),
             "prompt_version": PROMPT_VERSION,
             "http_live_requests": getattr(getattr(self, "http", None), "live_requests", 0),
             "http_cache_hits": getattr(getattr(self, "http", None), "cache_hits", 0),
             "http_stale_fallbacks": getattr(getattr(self, "http", None), "stale_hits", 0),
             "http_cache_misses": getattr(getattr(self, "http", None), "cache_misses", 0),
+            # 采集层的原始响应快照：真正发出去的检索请求 vs 复用旧快照 vs 按口径不补请求
+            "snapshot_live_fetches": getattr(snap, "live_fetches", 0),
+            "snapshot_reused": getattr(snap, "reused", 0),
+            "snapshot_misses": getattr(snap, "misses", 0),
             "llm_cache_entries": getattr(
                 getattr(self, "llm_cache", None), "stats", lambda: {}
             )().get("files", 0),

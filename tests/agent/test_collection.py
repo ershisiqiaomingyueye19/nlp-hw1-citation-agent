@@ -309,6 +309,9 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
         "http": {"min_interval": 0},
         "selection": {"scenarios": 13, "cutoff": "band"},
         "fulltext": {"download_dir": str(tmp_path / "pdfs")},
+        # 快照库必须指到临时目录：默认的 data/snapshots 是跨轮共享库，
+        # 测试往里写会把假 DOI 混进真实数据，也会让本测试第二轮直接"复用"而不落本轮快照。
+        "snapshots_dir": str(tmp_path / "snapshots"),
     }
     file = tmp_path / "test.yaml"
     file.write_text(yaml.safe_dump(cfg), encoding="utf-8")
