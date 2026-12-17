@@ -1,60 +1,90 @@
-# A 采集与范围
+# A 采集与范围核验
 
-本模块从上海交通大学陈露的身份线索出发，核对论文归属、选择代表作，并整理引用这些代表作的候选文献。正式调查的代表作和施引论文均按 2015–2026 年筛选，包含两端。施引年份还须不早于相应代表作的发表年。同年条目保留给 B 核对原文。
+**上海交通大学陈露 · 2015–2026 年 · 2026 年 12 月 17 日在线采集**
 
-## 本次结果
+本轮从 81 篇候选中选出 4 篇代表作。OpenAlex 与 Semantic Scholar 共返回 1,481 条范围内施引记录，合并后得到 **823 对候选引用关系、821 个来源键**。后续需由 B 核对原文、C 核对用途和引用者身份。这里的计数只描述检索覆盖，不支持正面评价或方法采用的结论。
 
-2026 年 12 月 12 日的公开元数据快照覆盖 12 个发表年份。程序汇总 253 篇候选，确认 107 篇，保留 124 篇待定，排除 22 篇。只有确认项参加代表作筛选。下表两库列均为范围内的原始施引记录数。
+## 本轮交接
 
-| 代表作 | 年份 | OpenAlex | Semantic Scholar | 合并后关系数 | OpenCitations 基准命中 |
-|---|---:|---:|---:|---:|---:|
-| [Schema-Guided Multi-Domain Dialogue State Tracking](https://doi.org/10.1609/aaai.v34i05.6250) | 2020 | 164 | 144 | 164 | 51 / 52 |
-| [LGESQL](https://aclanthology.org/2021.acl-long.198/) | 2021 | 264 | 246 | 286 | 90 / 92 |
-| [Is LLM a Reliable Reviewer?](https://aclanthology.org/2024.lrec-main.816/) | 2024 | 238 | 196 | 246 | 无同期 DOI 基准 |
-| 合计 | | 666 | 586 | 696 | 141 / 144 |
+| 代表作 | 起算年 | 基准分 | OpenAlex | S2 | 两库共现 | 合并后关系 | OpenCitations 命中 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [LGESQL](https://aclanthology.org/2021.acl-long.198/) | 2021 | 7.0312 | 266 | 247 | 214 | 288 | 90 / 92 |
+| [SciEval](https://doi.org/10.1609/aaai.v38i17.29872) | 2023 | 6.7613 | 201 | 182 | 155 | 217 | 21 / 22 |
+| [Schema-Guided DST](https://doi.org/10.1609/aaai.v34i05.6250) | 2020 | 6.5705 | 164 | 144 | 136 | 164 | 51 / 52 |
+| [WebSRC](https://aclanthology.org/2021.emnlp-main.343/) | 2021 | 6.3904 | 140 | 137 | 119 | 154 | 30 / 31 |
+| **合计** | | | **771** | **710** | **624** | **823** | **192 / 197** |
 
-1,252 条原始记录合并为 **696 对候选引用关系、695 篇独立施引文献**。其中 [TIE](https://aclanthology.org/2022.naacl-main.132/) 同时出现在两篇代表作的结果中。B 可复用同一来源的 PDF，但应分别核对两个目标。只有核实原文位置、引用用途与引用者身份后，才能判断能否计入影响力报告。
+两库的列各自保留范围内原始记录数，同库的多个版本也会合并。两库共现 624 对，仅 OpenAlex 发现 135 对，仅 S2 发现 64 对。[TIE](https://aclanthology.org/2022.naacl-main.132/) 对应三篇代表作，复用同一个来源键，分开核对三处引用关系。675 个来源键至少有一个开放全文或 arXiv 候选链接，实际可读性待 B 验证。
 
-三篇代表作在两个数据源的六条施引列表均翻至末页。额外的 15 条记录缺关键元数据，2 条年份越界，已在 `scope.json` 逐目标列出。OpenCitations 按 `creation` 年份和施引 DOI 去重，仅在有基准的两篇代表作上算出相对召回率 97.92%。第三篇的分母为零，报告为未定义。缺失 DOI 见 `recall.json`，不可将这个比例外推到全部施引论文。
+SciEval 的主记录来自 [2023 年预印本](https://arxiv.org/abs/2308.13149)，补查匹配到 2024 年 AAAI 正式版。以预印本年份为下限，两版计为同一代表作。OpenCitations 的两个 DOI 分别提供 1 和 21 条范围内的施引 DOI，合并去重后为 22 条。
 
-## 运行与交接
+## 按课程要求核对
 
-在仓库根目录、安装项目依赖后执行。A 本身只需要 requests 与 PyYAML。读取环境变量 `S2_API_KEY` 和 `OPENALEX_API_KEY`，未设置时使用公开访问额度。以下命令不会下载论文或调用大模型。
+| 课程要求 | A 的实现与可核查记录 | 结论边界 |
+|---|---|---|
+| 学者身份和范围清楚 | [学院主页](https://cs.sjtu.edu.cn/en/jiaoshiml/chenlu.html)、[ORCID](https://orcid.org/0000-0001-8687-4806)、姓名变体和机构见 `scope.json` | 年份两端均含，2026 年只统计到采集日 |
+| 追踪发表后的施引文献 | 按 OpenAlex 的 `cites` 和 S2 的 `citations/citingPaper` 翻页，起始年取代表作年份与施引下限的较大值 | 33 对同年记录先保留，准确先后及正文引用待核验 |
+| 筛选规则公开 | `ranking.json` 留下分库排名、权重与稳定率，`representative_ranking.json` 给出逐篇取舍理由 | 课程允许按材料合理定篇数。小组早期方案建议 2–3 篇，当前默认规则稳定入选 4 篇 |
+| 遇到歧义主动补查 | `decisions.jsonl` 的 D002 用 8 篇同题记录交叉核对 S2 作者档案，D009 对 8 篇单库计数论文按题名、共同署名和版本补查，补齐 7 篇 | D011 保留 33 篇待定，均未进入代表作排名 |
+| 合并版本并保留来源 | `citing_papers.json` 和 `handoff.csv` 逐对保留统一键、来源库、版本线索。所读版本留空 | 以下列出的同题双 DOI 个案须回查，不能直接累计为两份支持 |
+| 保留失败与原始证据 | `source_snapshot.json`、`cache/`、`scope.json` 和 `verification.json` 支持复算 | A 可独立复现。整组仍须以同一轮 B/C 输出提交正文短引、位置、证据表和中文报告 |
+
+### 学者消歧与评分
+
+- 先从 ORCID 反查 OpenAlex，再从论文署名反查 S2，用题名重合核对。作者档案只扩充候选池。100 条记录归并为 81 篇。系统确认 48 篇，待定 33 篇，排除 0 篇。待定保留在三态表中，包含同名物流调度和医学方向记录。
+- 本轮从 ORCID 作品匹配到的共同署名中提取出 4 位至少合作 3 次的作者。对目标署名核对机构别名、共同作者和研究主题，再由 Crossref 按 DOI 补核署名 ORCID。三态表中的分数是初判值，最终判定看 `state` 与 `reasons`。20 条独立复核样本含 11 条确认和 9 条待定，复核栏留给 C。
+- 48 篇中，46 篇有 OpenAlex 计数，47 篇有 S2 计数。47 篇能参与排名，Pacer 两库均缺计数，保留在确认表。计数为零可打分，计数缺失单列。
+- 分库打分使用 `ln(1 + 被引量)`，加通讯、首位、末位各 0.5 分，末位兼通讯只计通讯。会议分为 0、0.25、0.5 三档，匹配主题加 0.4，综述扣 0.2。各库分别计算，表中展示分优先使用 OpenAlex。两库的累计被引量不相加。
+- 基准分至少一库达到 6.0，再取有计数的库中最低入选比例，要求达到 0.66。OpenAlex 基准达标 5 篇，S2 达标 4 篇。前四篇各库均为 12/13。第 5 篇 [Towards Universal Dialogue State Tracking](https://aclanthology.org/D18-1299/) 在 OpenAlex 得 6.0417 分，但两库分别只在 10/13 与 1/13 个场景达标，故未入选。
+
+### 对照实验
+
+固定同一份确认表，单独改变筛选参数。完整结果在 `verification.json` 的 `selection_controls` 中。
+
+| 规则 | 稳定入选 | 观察 |
+|---|---:|---|
+| 6.0 分，默认 13 场景 | 4 | 基准加前六项权重各上下浮动 20%，综述权重固定 |
+| 6.0 分，覆盖全部 7 项权重的 15 场景 | 4 | 名单相同，四篇最低稳定率均为 14/15 |
+| 按分数自然断点 | 4 | 最终名单相同，分库基准范围有差异 |
+| 按前 3 名 | 3 | LGESQL、SciEval、Schema-Guided DST，WebSRC 未进入 |
+| 年均被引替代累计被引，仍用 6.0 分 | 0 | 量纲改变，应另行校准门槛。不能据此推断没有代表作 |
+
+### 去重、召回和局限
+
+1. 归并依据包括来源 ID、DOI、arXiv 和明确版本链接。弱匹配核对规范化题名、相邻年份和署名。对同题预印本与正式版，长度相同且至少 5 人的作者表允许首位名字缩写或倒序，同时要求至少三分之二的署名重合。本轮由此归并 Beyond Chemical QA 和 MDK12-Bench 各一对。
+2. WebSRC 的两条同题候选分别为 [e70030](https://doi.org/10.1002/aaai.70030) 和 [e70053](https://doi.org/10.1002/aaai.70053)。额外一次 Crossref 查询确认两条署名相同，但卷期、摘要及参考文献不同。原始响应另存 `version_check.json`，未写回系统原始数据。B 应核对两篇正文的引用语句、所读版本与实际贡献，再决定是否能独立计证。
+3. 四篇代表作的 8 条施引列表均翻到末页，21 条记录缺关键元数据，2 条年份越界。先按 OpenCitations 的 `creation` 年份限定时间，再逐代表作合并版本和施引 DOI。192/197 = **97.46%**，仅表示对该 DOI 子集的相对召回。5 条未命中见 `recall.json`。不能用它替代全库召回、人工消歧准确率或正文定位准确率。
+4. 本轮检索上限 200 次、总时长上限 2,700 秒。72 次尝试产生 62 份请求记录，7 次限流经重试恢复。学院教师页证书校验失败，另一次 S2 的作者反查返回 404，改由余下身份线索继续。这两项失败保留在 `scope.json`。A 未下载全文，未调用大模型。额外的版本核对与本轮预算分开记录。
+
+## 复现与交接
+
+在线实采基于主分支 `ef97c04` 加 A 修复。同步到 `8858d41` 后，使用原快照和最新配置再次校验，两轮核验结果一致。12 月 12 日的 696 对关系属于之前的筛选规则，单独保留，勿与本轮混用。
+
+独立采集仅需 Python 3.10+、requests 和 PyYAML。无需 LLM、GROBID 或 PDF 下载权限。仓库按协作规范排除 `outputs/` 和原始响应。新克隆的仓库可在项目根目录安装依赖后执行半预算联网检查，首次运行请选用空的输出目录。
 
 ```bash
-python -m pip install -e ".[dev,pdf]"
-citation-agent collect --config configs/chenlu.yaml --out outputs/chenlu-2015-2026
-python scripts/check_collection.py outputs/chenlu-2015-2026 --out outputs/chenlu-2015-2026/verification.json
+python -m pip install -e .
+citation-agent collect --config configs/chenlu.yaml --half-budget --cache-mode network --out outputs/_smoke
 ```
 
-已有交接包时，解压到仓库根目录并保留 `outputs/chenlu-2015-2026/cache/`。先执行上面的检查脚本即可离线校验。要另存整次重放结果可执行下面的命令。加 `--half-budget` 可单独保存减半实验。
+要复现表中的具体数字，请使用 12 月 17 日的 A 复核包，保留包内 `outputs/chenlu-2015-2026-1217-final/` 的原始配置和快照。以下两条命令分别核验数据和另存重放结果。
 
 ```bash
-citation-agent collect --config configs/chenlu.yaml --replay outputs/chenlu-2015-2026 --out outputs/a-replay
+python scripts/check_collection.py outputs/chenlu-2015-2026-1217-final --config outputs/chenlu-2015-2026-1217-final/input.yaml --out outputs/recheck.json
+citation-agent collect --config outputs/chenlu-2015-2026-1217-final/input.yaml --replay outputs/chenlu-2015-2026-1217-final --out outputs/a-replay-1217
 ```
 
-`run` 会继续执行 B 和 C，可能发起网络请求。以下命令只重放 A 的元数据（`--offline` 仅可与 `--replay` 同用）。
+原始 `input.yaml` 保留运行时设置，年均被引的参考年默认为运行当年。跨年时另存一份配置，填写 `selection.citations_reference_year: 2026`。本次使用公开额度，复现时保持 OpenAlex 邮箱与 API 密钥为空，避免请求键变化。正式重放使用 `--replay` 指向原始目录并将输出写入新目录。若要联网开展独立调查，使用新目录。
 
 ```bash
-citation-agent run --config configs/chenlu.yaml --replay outputs/chenlu-2015-2026 --out outputs/chenlu-full
+citation-agent collect --config configs/chenlu.yaml --out outputs/a-new-run
+python scripts/check_collection.py outputs/a-new-run --out outputs/a-new-run/verification.json
 ```
 
-如果临时限流导致翻页中断，在线模式下重复使用原输出目录可复用已成功的页面并重试临时失败项。旧失败次数保留在 `attempts`。需要独立的新调查时，换新目录，保留此前快照。重放模式只读原始响应，缺页或摘要不符会报错。运行产物都放在 Git 忽略的 `outputs/` 目录。
+完整和减半预算重放分别允许 200、100 次检索，均计入原始 72 次尝试，实际联网均为 0 次。9 个核心文件散列一致。两个上限都高于用量，这项实验只验证在额度充足时重放的一致性。
 
-| 用途 | 文件 |
-|---|---|
-| 人工浏览交接清单 | `handoff.csv`，每行一对关系，含来源与版本候选链接 |
-| B 编程读取 | `citing_papers.json`，每组有一个 `target` 和一组 `sources`，结构见 [数据契约](data_contracts.md) |
-| C 独立复核 | `review_sample.csv`，固定抽取 20 篇，保留原表，复核结论与修正理由另存 |
-| 归属与筛选 | `disambiguation.json`、`whitelist.json`、`representatives.json`、`ranking.csv`、`ranking.json` |
-| 范围、失败与对照 | `scope.json`、`decisions.jsonl`、`recall.json` |
-| 重放与验证 | `cache/`、`source_snapshot.json`、`verification.json` |
-
-## 核验方法与限制
-
-1. **身份。** [主页](https://coai-sjtu.github.io/)只列精选论文。[DBLP](https://dblp.org/pid/69/157-2.html) 与 [ORCID](https://orcid.org/0000-0001-8687-4806) 提供补充线索。起始 DOI 对应 LGESQL。题名、署名和机构用于定位作者，作者 ID 仅用来找候选。锚点在 OpenAlex 关联的 ORCID 与已核档案冲突，触发补查。程序核对每篇的实际署名、同名作者本人的机构及已知合作者。仅同名、仅同单位以及单一作者 ID 都不足以直接确认。
-2. **消歧。** 题名来自已核验清单、作者主页或公开档案时仍须命中目标署名。其他确认依据包括已知合作者至少两位，或一位合作者加目标署名机构。待定论文按 DOI 批量核对 Crossref 的作者 ORCID。[同名异人示例](https://api.crossref.org/works/10.3390/w13141882)可在三态表中查到。DBLP 两次直接请求返回 202，部分 S2 标识或题名查询返回 404，合计 11 个失败请求。缺失或冲突不可靠时保留待定。人工抽查尚未完成，因此未报告消歧正确率。
-3. **代表作。** 在确认论文中，OpenAlex 有 105 篇、S2 有 106 篇可用被引量。每库分别用累计被引量的 `log(1+n)`、首末作者、会议项、方向项和综述降权打分，权重见 `configs/chenlu.yaml`。会议与方向按配置中的名称和关键词匹配，综述结合元数据和标题识别。每库基准加六项权重各上下浮动 20%，共 13 个场景。按主库 OpenAlex 的基准前三名，要求各有效库进入前三的比例均达到 0.66。三篇在 26 个场景中都进入前三。表中施引数与数据库显示的累计被引量采用不同口径。
-4. **关系与版本。** 只读取 OpenAlex 的 `cites` 和 S2 的 `citations/citingPaper`。优先使用来源 ID、DOI、arXiv 或明确链接合并，弱匹配核对题名、作者和相邻年份，不用无 DOI 的条目串联两篇有不同正式 DOI 的论文。版本链接、作者 ID、机构和实际报告关系的库分别保存。A 留空 `read_version`。取得全文后按成功链接判定所读版本，缺证时标记未知。
-5. **预算。** 此次 67 份响应记录共含 83 次请求尝试，包含重试与先前成功快照。`network_calls` 仅统计本次进程新发出的请求。完整和减半检索额度分别为 200 与 100。两次离线重放时七个核心交接文件均相同，结果可在 `verification.json` 核对。两种额度都大于实际用量。该实验不模拟实时网络延迟、服务可用性或数据库更新。
-6. **覆盖。** 该次采集只覆盖所列来源及检索策略可见的记录。2026 年以查询日数据为准。候选清单、可下载链接、成功取得全文、定位到引用语句和核实的正向引用分别统计。
+| 使用者 | 对应文件 | 后续工作 |
+|---|---|---|
+| B 全文与定位 | `citing_papers.json`、`handoff.csv`、`verification.json` | 按目标和来源配对核验，优先处理同年条目与同题双 DOI |
+| C 独立复核 | `review_sample.csv`、`disambiguation.json` | 另存填写复核结论与理由，保留原表 |
+| A 汇总 | `scope.json`、`ranking.csv`、`recall.json`、`decisions.jsonl` | B 交付后复核 30 条定位样本，将同轮数据汇入课程报告 |

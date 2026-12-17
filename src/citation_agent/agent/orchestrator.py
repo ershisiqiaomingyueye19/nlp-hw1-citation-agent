@@ -196,7 +196,7 @@ class CitationAgent:
 
     # ---------- 编排 ----------
 
-    def _preflight(self, profile: ScholarProfile) -> None:
+    def _preflight(self, profile: ScholarProfile, *, collect_only: bool = False) -> None:
         """真实运行前的输入体检：占位地址直接失败，ORCID 缺失给出降级告警。
 
         输入只需要学者消歧线索（姓名 / 主页 / ORCID / 机构）与调查范围；
@@ -240,7 +240,8 @@ class CitationAgent:
                 after="姓名 + 机构弱锚点（同名风险与漏检率上升）",
                 phase="preflight",
             )
-        if not getattr(self.llm, "api_key", None) and not self.config.get(
+        # 仅采集及其快照重放会在判定之前返回，无需大模型密钥。
+        if not collect_only and not getattr(self.llm, "api_key", None) and not self.config.get(
             "judgment.allow_heuristic", False
         ):
             problems.append(
@@ -267,7 +268,7 @@ class CitationAgent:
     def run(self, *, collect_only: bool = False, replay: str | Path | None = None) -> dict[str, Any]:
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
-        self._preflight(profile)
+        self._preflight(profile, collect_only=collect_only)
         coverage = {
             "candidate_total": 0,
             "after_dedup": 0,

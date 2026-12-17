@@ -86,7 +86,8 @@ def _orcid_pool(client, profile) -> list[PaperRecord]:
                 doi = normalize_doi(ext.findtext("{*}external-id-value"))
                 break
         kind = summary.findtext("{*}type") or ""
-        put = (summary.findtext("{*}path") or "").rsplit("/", 1)[-1]
+        # ORCID v3 的 put-code 和 path 是 work-summary 的属性。
+        put = summary.get("put-code") or (summary.get("path") or "").rsplit("/", 1)[-1]
         papers.append(
             PaperRecord(
                 paper_id=f"orcid:{put or doi or title}",
@@ -94,7 +95,8 @@ def _orcid_pool(client, profile) -> list[PaperRecord]:
                 title=title,
                 year=year,
                 doi=doi,
-                authors=[profile.name],
+                # 作品清单没有给出作者顺序。等待其他来源补署名，不能推断为一作。
+                authors=[],
                 source_ids={"ORCID": [put]} if put else {},
                 locations=[{"source": "ORCID", "landing_page_url": f"https://orcid.org/{profile.orcid}"}],
                 venue="",
@@ -558,24 +560,27 @@ def enrich(client, papers, options):
 
     # 批量端点可能限流（OpenAlex /works 与 S2 /paper/batch 都返 429）。
     # 单篇查询走的是不需要列表过滤的端点，实测可用，因此逐篇补：
-    # 每篇先补 OpenAlex 被引数，再补 S2，尽量凑出双源以便代表作打分跨库对照。
-    have = {p.doi: p for p in extra}
-    need = [p for p in by_doi.values() if p.doi not in have or not p.citation_counts]
+    # 合并原有计数和批查结果，仅请求仍然缺失的库，给施引分页留出预算。
+    have = {doi: set(p.citation_counts) for doi, p in by_doi.items()}
+    for result in extra:
+        have[result.doi].update(result.citation_counts)
+    need = [p for p in by_doi.values() if {"OA", "S2"} - have[p.doi]]
     limit = int(options.get("single_lookups", 40))
     for p in sorted(need, key=lambda x: (x.year, x.title))[:limit]:
         if client.stopped:
             break
-        data = client.get(f"{OA}/works/https://doi.org/{p.doi}", oa_params({"select": OA_FIELDS}))
-        if data:
-            result = OpenAlexClient._to_paper(data)
-            if result.doi == p.doi and result.paper_id and result.title:
-                extra.append(result)
-                continue
-        data = client.get(S2 + "/paper/DOI:" + p.doi, {"fields": S2_FIELDS})
-        if data:
-            result = SemanticScholarClient._to_paper(data)
-            if result.doi == p.doi and result.paper_id and result.title:
-                extra.append(result)
+        if "OA" not in have[p.doi]:
+            data = client.get(f"{OA}/works/https://doi.org/{p.doi}", oa_params({"select": OA_FIELDS}))
+            if data:
+                result = OpenAlexClient._to_paper(data)
+                if result.doi == p.doi and result.paper_id and result.title:
+                    extra.append(result)
+        if "S2" not in have[p.doi] and not client.stopped:
+            data = client.get(S2 + "/paper/DOI:" + p.doi, {"fields": S2_FIELDS})
+            if data:
+                result = SemanticScholarClient._to_paper(data)
+                if result.doi == p.doi and result.paper_id and result.title:
+                    extra.append(result)
     return extra
 
 

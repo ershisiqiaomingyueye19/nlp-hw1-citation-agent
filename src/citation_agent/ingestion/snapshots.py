@@ -32,6 +32,7 @@ class SnapshotClient:
         self.budget = budget
         self.cache = cache
         self.replay = replay
+        self.mode = getattr(http, "mode", "network")
         self.manifest: dict[str, dict] = {}
         self.traces: list[dict] = []
         self.scope: list[dict] = []
@@ -40,7 +41,7 @@ class SnapshotClient:
         index = cache.parent / "source_snapshot.json"
         self.expected = (
             {r["file"]: r["sha256"] for r in json.loads(index.read_bytes()) if "sha256" in r}
-            if replay and index.is_file()
+            if (replay or self.mode == "cache-only") and index.is_file()
             else {}
         )
 
@@ -114,7 +115,8 @@ class SnapshotClient:
                 path = legacy_path
         try:
             self.budget.check_wall_clock()
-            if path.is_file():
+            # 运行快照独立于 HTTP 缓存。显式重放只读，off 不复用旧目录的响应。
+            if path.is_file() and (self.replay or self.mode != "off" or key in self.manifest):
                 payload = path.read_bytes()
                 if self.expected and self.expected.get(path.name) != hashlib.sha256(payload).hexdigest():
                     raise ValueError(f"原始响应与快照清单不符 {path.name}")
@@ -135,7 +137,9 @@ class SnapshotClient:
                         "ReadTimeout",
                         "ConnectTimeout",
                     }
-                    if not self.replay and record.get("error") in transient:
+                    if not self.replay and self.mode == "cache-only":
+                        self.http.cache_hits += 1
+                    elif not self.replay and record.get("error") in transient:
                         record["resumed_at"] = datetime.now(timezone.utc).isoformat()
                         self._fetch(url, params, body, plain, record)
                         save_json(path, record)
@@ -143,6 +147,14 @@ class SnapshotClient:
                 if self.budget.remaining("max_searches") <= 0:
                     raise BudgetExceeded("检索预算耗尽")
                 raise FileNotFoundError(f"重放缺少快照 {path.name} {public}")
+            elif self.mode == "cache-only":
+                # A 直接调用 session，不能依赖 HttpClient 内部的断网保护。
+                if key not in self.manifest:
+                    self.http.cache_misses += 1
+                    self.manifest[key] = {
+                        "url": public, "file": path.name, "attempts": [], "error": "cache-only miss"
+                    }
+                return None
             else:
                 record = {
                     "url": public,

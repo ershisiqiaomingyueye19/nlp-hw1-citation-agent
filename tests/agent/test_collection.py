@@ -11,12 +11,14 @@ from citation_agent.config import load_config
 from citation_agent.ingestion.budget import Budget
 from citation_agent.ingestion.clients import OpenAlexClient, SemanticScholarClient
 from citation_agent.ingestion.disambiguation import check_pending, disambiguate
+from citation_agent.ingestion.discovery import _orcid_pool, enrich
 from citation_agent.ingestion.incoming import collect_incoming, compare_recall
 from citation_agent.ingestion.representative import fill_features, select_across_sources
 from citation_agent.ingestion.snapshots import SnapshotClient
 from citation_agent.ingestion.versions import as_source, mark_read_version, merge_papers
 from citation_agent.paths import PROJECT_ROOT
 from citation_agent.schemas import CitationSource, PaperRecord, ScholarProfile
+from citation_agent.tools.check_collection import compare
 from citation_agent.utils.http import HttpClient
 
 ROOT = PROJECT_ROOT
@@ -94,6 +96,40 @@ def test_off_topic_title_without_evidence_stays_pending():
     assert decision.state == "pending"
 
 
+def test_orcid_work_id_is_preserved_without_inventing_author_order():
+    xml = """<works><work-summary put-code="732">
+        <title><title>Article</title></title>
+        <publication-date><year>2023</year></publication-date>
+        <external-id><external-id-type>doi</external-id-type>
+        <external-id-value>10.1/x</external-id-value></external-id>
+    </work-summary></works>"""
+    paper, = _orcid_pool(SimpleNamespace(get=lambda *a, **k: xml), _profile())
+    assert paper.source_ids == {"ORCID": ["732"]} and paper.authors == []
+    published = PaperRecord("1", "Article", 2023, doi="10.1/x", authors=["First", "Lu Chen"])
+    merged, = merge_papers([paper, published])
+    assert merged.authors == published.authors and merged.source_ids["ORCID"] == ["732"]
+
+
+def test_affiliation_alias_must_belong_to_the_target_author():
+    def state(name):
+        paper = PaperRecord(
+            "p", "Dialogue", 2022, authors=["Lu Chen", "Kai Yu"],
+            author_details=[{"name": name, "institutions": ["Shanghai Jiao Tong University"]}],
+        )
+        return disambiguate(
+            _profile(), [paper], topic_gate=False, affiliation_aliases=("Shanghai Jiao Tong University",)
+        )[0].state
+
+    assert state("Lu Chen") == "confirmed"
+    assert state("Kai Yu") == "pending"
+
+
+def test_enrichment_skips_sources_with_counts_even_if_zero():
+    paper = PaperRecord("1", "Known", 2020, doi="10.1/x", citation_counts={"OA": 0, "S2": 1})
+    client = SimpleNamespace(stopped=False, get=lambda *a, **k: pytest.fail("重复补查"))
+    assert enrich(client, [paper], {}) == []
+
+
 def test_name_and_year_are_required_even_for_whitelisted_titles():
     papers = [
         PaperRecord("a", "Target", 2014, authors=["Lu Chen"]),
@@ -154,6 +190,19 @@ def test_preprints_with_conflicting_teams_stay_separate():
     b = article("b", ["Lee", "Li"])
     c = article("c", ["Lee", "Kim"])
     assert len(merge_papers([a, b, c])) == 2
+
+
+@pytest.mark.parametrize("first", ["A. Lee", "Lee Amy"])
+def test_long_team_preprint_name_variants_need_supporting_authors(first):
+    peers = ["Beth", "Chris", "Dan", "Ellie"]
+    pre = PaperRecord("p", "Same title", 2022, doi="10.48550/arxiv.2201.12345", authors=[first, *peers])
+    paper = PaperRecord("c", "Same title", 2023, doi="10.1/final", authors=["Amy Lee", *peers])
+    merged, = merge_papers([pre, paper])
+    assert merged.doi == "10.1/final"
+    pre.authors = [first, "Other", "Team", "Group", "Ellie"]
+    assert len(merge_papers([pre, paper])) == 2
+    pre.authors, pre.doi = paper.authors, "10.1/different"
+    assert len(merge_papers([pre, paper])) == 2
 
 
 def test_merged_versions_keep_links_and_wait_for_successful_read():
@@ -275,11 +324,50 @@ def test_budget_stops_next_page_and_credential_free_cache(tmp_path, monkeypatch)
 
 def test_zero_budget_returns_auditable_stop_without_network(tmp_path, monkeypatch):
     agent = CitationAgent(ROOT / "configs" / "chenlu.yaml", output_dir=tmp_path)
+    monkeypatch.setattr(agent.llm, "api_key", "")
     agent.budget.limits["max_searches"] = 0
     monkeypatch.setattr(agent.http.session, "request", lambda *a, **k: pytest.fail("网络请求超出预算"))
     summary = agent.run(collect_only=True)
     assert summary["budget_stop"] and summary["network_calls"] == 0 and summary["pairs"] == 0
     assert "预算耗尽" in (tmp_path / "decisions.jsonl").read_text(encoding="utf-8")
+    with pytest.raises(RuntimeError, match="未配置 LLM"):
+        agent.run()
+    agent.config.set("scholar.homepage", "https://example.org")
+    with pytest.raises(RuntimeError, match="scholar.homepage"):
+        agent.run(collect_only=True)
+
+
+def test_recall_unions_verified_version_dois_and_deduplicates_shared_citers():
+    target = PaperRecord(
+        "p", "Long title", 2022, doi="10.48550/arxiv.2201.01234", dedup_key="t",
+        locations=[{"version": "publishedVersion", "doi": "10.1/main"}] * 2,
+    )
+    shared = {"creation": "2023", "citing": "doi:10.1/shared"}
+    extra = {"creation": "2024", "citing": "doi:10.1/extra"}
+    client = SimpleNamespace(
+        stopped=False, get=lambda url: [shared, extra] if url.endswith("/main") else [shared]
+    )
+    source = as_source(PaperRecord("p2", "Citing", 2023, doi="10.1/shared", dedup_key="s"), {"OA"})
+    result, = compare_recall(client, [(target, [source])], {}, _profile())
+    assert result["recall"] == 0.5
+    assert result["missing"] == ["10.1/extra"]
+    assert [v["count"] for v in result["versions"]] == [1, 2]
+
+
+def test_cache_only_never_sends_missing_or_retryable_requests(tmp_path, monkeypatch):
+    http = HttpClient(max_retries=0, min_interval=0)
+    monkeypatch.setattr(
+        http.session, "request", lambda *a, **k: SimpleNamespace(status_code=429, headers={})
+    )
+    url = "https://api.openalex.org/works"
+    SnapshotClient(http, Budget(), tmp_path).get(url)
+    offline = HttpClient(cache_mode="cache-only")
+    monkeypatch.setattr(offline.session, "request", lambda *a, **k: pytest.fail("仅缓存模式触发联网"))
+    client = SnapshotClient(offline, Budget(), tmp_path)
+    assert client.get(url) is None
+    assert client.get(url + "/missing") is None
+    assert client.network_calls == 0 and offline.cache_misses == 1
+    assert {r["error"] for r in client.manifest.values()} == {"HTTP 429", "cache-only miss"}
 
 
 def test_retry_resumes_without_losing_attempt_history(tmp_path, monkeypatch):
@@ -379,6 +467,10 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
     second = tmp_path / "replay"
     replay = CitationAgent(file, output_dir=second).run(collect_only=True, replay=first)
     assert replay["network_calls"] == 0 and replay["budget"]["used"] == summary["budget"]["used"]
+    check = compare(first, file)
+    assert check["checks"]["full"]["different_files"] == []
+    assert check["version_review"] == []
+    assert "review-" in check["selection_controls"]["all_weights"]["scenarios"]
     for name in ("disambiguation.json", "ranking.json", "handoff.csv", "citing_papers.json", "recall.json"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
     next((first / "cache").glob("*.json")).write_text("{}", encoding="utf-8")

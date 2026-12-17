@@ -35,11 +35,15 @@ def prepare(client, profile, config, record):
     names = author_names(profile)
     # 合作者集合由本次抓到的记录派生，不读配置里的人工名单；派生不出时留空，
     # 代表作确认退回到"题名/机构/ORCID"这些可核验证据上。
-    derived = derive_collaborators(merge_papers(rows), names)  # 内部只取 ORCID/DBLP/清单记录
+    aliases = (config.get("identity.affiliation_aliases") or {}).get(profile.affiliation, [])
+    pool = merge_papers(rows)
+    for paper in pool:
+        paper.is_whitelist = normalize_title(paper.title) in listed
+    derived = derive_collaborators(pool, names)
     record(
         trigger="合作者集合派生",
         observation=f"从本次 {len(rows)} 条发表记录派生 {len(derived)} 位高频合作者",
-        action="仅作为同名消歧的弱证据；代表作确认由题名/机构/Crossref ORCID 决定",
+        action="结合目标署名、机构、题名和论文级 ORCID 核对同名候选",
         before="配置内人工合作者名单",
         after="运行时派生合作者集合" + ("（" + "、".join(derived[:10]) + "）" if derived else "（本次为空）"),
         phase="disambiguate",
@@ -52,7 +56,8 @@ def prepare(client, profile, config, record):
             fill_features(p, options)
         # 主题门只在配置了 focus_terms 时有意义；换学者不填关键词就不硬套。
         return disambiguate(
-            profile, papers, collaborators=derived, topic_gate=bool(options.get("focus_terms"))
+            profile, papers, collaborators=derived, topic_gate=bool(options.get("focus_terms")),
+            affiliation_aliases=tuple(aliases),
         )
 
     preliminary = classify(rows)
@@ -69,7 +74,10 @@ def prepare(client, profile, config, record):
     record(
         trigger="代表作稳定性核验",
         observation=f"确认 {len(confirmed)} 篇，各库计数可用 {audit['scored']}",
-        action="分库重排，逐项扰动，对照前 k 名",
+        action=(
+            f"分库重排，按「{audit['cutoff_label']}」核对 {len(audit['weights'])} 个场景，"
+            f"稳定率须达到 {audit['stability_threshold']}"
+        ),
         before=f"候选 {len(decisions)} 篇",
         after=f"稳定入选 {len(audit['selected'])} 篇",
         phase="select",

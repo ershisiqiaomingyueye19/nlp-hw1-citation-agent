@@ -7,12 +7,12 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `name` | str | 是 | 目标学者姓名 |
-| `homepage` | str | 是 | 个人主页（核验后填写） |
-| `affiliation` | str | 是 | 机构 |
+| `homepage` | str | 条件必填 | 主页、ORCID、机构至少提供一项 |
+| `affiliation` | str | 条件必填 | 目标机构。只匹配目标作者本人的署名机构及配置中的别名 |
 | `year_from` / `year_to` | int | 是 | 候选论文发表年份，含两端。施引年份由 `collection.citation_year_from` 和 `collection.citation_year_to` 指定，缺省沿用此区间 |
 | `orcid` | str | 否 | 有则作为最强锚点 |
 | `name_variants` | list[str] | 否 | 姓名转写变体 |
-| `whitelist_titles` | list[str] | 在线必填 | 有公开来源的已核验题名，用于身份核对。代表作另行打分 |
+| `whitelist_titles` | list[str] | 否 | 有公开来源的已核验题名，用于身份核对。代表作另行打分 |
 | `collaborators` | list[str] | 否 | 已知合作者，用于消歧 |
 | `focus` | str | 否 | 关注方向，影响排序不影响判定 |
 | `budget` | dict | 否 | 覆盖默认预算 |
@@ -47,8 +47,8 @@
 | `paper` | `PaperRecord` |
 | `score` | 基准权重下的总分 |
 | `components` | 各分项得分 |
-| `stability` | 分库计算进入 top-k 的场景比例，真实采集取可用库的最低值。某篇缺其中一个有效库的计数时该库比例按零处理 |
-| `selected` | 是否通过稳定性阈值 |
+| `stability` | 按分数、自然断点或名次规则分库计算入选比例，取有计数的库中较低的比例。计数为零与缺失分开处理 |
+| `selected` | 至少一库基准场景入选且稳定率达到阈值。两库均无计数的确认论文仅保留在白名单 |
 
 ## 4. 被引来源 `CitationSource`
 
@@ -69,6 +69,8 @@
 | `observed_in` | 真实采集必填 | 实际报告该条引用关系的库，取 OA、S2 或两者 |
 
 真实采集的 `citing_papers.json` 是按代表作分组的数组。每组含 `target`（PaperRecord）和 `sources`（CitationSource 数组）。同一篇施引论文可对应多篇代表作。跨组共用文件名安全的 `source_id`，逐对保留 `observed_in`。新增字段都提供默认值，旧运行目录仍可加载。可用 `scripts/check_collection.py` 核对落盘结果。
+
+`recall.json` 每组的 `target` 对应代表作键。附加的 `versions` 逐版本记录 OpenCitations 查询链接和范围内的施引 DOI 数，失败则记录 `error`。同一代表作各版本的施引 DOI 取并集，旧字段 `url` 仍为主记录查询地址。无可用分母时 `recall` 为 null。
 
 ## 5. 引用点与语境包
 

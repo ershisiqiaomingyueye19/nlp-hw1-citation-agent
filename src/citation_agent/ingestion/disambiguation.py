@@ -55,7 +55,7 @@ def derive_collaborators(
         for p in papers
         if p.is_whitelist or {"ORCID", "DBLP"} & set(p.source_ids or [])
     ]
-    pool = precise if len(precise) >= 3 else papers
+    pool = precise if precise else papers
     counts: dict[str, int] = {}
     spellings: dict[str, str] = {}
     for paper in pool:
@@ -98,6 +98,7 @@ def score_candidate(
     collaborators: list[str] | None = None,
     orcid_confirmed: bool = False,
     topic_gate: bool = True,
+    affiliation_aliases: tuple[str, ...] = (),
 ) -> CandidateDecision:
     score = 0.0
     reasons: list[str] = []
@@ -138,14 +139,15 @@ def score_candidate(
         if normalize_title(a.get("name")) in names
         for org in a.get("institutions", [])
     ]
-    affiliated = normalize_title(profile.affiliation) in {normalize_title(i) for i in orgs}
+    accepted_orgs = {normalize_title(org) for org in (profile.affiliation, *affiliation_aliases) if org}
+    affiliated = bool(accepted_orgs.intersection(normalize_title(i) for i in orgs if i))
     if affiliated:
         score += 1.0
         reasons.append("同名作者本人署名机构匹配")
 
     # 合作者只作弱证据：默认用本次抓取记录里派生出来的集合（见 derive_collaborators），
     # 配置里的 collaborators 保持为空，避免"人工先验决定代表作确认"。
-    known = {normalize_title(c) for c in (collaborators or profile.collaborators)}
+    known = {normalize_title(c) for c in (profile.collaborators if collaborators is None else collaborators)}
     peers = sorted({a for a in paper.authors if normalize_title(a) in known})
     overlap = len(peers)
     if overlap:
@@ -205,6 +207,7 @@ def disambiguate(
     llm_judge: Callable[[PaperRecord], bool | None] | None = None,
     collaborators: list[str] | None = None,
     topic_gate: bool = True,
+    affiliation_aliases: tuple[str, ...] = (),
 ) -> list[CandidateDecision]:
     """对候选论文打分并给出三态。
 
@@ -213,7 +216,10 @@ def disambiguate(
     不启用"题名不含主题词就压分"的挡板。
     """
     decisions = [
-        score_candidate(profile, p, profile.whitelist_titles, collaborators, topic_gate=topic_gate)
+        score_candidate(
+            profile, p, profile.whitelist_titles, collaborators,
+            topic_gate=topic_gate, affiliation_aliases=affiliation_aliases,
+        )
         for p in papers
     ]
     if llm_judge is not None:
@@ -258,6 +264,7 @@ def check_pending(client, profile, decisions, limit, record, include_scored: boo
         items = ((data or {}).get("message") or {}).get("items", [])
         results = {x["DOI"].lower(): x.get("author", []) for x in items if x.get("DOI")}
         changed = []
+        states_before = [d.state for d in batch]
         for d in batch:
             people = results.get(d.paper.doi, [])
             matches = [
@@ -275,10 +282,10 @@ def check_pending(client, profile, decisions, limit, record, include_scored: boo
                 d.orcid_confirmed = same
                 changed.append(f"{d.paper.doi} → {d.state}")
         record(
-            trigger="归属证据不足",
+            trigger="论文级署名复核",
             observation=f"待查 {len(batch)} 篇，Crossref 返回 {len(results)} 篇",
-            action="逐 DOI 核对同名署名的 ORCID，缺证保留待定",
-            before="pending",
+            action="逐 DOI 核对同名署名的 ORCID，缺证维持原判定",
+            before=f"待定 {states_before.count('pending')} 篇，已确认 {states_before.count('confirmed')} 篇",
             after="、".join(changed) or "无新增归属证据",
             phase="disambiguate",
         )
