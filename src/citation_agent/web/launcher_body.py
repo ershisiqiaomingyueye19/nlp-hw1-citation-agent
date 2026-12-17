@@ -135,6 +135,14 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
               </select>
               <span class="tip">默认每次真实抓取；选"仅用缓存"时报告会注明本轮未联网，不能当真实运行提交</span>
             </div>
+            <div class="field">
+              <label for="lmode">判定调用 <span class="opt">默认命中缓存就用</span></label>
+              <select id="lmode">
+                <option value="auto" selected>命中缓存就用，未命中真调模型</option>
+                <option value="cache-only">只用缓存，未命中按未核验降级</option>
+              </select>
+              <span class="tip">省搜索配额时：抓取选"仅用缓存" + 判定选"真调模型"，才能拿本地全文判出证据</span>
+            </div>
             <div class="field wide">
               <label for="focus">研究主题关键词 <span class="opt">逗号分隔，可留空</span></label>
               <input id="focus" placeholder="language, dialogue, SQL, reasoning">

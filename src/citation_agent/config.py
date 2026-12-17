@@ -116,6 +116,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "api_key": env_value("LLM_API_KEY"),
         "timeout": 60,
         "temperature": 0.0,
+        # 判定调用的缓存口径，与 HTTP 抓取口径分开：
+        #   auto        默认。命中缓存就用，没命中就真调模型
+        #   cache-only  只用缓存，没命中按"未核验"降级（完全断网演示用）
+        # 分开的理由：搜索接口有配额、模型接口没有。为了省搜索配额而把判定也锁死，
+        # 会让"用本地已下载的全文复跑"跑出 0 条证据（2026-12-17 实测踩过）。
+        "mode": env_value("LLM_MODE", "auto"),
     },
     "report": {
         "template": "src/citation_agent/report/render/template.md",

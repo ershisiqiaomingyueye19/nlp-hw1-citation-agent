@@ -201,6 +201,9 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
     if cache_mode and cache_mode != "network":
         # network 是默认值，不传参数即可；其余模式显式写进命令行，日志里能看到
         args += ["--cache-mode", cache_mode]
+    llm_mode = str(payload.get("llm_mode") or "").strip()
+    if llm_mode and llm_mode != "auto":
+        args += ["--llm-mode", llm_mode]
     return args, config, out
 
 
@@ -264,4 +267,7 @@ def _validate_payload(payload: dict) -> str:
     cache_mode = payload.get("cache_mode")
     if cache_mode not in (None, "", "network", "prefer-cache", "cache-only", "off"):
         return "数据抓取方式只有四种：network / prefer-cache / cache-only / off"
+    llm_mode = payload.get("llm_mode")
+    if llm_mode not in (None, "", "auto", "cache-only"):
+        return "判定调用口径只有两种：auto / cache-only"
     return ""

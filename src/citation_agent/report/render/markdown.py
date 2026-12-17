@@ -963,7 +963,7 @@ def _cache_limitation_lines(cache: dict[str, Any] | None) -> list[str]:
     """
     if not cache:
         return []
-    from ...utils.cache import MODE_LABEL
+    from ...utils.cache import LLM_MODE_LABEL, MODE_LABEL
 
     mode = str(cache.get("mode") or "network")
     lines = [
@@ -975,10 +975,22 @@ def _cache_limitation_lines(cache: dict[str, Any] | None) -> list[str]:
             cache.get("http_stale_fallbacks", 0),
         )
     ]
+    llm_mode = str(cache.get("llm_mode") or "auto")
+    lines.append(
+        "- 判定调用口径：{}（`--llm-mode`）。真调模型 {} 次，判定缓存命中 {} 次。".format(
+            LLM_MODE_LABEL.get(llm_mode, llm_mode),
+            cache.get("llm_live_calls", 0),
+            cache.get("llm_cache_hits", 0),
+        )
+    )
     if mode in ("cache-only", "prefer-cache"):
         lines.append(
             "- 本轮启用了非默认缓存口径：部分条目的原始响应来自既有缓存而非本次抓取，"
             "只能作为断网演示或复跑对照，不能当作一次真实运行结果提交。"
+        )
+    if llm_mode == "cache-only":
+        lines.append(
+            "- 本轮判定只读缓存：未命中的判定按“未核验”降级并计入覆盖统计，没有用模型现推。"
         )
     if cache.get("http_cache_misses"):
         lines.append(

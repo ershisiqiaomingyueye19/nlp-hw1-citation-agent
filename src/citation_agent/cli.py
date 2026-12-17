@@ -143,12 +143,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
         corpus=args.corpus,
         overrides=overrides,
         cache_mode=args.cache_mode,
+        llm_mode=args.llm_mode,
     )
     # cache-only 模式下连连通性探针都不打：那个探针本身也是四个真实请求。
     # 选了"仅用缓存"还偷偷联网，模式就名不副实了。
     if not args.offline:
         if agent.cache_mode == "cache-only":
             print("缓存口径：仅用缓存，跳过数据源连通性探针（本轮不联网）", file=sys.stderr)
+            print(f"判定口径：{agent.llm_mode}", file=sys.stderr)
         else:
             _probe_sources()
     if args.allow_heuristic:
@@ -173,7 +175,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_collect(args: argparse.Namespace) -> int:
-    agent = CitationAgent(args.config, output_dir=args.out, cache_mode=args.cache_mode)
+    agent = CitationAgent(
+        args.config, output_dir=args.out, cache_mode=args.cache_mode, llm_mode=args.llm_mode
+    )
     _apply_selection_overrides(agent, args)
     if args.half_budget:
         agent.budget.halve()
@@ -359,6 +363,13 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
                 )
             )
     title = str(cfg.get("report.title", "学者引用影响力调研报告"))
+    # 缓存口径必须跟着重渲染走：读 cache_usage.json，缺失时退回 run_meta 的 cache 段。
+    # 否则 republish 出来的报告会把「本次联网多少次」整段丢掉。
+    cache_usage = None
+    if (run / "cache_usage.json").is_file():
+        cache_usage = json.loads((run / "cache_usage.json").read_text(encoding="utf-8"))
+    elif isinstance(meta.get("cache"), dict):
+        cache_usage = meta["cache"]
     text = render_report(
         template,
         meta={
@@ -372,7 +383,7 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
         coverage=coverage,
         decisions=decisions,
         sources=sources,
-        limitations=runtime_limitations(evidence, coverage),
+        limitations=runtime_limitations(evidence, coverage, cache=cache_usage),
         eval_results=load_eval_reports(cfg, project_root) or None,
         ecosystem=json.loads((run / "ecosystem.json").read_text(encoding="utf-8"))
         if (run / "ecosystem.json").is_file()
@@ -467,6 +478,16 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
             "prefer-cache=命中未过期缓存就不联网；"
             "cache-only=一个请求都不发，只用缓存（演示断网用，会写进报告局限）；"
             "off=不读不写缓存，纯联网"
+        ),
+    )
+    parser.add_argument(
+        "--llm-mode",
+        choices=["auto", "cache-only"],
+        default=None,
+        help=(
+            "判定调用的口径，与抓取分开：auto=命中缓存就用、未命中真调模型（默认）；"
+            "cache-only=只用缓存、未命中按未核验降级。"
+            "省搜索配额时用 --cache-mode cache-only --llm-mode auto，才能拿本地全文判出东西"
         ),
     )
 

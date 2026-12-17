@@ -38,7 +38,7 @@ from ..schemas import (
     EvidenceItem,
     ScholarProfile,
 )
-from ..utils.cache import MODE_LABEL, DiskCache, normalize_mode
+from ..utils.cache import LLM_MODE_LABEL, MODE_LABEL, DiskCache, normalize_llm_mode, normalize_mode
 from ..utils.env import load_env
 from ..utils.http import HttpClient
 from ..utils.logging import setup_logging
@@ -72,6 +72,7 @@ class CitationAgent:
         corpus: str = "auto",
         overrides: dict[str, Any] | None = None,
         cache_mode: str | None = None,
+        llm_mode: str | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
         # 机构别名只从配置来：代码不登记任何具体机构，换学者改 yaml 即可
@@ -94,6 +95,9 @@ class CitationAgent:
         # 默认联网优先，缓存只做兜底；换成 cache-only 这种"没联网就出结论"的模式时，
         # 模式名会写进 run_meta 与报告，读的人不会把它当成一次真实抓取。
         self.cache_mode = normalize_mode(cache_mode or self.config.get("http.cache_mode", "network"))
+        # LLM 判定口径与 HTTP 抓取口径分开：搜索接口有配额，模型接口没有。
+        # 只认 auto / cache-only 两种（LLM 侧没有"缓存优先"的意义，也没有"off"）。
+        self.llm_mode = normalize_llm_mode(llm_mode or self.config.get("llm.mode", "auto"))
         self.output_dir = run_dir(output_dir) if output_dir else self.config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.budget = Budget(limits=dict(self.config.get("budget", {})))
@@ -167,7 +171,7 @@ class CitationAgent:
                 backoff_base=float(self.config.get("llm.backoff_base", 2.0)),
                 budget_spend=self.budget.spend,
                 cache=self.llm_cache,
-                cache_only=self.cache_mode == "cache-only",
+                cache_only=self.llm_mode == "cache-only",
             )
 
     # ---------- 学者与代表作 ----------
@@ -596,13 +600,20 @@ class CitationAgent:
                     )
                 else:
                     coverage["fulltext_success"] += 1
-                    if any(a.strategy == "cache" for a in result.attempts):
+                    cached_hit = next(
+                        (a for a in result.attempts if a.strategy in {"cache", "tei_cache"}), None
+                    )
+                    if cached_hit is not None:
                         coverage["fulltext_cache_hits"] = coverage.get("fulltext_cache_hits", 0) + 1
                         self._record(
                             trigger="复用本地已下载全文",
-                            observation=f"{source.source_id} 命中 data/fulltext 缓存且文首标题一致",
-                            action="直接复用，跳过五跳下载（不消耗下载预算）",
-                            before="重新下载",
+                            observation=(
+                                f"{source.source_id} 命中 data/fulltext 缓存"
+                                + ("（PDF + 已解析 TEI）" if cached_hit.strategy == "tei_cache" else "")
+                                + "，且文首标题一致"
+                            ),
+                            action="直接复用，跳过五跳下载与 GROBID 重解析（不消耗下载预算）",
+                            before="重新下载并重新解析",
                             after="缓存复用",
                             phase="retrieve",
                         )
@@ -613,7 +624,10 @@ class CitationAgent:
                     # 下到的可能不是这篇论文：S2 的 openAccessPdf 有时指向会议整卷或同作者另一篇。
                     # 文首找不到标题就先判为错件，继续下一篇——否则会拿别人的正文去"定位引用"，
                     # 既产出不了证据，又白花解析与判定预算。
-                    if source.title and not title_in_head(source.title, document.text):
+                    if source.title and not (
+                        title_in_head(source.title, document.text)
+                        or title_in_head(source.title, getattr(document, "title", ""))
+                    ):
                         coverage["pdf_mismatch"] = coverage.get("pdf_mismatch", 0) + 1
                         self._record(
                             trigger="下载到的 PDF 与来源标题不符",
@@ -961,6 +975,12 @@ class CitationAgent:
                     phase="ecosystem",
                 )
 
+        cache_meta = self._cache_meta(coverage)
+        # 先落 cache_usage.json：报告的「运行时局限」要读这份文件把"本次联网几次、
+        # 缓存命中几次"写进正文。旧顺序是先出报告、最后才写这个文件，
+        # 于是报告里的缓存口径数字永远是空的——等于没交代。
+        self._write_cache_usage(cache_meta)
+
         issues = write_and_validate(
             profile, representatives, evidence, all_sources, coverage, decisions,
             config=self.config,
@@ -989,28 +1009,33 @@ class CitationAgent:
             "prompt_version": PROMPT_VERSION,
             # 缓存溯源：区分"本次真的访问了网络/模型"和"读了上次的缓存"，
             # 复跑时报告里的数字不是凭空来的，也不是每次都重新下载。
-            "cache": {
-                "mode": self.cache_mode,
-                "mode_label": MODE_LABEL.get(self.cache_mode, self.cache_mode),
-                "llm_live_calls": getattr(self.llm, "live_calls", 0),
-                "llm_cache_hits": getattr(self.llm, "cache_hits", 0),
-                "llm_model": str(getattr(self.llm, "model", "") or ""),
-                "prompt_version": PROMPT_VERSION,
-                "http_live_requests": getattr(getattr(self, "http", None), "live_requests", 0),
-                "http_cache_hits": getattr(getattr(self, "http", None), "cache_hits", 0),
-                "http_stale_fallbacks": getattr(getattr(self, "http", None), "stale_hits", 0),
-                "http_cache_misses": getattr(getattr(self, "http", None), "cache_misses", 0),
-                "llm_cache_entries": getattr(
-                    getattr(self, "llm_cache", None), "stats", lambda: {}
-                )().get("files", 0),
-                "fulltext_cache_hits": coverage.get("fulltext_cache_hits", 0),
-            },
+            "cache": cache_meta,
         }
         (self.output_dir / "run_meta.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        self._write_cache_usage(meta["cache"])
         return meta
+
+    def _cache_meta(self, coverage: dict[str, Any]) -> dict[str, Any]:
+        """这次运行"抓了多少、从缓存拿多少"的一份快照。报告与 run_meta 共用。"""
+        return {
+            "mode": self.cache_mode,
+            "mode_label": MODE_LABEL.get(self.cache_mode, self.cache_mode),
+            "llm_mode": self.llm_mode,
+            "llm_mode_label": LLM_MODE_LABEL.get(self.llm_mode, self.llm_mode),
+            "llm_live_calls": getattr(self.llm, "live_calls", 0),
+            "llm_cache_hits": getattr(self.llm, "cache_hits", 0),
+            "llm_model": str(getattr(self.llm, "model", "") or ""),
+            "prompt_version": PROMPT_VERSION,
+            "http_live_requests": getattr(getattr(self, "http", None), "live_requests", 0),
+            "http_cache_hits": getattr(getattr(self, "http", None), "cache_hits", 0),
+            "http_stale_fallbacks": getattr(getattr(self, "http", None), "stale_hits", 0),
+            "http_cache_misses": getattr(getattr(self, "http", None), "cache_misses", 0),
+            "llm_cache_entries": getattr(
+                getattr(self, "llm_cache", None), "stats", lambda: {}
+            )().get("files", 0),
+            "fulltext_cache_hits": coverage.get("fulltext_cache_hits", 0),
+        }
 
     def _write_cache_usage(self, cache_meta: dict[str, Any]) -> None:
         """把这一轮"哪些数据是抓的、哪些是缓存兜的"单独落一份文件。

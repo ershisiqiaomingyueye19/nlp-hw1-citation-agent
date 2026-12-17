@@ -272,6 +272,66 @@ def test_publish_writes_the_documented_deliverable_names(tmp_path):
     assert "report.render.html" not in names
 
 
+def test_publish_reads_cache_usage_written_before_the_report(tmp_path):
+    """「运行时局限」里的缓存数字必须真的是本轮的。
+
+    2026-12-17 发现：cache_usage.json 在报告之后才落盘，publish 读不到，
+    于是报告里只剩一句静态的模板说明，一次数字都没有——等于没有交代。
+    这里锁住"文件在 → 报告里就有数字"这条链路。
+    """
+    import json
+    from pathlib import Path
+
+    from citation_agent.report.publish import write_publications
+    from citation_agent.report.render import markdown as markdown_mod
+    from citation_agent.schemas import ScholarProfile
+
+    template = Path(markdown_mod.__file__).with_name("template.md")
+
+    class _Cfg(dict):
+        def get(self, key, default=None):
+            node = self
+            for part in key.split("."):
+                if not isinstance(node, dict) or part not in node:
+                    return default
+                node = node[part]
+            return node
+
+    (tmp_path / "cache_usage.json").write_text(
+        json.dumps(
+            {
+                "mode": "cache-only",
+                "mode_label": "仅用缓存（不联网）",
+                "llm_mode": "auto",
+                "llm_live_calls": 254,
+                "llm_cache_hits": 22,
+                "http_live_requests": 0,
+                "http_cache_hits": 401,
+                "http_stale_fallbacks": 190,
+                "http_cache_misses": 103,
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    write_publications(
+        profile=ScholarProfile(name="测试学者", affiliation="测试机构", year_from=2015, year_to=2026),
+        representatives=[],
+        evidence=[],
+        sources=[],
+        coverage={},
+        decisions=[],
+        config=_Cfg(),
+        template=template,
+        output_dir=tmp_path,
+        project_root=tmp_path,
+    )
+
+    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "本次联网成功 0 次请求" in text
+    assert "判定调用口径" in text and "254" in text
+
+
 def test_runtime_limitations_declares_cache_mode_and_fallbacks():
     """缓存口径必须写进报告局限：读者要能判断这批数字是不是本次抓的。"""
     text = runtime_limitations(

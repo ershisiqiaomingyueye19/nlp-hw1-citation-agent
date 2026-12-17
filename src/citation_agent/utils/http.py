@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 import requests
@@ -71,6 +71,8 @@ class HttpClient:
         self.stale_hits = 0      # 网络失败或 cache-only 时用过期的上次结果兜底的条数
         self.cache_misses = 0    # cache-only 下确实没有缓存的条数
         self.fallbacks: list[dict[str, Any]] = []  # 兜底明细（脱敏后），供 cache_usage.json
+        # 最近一次取数的来源：调用方据此决定这次要不要扣下载预算、报告里算不算"缓存复用"
+        self.last_was_cached = False
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_base = backoff_base
@@ -270,12 +272,39 @@ class HttpClient:
             self.cache.set(self._cache_key("text", url, params), {"text": text})
         return text
 
+    def _bytes_hit(self, url: str) -> tuple[bytes, str] | None:
+        """PDF 字节的缓存读取。返回 None 表示"该真去下载"。
+
+        旧版 get_bytes 一个字节都不读缓存：cache-only 模式下它照样把 160 篇
+        PDF 全部联网下了一遍，模式名与实际行为不符。现在和 JSON 同一套四模式。
+        """
+        if self.cache is None or self.mode == "off":
+            return None
+        key = self._cache_key("pdf", url, None)
+        if self.mode in ("prefer-cache", "cache-only"):
+            hit = self.cache.read_blob(key)
+            if hit is not None:
+                self.cache_hits += 1
+                self.last_was_cached = True
+                logger.debug("PDF 缓存命中: %s", redact_secrets(url))
+                return hit[0], hit[1]
+        if self.mode == "cache-only":
+            stale = self.cache.read_blob(key, allow_stale=True)
+            if stale is not None:
+                self._record_stale(url, stale[2], "cache-only 模式（PDF）")
+                self.last_was_cached = True
+                return stale[0], stale[1]
+            self.cache_misses += 1
+            raise HttpError(f"cache-only 模式下没有可用缓存的 PDF: {redact_secrets(url)}")
+        return None
+
     def get_bytes(
         self,
         url: str,
         headers: dict[str, str] | None = None,
         max_bytes: int = 80 * 1024 * 1024,
         deadline: float | None = None,
+        on_live: Callable[[], None] | None = None,
     ) -> tuple[bytes, str]:
         """流式下载并设三道硬闸：体积上限、总耗时上限、停滞检测。
 
@@ -283,7 +312,16 @@ class HttpClient:
         包都赶在超时之前到达）时，单次 read 永远不报错，整轮运行会被这一篇
         PDF 卡死（2026-12-16 实测卡了 25 分钟以上）。所以这里把读取放进守护线程，
         主线程按 deadline 强等：到点直接关连接、按 408 放弃这一跳。
+
+        `on_live` 只在**真的去联网**之前调用一次：下载预算挂在这里，
+        缓存命中的 PDF 不会吃掉额度（旧写法在调用前就 spend，缓存复用也会超额）。
         """
+        self.last_was_cached = False
+        cached = self._bytes_hit(url)
+        if cached is not None:
+            return cached
+        if on_live is not None:
+            on_live()
         started = time.monotonic()
         response = self._request("GET", url, headers=headers, stream=True, deadline=deadline)
         holder: dict[str, Any] = {}
@@ -326,4 +364,18 @@ class HttpClient:
             raise error
         if isinstance(error, BaseException):
             raise error
-        return holder.get("data", b""), holder.get("ctype", "")
+        data = holder.get("data", b"")
+        content_type = holder.get("ctype", "")
+        self.live_requests += 1
+        # 只把真正的 PDF 载荷写进缓存：落地页 HTML、错误页存进去只会污染下一轮
+        if (
+            data
+            and self.cache is not None
+            and self.mode != "off"
+            and ("pdf" in content_type.lower() or data[:5] == b"%PDF-")
+        ):
+            try:
+                self.cache.set_blob(self._cache_key("pdf", url, None), data, content_type)
+            except OSError:
+                logger.debug("PDF 缓存写入失败（不影响本次运行）")
+        return data, content_type
