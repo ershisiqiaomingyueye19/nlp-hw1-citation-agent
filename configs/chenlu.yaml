@@ -108,12 +108,30 @@ judgment:
   max_points_per_source: 2
   no_fulltext_ratio_stop: 0.8
   vote_samples: 1  # 边界样本可调为 3；LLM 调用成本按倍数增加
+  # 首票判为正向（method_adopt / method_extend / result_positive）时追加采样并多数投票，
+  # 背景类不追加，避免全局 3 倍调用成本。
+  positive_vote_samples: 3
+  # 短引未覆盖完整句或含省略号时，正向类别降级为 unclear，防止半句支撑强势结论。
+  require_quote_complete: true
+
+# 高声望引用者预筛：下载预算有限（160 篇），取全文前先用本地头衔名册 + 作者 ID 计量重排。
+# priority_citers 为可选的优先引用者姓名列表（scholar.priority_citers），留空表示不预设名单。
+retrieval:
+  prestige_enabled: true
+  high_prestige_quota: 8        # 每篇代表作最多少条高声望来源被稳定前置
+  author_lookup_max: 60         # 按 author id 查 OpenAlex/S2 计量的最大次数（计 max_identity_calls）
 
 identity:
   # 头衔名单不随仓库分发：给 URL 时程序运行时下载并缓存；留空则只用动态声望(h-index)核验。
-  # 这里配两份公开名册，覆盖作业点名的“Fellow / 图灵奖”：
+  # 这里配两份公开名册，覆盖作业点名的“诺奖/图灵奖/院士/Fellow”：
   # 1) ACL Wiki 的 Fellows 页（按年份列姓名，无机构 → 只能 name_only）；
-  # 2) Wikidata 奖项目录（ACL/AAAI/ACM Fellow + 图灵奖，带 employer，可与首页机构核对）。
+  # 2) Wikidata 奖项目录（带 employer，可与首页机构核对）。
+  # QID 均经 Wikidata wbsearchentities 核对（2026-12-17）：
+  #   Q59765913 ACL Fellow, Q18748042 AAAI Fellow, Q18748039 ACM Fellow,
+  #   Q185667 Turing Award, Q111734 IEEE Fellow, Q5442484 AAAS Fellow,
+  #   Q9384263 Academician of CAS, Q10873733 Member of CAE,
+  #   Q38104/Q44585/Q80061/Q37922/Q47170/Q35637 诺贝尔物理学/化学/生理学或医学/文学/经济学/和平奖,
+  #   Q84606034 NAE Member, Q63315195 NAS Member.
   # 名单抓取失败不阻塞主流程，决策日志会记“哪份失败、为什么”。
   titles_registry: ""
   titles_registry_urls:
@@ -121,7 +139,9 @@ identity:
       parser: acl_fellow_html
     - url: https://query.wikidata.org/sparql
       parser: wikidata_awards
-      awards: [Q59765913, Q18748042, Q18748039, Q185667]   # ACL/AAAI/ACM Fellow + Turing
+      awards: [Q59765913, Q18748042, Q18748039, Q185667, Q111734, Q5442484,
+               Q9384263, Q10873733, Q38104, Q44585, Q80061, Q37922, Q47170, Q35637,
+               Q84606034, Q63315195]
   titles_registry_ttl: 604800
   # 机构别名（消歧线索，不是判定答案）：中文机构名 ↔ 接口与 PDF 里常见的英文名/缩写。
   # 放在这里而不是代码里：换学者只改这一行，代码中不出现任何机构名。
@@ -145,11 +165,12 @@ ecosystem:
 # B 线：全文获取与结构化解析
 fulltext:
   # GROBID 服务地址。留空 = 直连 PyMuPDF 纯文本兜底（无 ref 锚点，位置一律标近似）。
-  # 当前值留空是显式决定：本机没起 GROBID，正式运行因此只用 PyMuPDF 纯文本，
-  # 43/79 条证据的位置只能标近似（页码 + 字符区间），报告里按 approx_location 计数。
-  # 要启用 TEI 结构化解析：docker run -p 8070:8070 lfoppiano/grobid:0.8.1，
-  # 然后把下面一行改回 "http://localhost:8070"，代码不用动。
-  grobid_url: ""
+  # 2026-12-17 起本机已起 GROBID（WSL2 的 Ubuntu-24.04 里跑 lfoppiano/grobid:0.8.1，
+  # 容器映射到 127.0.0.1:8070），所以这里填上地址：引用位置改用 TEI 的 <ref target=#b..>
+  # 锚点，页内定位比纯文本近似更硬。tools\grobid_smoke.py 四项自检已过（段落 15、锚点 8）。
+  # 想退回纯文本兜底，把这一行改回 "" 即可，代码不用动；服务没起来时也会记
+  # grobid_unavailable 并自动退回 PDF 解析，不会卡住整轮。
+  grobid_url: "http://127.0.0.1:8070"
   grobid_timeout: 120   # GROBID 解析单篇 PDF 较慢，别调到 30s 以下
   grobid_retries: 1
   download_dir: data/fulltext

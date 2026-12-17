@@ -30,6 +30,7 @@ def _yaml_defaults() -> dict:
         "year_to": scholar.get("year_to"),
         "name_variants": scholar.get("name_variants", []),
         "focus_terms": (data.get("collection", {}) or {}).get("focus_terms", []),
+        "priority_citers": scholar.get("priority_citers", []),
         "highly_cited_h_index": (data.get("identity", {}) or {}).get("highly_cited_h_index", 40),
     }
 
@@ -92,7 +93,13 @@ def _write_scholar_config(payload: dict, slug: str) -> Path:
     orcid = (payload.get("orcid") or "").strip()
     scholar["orcid"] = orcid
     scholar["collaborators"] = []
-    scholar["priority_citers"] = []
+    # 可选的重点引用者接口：留空表示不预设名单；填了会参与下载前的声望排序。
+    raw_priority = payload.get("priority_citers") or []
+    if isinstance(raw_priority, str):
+        raw_priority = list(re.split(r"[,，\n;；]+", raw_priority))
+    scholar["priority_citers"] = [
+        str(name).strip() for name in raw_priority if str(name).strip()
+    ]
     if not is_default:
         scholar["whitelist_titles"] = []
 

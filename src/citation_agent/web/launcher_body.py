@@ -140,6 +140,11 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
               <input id="focus" placeholder="language, dialogue, SQL, reasoning">
               <span class="tip">只用于同名论文的题目过滤，不参与代表作排序</span>
             </div>
+            <div class="field wide">
+              <label for="priority">重点引用者（可选） <span class="opt">逗号分隔，可留空</span></label>
+              <input id="priority" placeholder="例：Dan Roth, Pascale Fung">
+              <span class="tip">留空表示不预设名单；填写后其施引论文会在下载前按声望分前置</span>
+            </div>
           </div>
         </details>
 

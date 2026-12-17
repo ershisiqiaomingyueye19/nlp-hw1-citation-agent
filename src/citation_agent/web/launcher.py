@@ -364,6 +364,7 @@ function fillDefault(){
   $('year_from').value = d.year_from || '';
   $('year_to').value = d.year_to || '';
   $('focus').value = (d.focus_terms || []).join(', ');
+  if($('priority')){ $('priority').value = (d.priority_citers || []).join(', '); }
   $('variants').value = (d.name_variants || []).join(', ');
   $('hindex').value = d.highly_cited_h_index || 40;
   ['name','homepage','orcid','year_from','year_to'].forEach(x => markInvalid(x, false));
@@ -380,6 +381,7 @@ function collect(){
     year_from: num('year_from'),
     year_to: num('year_to'),
     focus_terms: $('focus').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
+    priority_citers: ($('priority') ? $('priority').value : '').split(/[,，;；\n]/).map(s => s.trim()).filter(Boolean),
     name_variants: $('variants').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
     highly_cited_h_index: num('hindex'),
     stability_threshold: num('stab'),
@@ -514,7 +516,7 @@ async function refreshRuns(){
 $('start').addEventListener('click', start);
 $('fill').addEventListener('click', fillDefault);
 $('clear').addEventListener('click', () => {
-  ['name','affiliation','homepage','orcid','year_from','year_to','focus','variants','stab','rcut'].forEach(x => { $(x).value = ''; markInvalid(x, false); });
+  ['name','affiliation','homepage','orcid','year_from','year_to','focus','priority','variants','stab','rcut'].forEach(x => { $(x).value = ''; markInvalid(x, false); });
   $('hindex').value = 40;
   $('stab').value = 0.66;
   $('rcut').value = '';

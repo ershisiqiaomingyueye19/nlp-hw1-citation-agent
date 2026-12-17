@@ -198,10 +198,30 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
             temperature=float(config.get("llm.temperature", 0.0)),
             cache=DiskCache(config.cache_dir, ttl=int(config.get("http.cache_ttl", 86400))),
         )
+    out_dir = Path(args.out or "outputs/eval")
+    external = getattr(args, "external", None) or []
+    if external:
+        # 多外部数据集对照：--external scicite:path/to/dev.jsonl --external aclarc:path/to/test.jsonl
+        from .judgment.evaluation import write_external_evaluations
+
+        results: dict[str, dict] = {}
+        for spec in external:
+            if ":" not in spec:
+                print(f"--external 需要 数据集名:路径，收到 {spec}", file=sys.stderr)
+                return 2
+            name, path_str = spec.split(":", 1)
+            name = name.strip()
+            items = load_external(path_str, name)
+            results[name] = evaluate(items, llm, dataset=name)
+            print(f"\n=== 外部对照: {name} ===")
+            print(format_summary(results[name]))
+        path = write_external_evaluations(results, out_dir)
+        print(f"\n外部分区评测报告: {path}")
+        return 0
     gold = load_external(args.gold, args.mapping) if args.mapping else load_gold(args.gold)
+    dataset_name = args.mapping or ""
     if args.ablations:
         results = run_ablations(gold, llm)
-        out_dir = Path(args.out or "outputs/eval")
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / "ablation_report.json"
         path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -211,8 +231,8 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
             print(f"| {name} | {result['n']} | {result['mode']} | {result['macro_f1']:.4f} |")
         print(f"消融报告: {path}")
         return 0
-    result = evaluate(gold, llm)
-    path = write_evaluation(result, args.out or "outputs/eval")
+    result = evaluate(gold, llm, dataset=dataset_name)
+    path = write_evaluation(result, out_dir)
     print(format_summary(result))
     print(f"评测报告: {path}")
     return 0
@@ -401,6 +421,11 @@ def _evidence_from_csv_row(row: dict[str, str]) -> EvidenceItem:
         quote_verified=flag("quote_verified"),
         judge_method=row.get("judge_method", ""),
         review_status=row.get("review_status", "") or "not_run",
+        quote_complete=flag("quote_complete") if "quote_complete" in row else True,
+        low_confidence=flag("low_confidence"),
+        judge_cached=flag("judge_cached"),
+        judge_model=row.get("judge_model", ""),
+        prompt_version=row.get("prompt_version", ""),
     )
 
 
@@ -572,10 +597,18 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
     else:
         print("LLM: 未配置或缺少字段（需要 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL）")
     print()
-    grobid = os.environ.get("GROBID_URL", "").strip()
+    # 这里必须报"真正生效"的值：yaml 的 fulltext.grobid_url 会覆盖环境变量 GROBID_URL，
+    # 只看 os.environ 会在 yaml 留空时打出"可用"的假绿灯（2026-12-17 实测踩过）。
+    from_env = os.environ.get("GROBID_URL", "").strip()
+    grobid_cfg = load_config(args.config).get("fulltext.grobid_url", "") or ""
+    grobid = str(grobid_cfg).strip()
     if not grobid:
         print("GROBID: 未配置 → 引用定位退化为 approx_location（页码 + 字符区间），报告会注明")
-        print("        想启用：tools\\grobid_start.ps1 -WriteEnv（需先装 Docker），见 docs/api_setup.md")
+        if from_env:
+            print(f"        注意：.env 里有 GROBID_URL={from_env}，但 {args.config} 的 fulltext.grobid_url 为空，")
+            print("        按配置优先级以 yaml 为准，等于没启用；要启用请改 yaml 那一行。")
+        else:
+            print("        想启用：tools\\grobid_start.ps1 -WriteEnv（需先装 Docker），见 docs/api_setup.md")
     else:
         alive = ""
         try:
@@ -583,7 +616,8 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
             alive = "true" if resp.ok and "true" in resp.text.lower() else f"HTTP {resp.status_code}"
         except requests.RequestException as exc:
             alive = type(exc).__name__
-        print(f"GROBID: {grobid} → {alive}" + ("（可用）" if alive == "true" else "（不可用，会按近似定位继续）"))
+        source = "yaml" if grobid != from_env else "env/yaml 一致"
+        print(f"GROBID: {grobid}（来自 {source}）→ {alive}" + ("（可用）" if alive == "true" else "（不可用，会按近似定位继续）"))
     print()
     if missing_required:
         print("仍有必填项缺失: " + "、".join(missing_required), file=sys.stderr)
@@ -745,7 +779,7 @@ def main(argv: list[str] | None = None) -> int:
     cache_parser.set_defaults(func=_cmd_cache)
 
     eval_parser = sub.add_parser("evaluate", help="在人工标注集上评测判定质量（macro-F1）")
-    eval_parser.add_argument("--gold", default="examples/eval/gold_labels.jsonl")
+    eval_parser.add_argument("--gold", default="examples/eval/gold_pdf_contexts.jsonl")
     eval_parser.add_argument("--config", default="configs/chenlu.yaml")
     eval_parser.add_argument("--out", default="outputs/eval")
     eval_parser.add_argument("--heuristic", action="store_true", help="强制使用关键词基线，不调用 LLM")
@@ -759,6 +793,16 @@ def main(argv: list[str] | None = None) -> int:
         choices=["scicite", "aclarc"],
         default=None,
         help="外部数据集类别映射（SciCite / ACL-ARC）；不填则按本项目八类 gold 读取",
+    )
+    eval_parser.add_argument(
+        "--external",
+        action="append",
+        default=[],
+        metavar="NAME:PATH",
+        help=(
+            "外部对照数据集，可重复：scicite:path/to/dev.jsonl；"
+            "输出到 eval_external_report.json，与主 gold 分开报告"
+        ),
     )
     eval_parser.set_defaults(func=_cmd_evaluate)
 

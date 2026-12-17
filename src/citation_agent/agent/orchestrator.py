@@ -48,6 +48,7 @@ from ..utils.text import (
     looks_like_reference_entry,
     title_in_head,
 )
+from .prompts import PROMPT_VERSION
 from .stages.aggregate import (
     identity_eminence,
     intent_agreement,
@@ -294,11 +295,32 @@ class CitationAgent:
             # 全文没拿到、但 S2 给了引用片段的来源数：只作线索表，不当作已读正文
             "snippet_only": 0,
             "s2_influential_sources": 0,
+            "s2_intent_compared": 0,
+            "s2_intent_agree": 0,
+            "s2_intent_coverage": 0.0,
+            "s2_sources_with_intents": 0,
+            "s2_sources_total": 0,
+            "s2_api_key_configured": 0,
             # 送判定前就识别为书目串、直接拦掉的语境数（不花 LLM 调用）
             "bibliography_prefiltered": 0,
             "pdf_mismatch": 0,
             # 复用上次运行已下载并核过标题的 PDF（不发网络请求、不耗下载预算）
             "fulltext_cache_hits": 0,
+            # 高声望引用者预筛（下载前按头衔名册/author id 计量/priority_citers 排序）
+            "prestige_candidates": 0,
+            "priority_candidates": 0,
+            "titled_candidates": 0,
+            "high_h_candidates": 0,
+            "prestiged_candidates": 0,
+            "prestige_lookups": 0,
+            "prestige_lookup_failures": 0,
+            "prestige_lookup_budget_stopped": 0,
+            "prestige_lookup_limit_reached": 0,
+            # 判定质量与缓存 provenance（聚合阶段回填）
+            "quote_incomplete": 0,
+            "low_confidence": 0,
+            "judge_cached": 0,
+            "judge_live": 0,
         }
 
         fixture_map: dict[str, str] = {}
@@ -418,6 +440,29 @@ class CitationAgent:
                 after="人工结论优先",
                 phase="identity",
             )
+        # 高声望引用者预筛：头衔名册已加载，先给每条候选打声望分再重排，
+        # 保证 160 篇左右的下载预算不会全被普通背景引用占满。
+        if pairs:
+            from ..ingestion.incoming import promote_prestige_sources, sort_sources
+            from ..ingestion.prestige import attach_prestige
+
+            prestige_stats = attach_prestige(
+                pairs,
+                profile=profile,
+                registry=title_registry,
+                openalex=self.openalex,
+                s2=self.s2,
+                offline=self.offline,
+                config=self.config,
+                record_fn=self._record,
+            )
+            with self._coverage_lock:
+                coverage.update(prestige_stats)
+            quota = int(self.config.get("retrieval.high_prestige_quota", 8) or 0)
+            for _target, target_sources in pairs:
+                sort_sources(target_sources)
+                promote_prestige_sources(target_sources, quota)
+
         min_similarity = float(self.config.get("anchor.min_title_similarity", 0.85))
         year_tolerance = int(self.config.get("anchor.year_tolerance", 1))
         max_points_per_source = int(self.config.get("judgment.max_points_per_source", 2))
@@ -877,6 +922,13 @@ class CitationAgent:
         agreement = intent_agreement(evidence)
         coverage["s2_intent_compared"] = agreement["compared"]
         coverage["s2_intent_agree"] = agreement["agree"]
+        # 数据源健康度：S2 意图覆盖率、S2 key 是否配置，失败时能看出“缺意图”而非零命中
+        coverage["s2_intent_coverage"] = round(
+            agreement["compared"] / max(1, len(evidence)), 4
+        )
+        coverage["s2_sources_with_intents"] = sum(1 for s in all_sources if s.s2_intents)
+        coverage["s2_sources_total"] = len(all_sources)
+        coverage["s2_api_key_configured"] = int(bool(getattr(self.s2, "api_key", "")))
         (self.output_dir / "intent_agreement.json").write_text(
             json.dumps(agreement, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -934,6 +986,7 @@ class CitationAgent:
             "validation_issues": issues,
             "offline": self.offline,
             "ecosystem": self.ecosystem,
+            "prompt_version": PROMPT_VERSION,
             # 缓存溯源：区分"本次真的访问了网络/模型"和"读了上次的缓存"，
             # 复跑时报告里的数字不是凭空来的，也不是每次都重新下载。
             "cache": {
@@ -941,6 +994,8 @@ class CitationAgent:
                 "mode_label": MODE_LABEL.get(self.cache_mode, self.cache_mode),
                 "llm_live_calls": getattr(self.llm, "live_calls", 0),
                 "llm_cache_hits": getattr(self.llm, "cache_hits", 0),
+                "llm_model": str(getattr(self.llm, "model", "") or ""),
+                "prompt_version": PROMPT_VERSION,
                 "http_live_requests": getattr(getattr(self, "http", None), "live_requests", 0),
                 "http_cache_hits": getattr(getattr(self, "http", None), "cache_hits", 0),
                 "http_stale_fallbacks": getattr(getattr(self, "http", None), "stale_hits", 0),

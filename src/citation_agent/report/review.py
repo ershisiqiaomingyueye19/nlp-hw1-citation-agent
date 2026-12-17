@@ -51,8 +51,13 @@ def _checks(item: Any) -> list[str]:
         and str(identity.get("titles_match", "")) == "confirmed"
     ):
         checks.append("名册中该姓名挂靠多个机构（确实存在同名者），头衔确认需人工复核")
-    if str(getattr(item, "judge_mode", "") or "") == "heuristic":
+    judge_mode = getattr(item, "judge_method", "") or getattr(item, "judge_mode", "")
+    if str(judge_mode or "") == "heuristic":
         checks.append("关键词降级判定，未经 LLM")
+    if getattr(item, "quote_complete", True) is False:
+        checks.append("短引未覆盖完整句（quote_complete=false），须核对是否截断")
+    if getattr(item, "low_confidence", False):
+        checks.append("多票不一致或复核不确定性（low_confidence），建议人工确认")
     if str(getattr(item, "category", "")) in {"positive_support", "method_adopt", "method_extend"}:
         checks.append("正向结论，须回查原文确认是正面评价/采用而非仅提及")
     return checks

@@ -82,6 +82,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "window_ladder": [1, 3, "paragraph"],
         "max_consecutive_no_new": 10,
         "no_fulltext_ratio_stop": 0.8,
+        # 正向类别追加多票采样，降低判强风险；背景类不付额外调用成本。
+        "positive_vote_samples": 3,
+        # 短引未覆盖完整句/含省略号时，正向类别降级为 unclear。
+        "require_quote_complete": True,
+    },
+    "retrieval": {
+        # 下载前列出高声望引用者（头衔名册/高 h-index/priority_citers）的开关与配额
+        "prestige_enabled": True,
+        "high_prestige_quota": 8,
+        # 按 author id 取作者计量的最大次数（身份预算有独立上限）
+        "author_lookup_max": 60,
     },
     "fulltext": {
         "grobid_url": env_value("GROBID_URL"),

@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 from ...fulltext.context import build_context
 from ...ingestion.budget import BudgetExceeded
-from ...judgment.classifier import classify
+from ...judgment.classifier import POSITIVE_CATEGORIES, classify
 from ...judgment.identity import (
     ExternalAuthor,
     IdentityResult,
@@ -19,7 +19,14 @@ from ...judgment.identity import (
 from ...judgment.identity import _norm as _norm_name
 from ...judgment.review import apply_review
 from ...schemas import CitationPoint, CitationSource, EvidenceItem, PaperRecord, new_evidence_id
-from ...utils.text import ends_sentence, snap_to_sentence, trim_to_verbatim
+from ...utils.text import (
+    ends_sentence,
+    extend_quote_to_sentence,
+    snap_to_sentence,
+    trim_to_verbatim,
+    verify_quote,
+)
+from ..prompts import PROMPT_VERSION
 
 _RELATION_RANK = {
     "individual_positive": 3,
@@ -296,9 +303,21 @@ def stage_judge_point(
     identity_result：由调用方按 source 缓存的身份核验结果，避免每条证据两次 HTTP。
     """
     vote_samples = int(config.get("judgment.vote_samples", 1)) if config else 1
+    positive_vote_samples = (
+        int(config.get("judgment.positive_vote_samples", vote_samples) or vote_samples)
+        if config
+        else vote_samples
+    )
+    require_quote_complete = bool(config.get("judgment.require_quote_complete", True)) if config else True
     level: int | str = config.get("judgment.default_window", 1) if config else 1
     bundle = build_context(document, point, level)
-    judgment = classify(bundle, llm, verify_text=document_text, vote_samples=vote_samples)
+    judgment = classify(
+        bundle,
+        llm,
+        verify_text=document_text,
+        vote_samples=vote_samples,
+        positive_vote_samples=positive_vote_samples,
+    )
 
     while judgment.category == "unclear":
         next_level = policy.next_window(level) if policy else None
@@ -315,7 +334,13 @@ def stage_judge_point(
             )
         level = next_level
         bundle = build_context(document, point, level)
-        judgment = classify(bundle, llm, verify_text=document_text, vote_samples=vote_samples)
+        judgment = classify(
+            bundle,
+            llm,
+            verify_text=document_text,
+            vote_samples=vote_samples,
+            positive_vote_samples=positive_vote_samples,
+        )
 
     judgment = apply_review(
         judgment,
@@ -353,11 +378,45 @@ def stage_judge_point(
     # 短引句界对齐：模型只摘"支撑它的半句"时，证据表里就是从句中开始、
     # 在引用标记处断掉的片段（主语被切掉）。落在触发句里就还原成整句，
     # 仍是逐字原文，只是不再缺头少尾。
+    quote_complete_flag = bool(judgment.extra.get("quote_complete", True))
     if judgment.quote and not ends_sentence(judgment.quote):
         snapped = snap_to_sentence(judgment.quote, point.sentence)
         if snapped:
             judgment.quote = snapped
             judgment.reason = f"{judgment.reason}（短引按句界补全）"
+            quote_complete_flag = True
+        elif document_text:
+            # 触发句本身可能被页边界/表格切断（E090）：在全文里向后补到句末
+            extended = extend_quote_to_sentence(judgment.quote, document_text, max_extra=200)
+            if extended:
+                judgment.quote = extended
+                judgment.quote_verified = verify_quote(extended, document_text) or judgment.quote_verified
+                judgment.reason = f"{judgment.reason}（短引按全文句末补全）"
+                quote_complete_flag = True
+
+    quote_complete = bool(
+        quote_complete_flag
+        and judgment.quote
+        and ends_sentence(judgment.quote)
+        and "..." not in judgment.quote
+        and "…" not in judgment.quote
+    )
+    if not quote_complete:
+        judgment.reason = f"{judgment.reason}（短引未覆盖完整句）"
+        if require_quote_complete and judgment.category in POSITIVE_CATEGORIES:
+            before = judgment.category
+            judgment.labels = {"object": "none", "function": "background", "stance": "unclear"}
+            judgment.category = "unclear"
+            judgment.reason = f"{judgment.reason}；短引不完整，正向类别 {before} 降级为 unclear"
+            if record_fn is not None:
+                record_fn(
+                    trigger="短引不完整",
+                    observation=f"{source.source_id} 的 {before} 证据短引未到句末或含省略号：{judgment.quote[:80]}",
+                    action="正向证据降级为 unclear，避免拿半句支撑强势结论",
+                    before=before,
+                    after="unclear",
+                    phase="judge",
+                )
 
     # 身份核验：单次调用（缺陷 3 修复）
     if identity_result is None:
@@ -375,6 +434,16 @@ def stage_judge_point(
             record_fn=record_fn,
             affiliation_overrides=affiliation_overrides,
         )
+
+    review_status = str(judgment.extra.get("review_status", "not_run"))
+    classify_cached = bool(judgment.extra.get("classify_cached", False))
+    judge_cached = classify_cached
+    if review_status in {"passed", "rejected"}:
+        judge_cached = classify_cached and bool(judgment.extra.get("review_cached", False))
+    low_confidence = bool(
+        judgment.extra.get("low_confidence", False)
+        or judgment.extra.get("review_quote_complete") is False
+    )
 
     return EvidenceItem(
         evidence_id=new_evidence_id(evidence_index),
@@ -403,8 +472,14 @@ def stage_judge_point(
         quote_verified=judgment.quote_verified,
         note=f"{judgment.source}: {judgment.reason}",
         judge_method=judgment.source,
-        review_status=str(judgment.extra.get("review_status", "not_run")),
+        review_status=review_status,
         # 把 S2 的意图标签随证据带走：聚合阶段据此算“与第三方标签的一致性”，
         # 不用再回头请求网络。
         s2_intents=list(source.s2_intents),
+        quote_complete=quote_complete,
+        low_confidence=low_confidence,
+        judge_cached=judge_cached,
+        judge_model=str(getattr(llm, "model", "") or ""),
+        prompt_version=PROMPT_VERSION,
+        judge_extra=dict(judgment.extra),
     )

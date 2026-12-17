@@ -72,6 +72,22 @@ class SemanticScholarClient:
         )
         return [self._to_paper(item) for item in data.get("data", [])]
 
+    @staticmethod
+    def _author_record(author: dict[str, Any], fallback_name: str = "") -> dict[str, Any]:
+        external = author.get("externalIds") or {}
+        affiliations = author.get("affiliations") or []
+        return {
+            "display_name": author.get("name", fallback_name),
+            "author_id": author.get("authorId") or "",
+            "orcid": external.get("ORCID") or "",
+            "affiliation": affiliations[0] if affiliations else "",
+            "paper_count": int(author.get("paperCount") or 0),
+            # 计量指标由 S2 给出，用于识别"高被引引用者"；它不等于头衔，
+            # 报告里必须分开写，不能把 h-index 包装成 Fellow/院士。
+            "h_index": int(author.get("hIndex") or 0),
+            "citation_count": int(author.get("citationCount") or 0),
+        }
+
     def lookup_author(self, name: str) -> dict[str, Any]:
         """S2 作者检索：返回 display_name / affiliation / orcid / paper_count。
 
@@ -92,19 +108,21 @@ class SemanticScholarClient:
         results = data.get("data") or []
         if not results:
             raise LookupError(f"S2 未找到作者: {name}")
-        author = results[0]
-        external = author.get("externalIds") or {}
-        affiliations = author.get("affiliations") or []
-        return {
-            "display_name": author.get("name", name),
-            "orcid": external.get("ORCID") or "",
-            "affiliation": affiliations[0] if affiliations else "",
-            "paper_count": int(author.get("paperCount") or 0),
-            # 计量指标由 S2 给出，用于识别"高被引引用者"；它不等于头衔，
-            # 报告里必须分开写，不能把 h-index 包装成 Fellow/院士。
-            "h_index": int(author.get("hIndex") or 0),
-            "citation_count": int(author.get("citationCount") or 0),
-        }
+        return self._author_record(results[0], fallback_name=name)
+
+    def lookup_author_by_id(self, author_id: str) -> dict[str, Any]:
+        """按 S2 authorId 取计量，避免同名作者错配。"""
+        self.budget.spend("max_identity_calls")
+        data = self.http.get_json(
+            f"{S2_BASE}/author/{author_id}",
+            params={
+                "fields": "name,affiliations,externalIds,paperCount,hIndex,citationCount",
+            },
+            headers=self.headers,
+        )
+        if not data or not data.get("name"):
+            raise LookupError(f"S2 未找到作者 ID: {author_id}")
+        return self._author_record(data)
 
     def citations(self, paper_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
         self.budget.spend("max_searches")
@@ -237,7 +255,24 @@ class OpenAlexClient:
         data = self.http.get_json(f"{OPENALEX_BASE}/works", params=self._auth(params))
         return [self._to_paper(item) for item in data.get("results", [])]
 
-    def lookup_author(self, name: str) -> dict[str, str]:
+    @staticmethod
+    def _author_record(author: dict[str, Any], fallback_name: str = "") -> dict[str, Any]:
+        institutions: list[str] = []
+        for inst in author.get("last_known_institutions") or []:
+            inst_name = inst.get("display_name", "")
+            if inst_name:
+                institutions.append(inst_name)
+        return {
+            "display_name": author.get("display_name", fallback_name),
+            "author_id": (author.get("id") or "").rsplit("/", 1)[-1],
+            "orcid": author.get("orcid") or "",
+            "affiliation": institutions[0] if institutions else "",
+            "paper_count": int(author.get("works_count") or 0),
+            "h_index": int((author.get("summary_stats") or {}).get("h_index") or 0),
+            "citation_count": int(author.get("cited_by_count") or 0),
+        }
+
+    def lookup_author(self, name: str) -> dict[str, Any]:
         """查作者：返回 OpenAlex 作者档案（display_name / orcid / affiliation）。
 
         用于身份核验锚点；查不到时抛异常，由调用方降级为"未核验"。
@@ -249,20 +284,18 @@ class OpenAlexClient:
         results = data.get("results") or []
         if not results:
             raise LookupError(f"OpenAlex 未找到作者: {name}")
-        author = results[0]
-        institutions: list[str] = []
-        for inst in author.get("last_known_institutions") or []:
-            inst_name = inst.get("display_name", "")
-            if inst_name:
-                institutions.append(inst_name)
-        return {
-            "display_name": author.get("display_name", name),
-            "orcid": author.get("orcid") or "",
-            "affiliation": institutions[0] if institutions else "",
-            "paper_count": int(author.get("works_count") or 0),
-            "h_index": int((author.get("summary_stats") or {}).get("h_index") or 0),
-            "citation_count": int(author.get("cited_by_count") or 0),
-        }
+        return self._author_record(results[0], fallback_name=name)
+
+    def lookup_author_by_id(self, author_id: str) -> dict[str, Any]:
+        """按 OpenAlex author id 取计量，避免常见姓名的同名错配。"""
+        bare = str(author_id or "").rsplit("/", 1)[-1]
+        if not bare:
+            raise LookupError("OpenAlex author id 为空")
+        self.budget.spend("max_identity_calls")
+        data = self.http.get_json(f"{OPENALEX_BASE}/authors/{bare}", params=self._auth({}))
+        if not isinstance(data, dict) or not data.get("display_name"):
+            raise LookupError(f"OpenAlex 未找到作者: {author_id}")
+        return self._author_record(data)
 
     def citations(self, work_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
         self.budget.spend("max_searches")

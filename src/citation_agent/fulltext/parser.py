@@ -97,10 +97,27 @@ def _parse_int(value: str | None) -> int:
     return int(digits[:4]) if digits else 0
 
 
+def _clean_section_title(title: str) -> str:
+    """过滤表格/数值行等被误判为章节标题的噪声。"""
+    text = " ".join(str(title or "").split())
+    if not text:
+        return ""
+    if re.search(r"[↑↓]", text):
+        return ""
+    if re.fullmatch(r"[\d\s.,%()+\-–—/]+", text):
+        return ""
+    if len(text) > 120 or len(text.split()) > 16:
+        return ""
+    if text[0].islower() and ("," in text or len(text.split()) > 6):
+        return ""
+    return text
+
+
 def _nearest_section_title(element: ET.Element, container: ET.Element) -> str:
     """自段落向上回溯到最近的带 head 的 div，返回其章节标题。
 
     用一次 id 索引建立 parent 链（ElementTree 默认无 getparent）。
+    噪声标题（表格数值/误切正文）跳过并继续向上找有效章节。
     """
     parent: dict[int, ET.Element] = {}
     for node in container.iter():
@@ -111,13 +128,15 @@ def _nearest_section_title(element: ET.Element, container: ET.Element) -> str:
         if node.tag == f"{{{TEI_NS}}}div":
             head = node.find("tei:head", NS)
             if head is not None:
-                return _element_text(head)
+                cleaned = _clean_section_title(_element_text(head))
+                if cleaned:
+                    return cleaned
         node = parent.get(id(node))
     # 兜底：container 本身是 div
     if container.tag == f"{{{TEI_NS}}}div":
         head = container.find("tei:head", NS)
         if head is not None:
-            return _element_text(head)
+            return _clean_section_title(_element_text(head))
     return ""
 
 
@@ -263,12 +282,15 @@ def _looks_like_heading(line: str) -> bool:
     （PDF 断行会把句号换成行尾连字符），此前会被当成标题，导致报告里的章节名是半句话。
     这里额外要求：不跨行断词、句内不出现 ". " 句界、词数不超过 8。
     """
-    text = line.strip()
+    text = _clean_section_title(line)
     if not text or len(text) > 80 or len(text.split()) > 8:
         return False
     if text.endswith((".", ",", ";", ":", "-")):
         return False
     if re.search(r"\.\s", text):  # "Evaluation metrics. We use" 这类是正文
+        return False
+    # 纯数字/表格数值行（如 "78.2 (↑3.8)"）不是章节标题
+    if len(re.findall(r"\d", text)) / max(1, len(text)) > 0.4:
         return False
     if _HEADING_HINT.match(text):
         return True
@@ -424,10 +446,11 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
                     if tail:
                         emit(tail, page_no)
                     buffer = []
+                cleaned_heading = _clean_section_title(stripped)
                 section = (
                     "References"
-                    if stripped.lower().startswith(_HEADING_STOP)
-                    else stripped
+                    if cleaned_heading.lower().startswith(_HEADING_STOP)
+                    else cleaned_heading or section
                 )
                 page_no = page_index
                 continue

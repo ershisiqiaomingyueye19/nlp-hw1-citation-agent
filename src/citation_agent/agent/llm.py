@@ -59,6 +59,8 @@ class LLMClient:
         # 本次进程内的缓存命中/真实调用计数（报告与 run_meta 用）
         self.cache_hits = 0
         self.live_calls = 0
+        # 最近一次 chat_json 是否命中缓存：供判定阶段写进证据级 provenance
+        self.last_cache_hit = False
 
     @property
     def available(self) -> bool:
@@ -96,6 +98,7 @@ class LLMClient:
         if not self.available:
             raise LLMError("LLM 未配置（需要 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL）")
 
+        self.last_cache_hit = False
         # 缓存命中：不消耗预算
         cache_key = self._cache_key(system, user)
         if use_cache:
@@ -103,6 +106,7 @@ class LLMClient:
             if cached is not None:
                 logger.debug("LLM 缓存命中")
                 self.cache_hits += 1
+                self.last_cache_hit = True
                 return cached
         if self.cache_only:
             raise LLMError("cache-only 模式：这条判定没有缓存可用，按未核验处理，不联网兜补")
@@ -150,6 +154,7 @@ class LLMClient:
                     raise LLMError(f"LLM HTTP {response.status_code}: {response.text[:500]}")
 
                 self.live_calls += 1
+                self.last_cache_hit = False
                 payload = response.json()
                 content = payload["choices"][0]["message"]["content"]
                 result = json.loads(content)
