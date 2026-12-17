@@ -9,10 +9,10 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..ingestion.representative import COMPONENT_LABEL, cut_text
-from ..judgment.classifier import POSITIVE_CATEGORIES
-from ..schemas import CitationSource, DecisionRecord, EvidenceItem, RepresentativePaper
-from ..utils.text import is_bibliography_evidence
+from ...ingestion.representative import COMPONENT_LABEL, cut_text
+from ...judgment.classifier import POSITIVE_CATEGORIES
+from ...schemas import CitationSource, DecisionRecord, EvidenceItem, RepresentativePaper
+from ...utils.text import is_bibliography_evidence
 
 _RELATION_LABEL = {
     "individual_positive": "个人层面（第一/末位作者）",

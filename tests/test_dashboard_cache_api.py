@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from citation_agent import dashboard_view
+from citation_agent import web
 
 
 def _write(path: Path, payload: dict | bytes) -> None:
@@ -25,9 +25,9 @@ def test_cache_status_counts_by_prefix(tmp_path, monkeypatch):
     run = tmp_path / "outputs" / "live_x"
     _write(run / "cache" / "abc.json", {"url": "https://example.org"})
 
-    monkeypatch.setattr(dashboard_view, "CACHE_ROOT", cache)
-    monkeypatch.setattr(dashboard_view, "FULLTEXT_DIR", fulltext)
-    status = dashboard_view.cache_status(run)
+    monkeypatch.setattr(web.state, "CACHE_ROOT", cache)
+    monkeypatch.setattr(web.state, "FULLTEXT_DIR", fulltext)
+    status = web.cache_status(run)
 
     assert status["http_cache"]["files"] == 1
     assert status["llm_cache"]["files"] == 1
@@ -41,9 +41,9 @@ def test_clear_namespace_only_removes_prefix(tmp_path, monkeypatch):
     cache = tmp_path / "cache"
     _write(cache / "http" / "http-aaa.json", {"value": 1})
     _write(cache / "misc" / "llm_bbb.json", {"value": 2})
-    monkeypatch.setattr(dashboard_view, "CACHE_ROOT", cache)
+    monkeypatch.setattr(web.state, "CACHE_ROOT", cache)
 
-    removed = dashboard_view._clear_namespace("http")
+    removed = web._clear_namespace("http")
 
     assert removed["removed"] == 1
     assert not (cache / "http" / "http-aaa.json").exists()
@@ -55,8 +55,8 @@ def test_clear_namespace_rejects_unknown_and_never_touches_pdf(tmp_path, monkeyp
     fulltext = tmp_path / "data" / "fulltext"
     _write(cache / "http" / "http-aaa.json", {"value": 1})
     _write(fulltext / "P1.pdf", b"%PDF-1.4 fake")
-    monkeypatch.setattr(dashboard_view, "CACHE_ROOT", cache)
-    monkeypatch.setattr(dashboard_view, "FULLTEXT_DIR", fulltext)
+    monkeypatch.setattr(web.state, "CACHE_ROOT", cache)
+    monkeypatch.setattr(web.state, "FULLTEXT_DIR", fulltext)
 
-    assert dashboard_view._clear_namespace("fulltext")["removed"] == 0
+    assert web._clear_namespace("fulltext")["removed"] == 0
     assert (fulltext / "P1.pdf").is_file()

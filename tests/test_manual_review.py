@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 from types import SimpleNamespace
 
-from citation_agent.report import manual_review
+from citation_agent.report import review as manual_review
 
 
 def _item(**over):

@@ -69,9 +69,12 @@ assignment1-citation-agent/
 │   ├── data_contracts.md         # A/B/C 交接字段与必填校验
 │   └── division_of_work.md       # 三人纵切分工与验收标准
 ├── examples/identity/            # 只放人工同名核验表；头衔名单改为运行时下载，不入库
-├── scripts/
-│   ├── open_dashboard.py         # 一键打开看板（本地静态服务 + 浏览器）
-│   └── fulltext_stats.py         # B 线验收统计
+├── scripts/                      # 全部是薄壳：只把参数转给包内实现，便于直接 python 调用
+│   ├── open_dashboard.py         # → citation_agent.web:main
+│   ├── fulltext_stats.py         # → citation_agent.tools.fulltext_stats:main
+│   ├── check_collection.py       # → citation_agent.tools.check_collection:main
+│   ├── check_github.py           # → citation_agent.tools.check_github:main
+│   └── verify_gold_quotes.py     # → citation_agent.tools.verify_gold_quotes:main
 ├── src/citation_agent/
 │   ├── schemas.py                # 所有跨模块数据契约
 │   ├── config.py                 # YAML 默认值 + 深度合并 + .env 读取
@@ -81,12 +84,12 @@ assignment1-citation-agent/
 │   │   ├── llm.py                # OpenAI 兼容客户端（无密钥时 preflight 失败）
 │   │   ├── prompts.py            # 判定 / 复核 / 身份核验提示词
 │   │   ├── orchestrator.py       # 显式阶段机与端到端编排
-│   │   └── stages/               # collect / retrieve / judge / aggregate 四个阶段
+│   │   └── stages/               # collect / locate / judge / aggregate 四个阶段
 │   ├── ingestion/                # A：采集与范围
 │   │   ├── clients.py            # Semantic Scholar / OpenAlex
 │   │   ├── discovery.py          # 候选池补充（ORCID / Crossref）
 │   │   ├── disambiguation.py     # 标题为主键的三态消歧
-│   │   ├── representative.py     # 代表作打分 + 权重扰动
+│   │   ├── representative.py     # 代表作打分（score / band / rank 三口径）
 │   │   ├── citations.py          # 翻页采集 + 来源级去重/版本合并
 │   │   └── budget.py             # 检索/下载/LLM/墙钟预算
 │   ├── fulltext/                 # B：全文与定位
@@ -105,13 +108,31 @@ assignment1-citation-agent/
 │   │   ├── dedup.py              # 支持单元去重
 │   │   └── policy.py             # 显式策略机与决策日志
 │   ├── impact/                   # 论文之外的影响力（GitHub / 托管平台 / 产业界）
-│   ├── report/
-│   │   ├── renderer.py           # Markdown 各节
-│   │   ├── html.py               # Markdown → 自包含 HTML
-│   │   ├── dashboard.py          # 交互看板（单文件）
+│   ├── report/                   # 报告这一件事，按“写 / 发 / 查 / 校”切开
+│   │   ├── render/               # 产出物渲染
+│   │   │   ├── markdown.py       # 报告各节
+│   │   │   ├── html.py           # Markdown → 自包含 HTML
+│   │   │   ├── dashboard.py      # 交互看板（单文件）
+│   │   │   └── template.md       # 报告模板与 {{SLOT}} 槽位
 │   │   ├── publish.py            # 渲染 + 落盘（report.md/html、dashboard.html）
-│   │   ├── validators.py         # 提交前一致性检查
-│   │   └── template.md
+│   │   ├── validate.py           # 提交前一致性检查（编号、字段、类别白名单）
+│   │   └── review.py             # 人工复核表（review_evidence.csv 读写与汇总）
+│   ├── web/                      # 本地看板服务：状态 / 表单 / 任务 / 目录 / 缓存 / 页面 / 路由
+│   │   ├── state.py              # 唯一可变状态（目录常量 + JOBS），其余模块只读它
+│   │   ├── forms.py              # 启动台表单 → 配置落盘 → 命令行拼装
+│   │   ├── jobs.py               # 后台跑 run、日志尾、状态查询
+│   │   ├── runs.py               # 扫描/选择/解析运行目录
+│   │   ├── cache.py              # 缓存统计、裁剪、清理
+│   │   ├── pages.py              # 启动台整页 HTML
+│   │   ├── launcher.py           # 启动台模板与前端脚本
+│   │   ├── launcher_body.py      # 启动台正文片段
+│   │   ├── app.py                # HTTP 路由与 handler
+│   │   └── __main__.py           # python -m citation_agent.web
+│   ├── tools/                    # 诊断与验收脚本的实现（不再是游离文件）
+│   │   ├── fulltext_stats.py     # B 线全文/定位验收统计
+│   │   ├── check_collection.py   # A 线召回与范围核验
+│   │   ├── check_github.py       # impact 线 GitHub 信号抽查
+│   │   └── verify_gold_quotes.py # 短引能否在原文回查
 │   └── utils/                    # HTTP 限流退避、磁盘缓存、.env 读取、文本工具
 ├── tests/                        # 单元 / 端到端测试（含缓存布局与看板脚本）
 ├── open_dashboard.bat            # Windows 双击打开启动台（输入学者用）
@@ -121,6 +142,8 @@ assignment1-citation-agent/
 ├── .env.example
 └── LICENSE
 ```
+
+分层原则只有两条：**同一个包里的模块只依赖它下游的包**（`web`/`report` 可以用 `judgment`/`fulltext`，反过来不行），**可变状态只允许出现在 `web/state.py`**——看板测试通过 `monkeypatch.setattr(web.state, "OUTPUT_ROOT", ...)` 改目录，其余模块一律 `state.X` 现读，拆分后这 15 处打补丁仍然有效。
 
 ## 4. 快速开始
 
@@ -172,7 +195,7 @@ citation-dashboard                          # 装过包后的等价命令（pip 
 
 Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动台**（可输入学者），只有传 `--run DIR` 才直接进某次运行的看板（内部按 `py -3` → `python` 的顺序找解释器）。
 
-实现分两层：`src/citation_agent/dashboard_view.py` 是包里唯一的逻辑（选目录、起服务、开浏览器），`scripts/open_dashboard.py` 只是给"没装包"场景用的薄包装。
+实现全在 `citation_agent/web/`：`app.py` 是 HTTP 路由，`pages.py` 出启动台整页，`jobs.py` 起子进程跑 run，`runs.py` 扫目录，`cache.py` 管缓存，`state.py` 存唯一一份可变状态（目录常量与 `JOBS`）。`scripts/open_dashboard.py` 与根目录 `open_dashboard.bat` 都只是入口薄壳，等价于 `python -m citation_agent.web`。
 
 - 不带 `--run` 且未加 `--new` 时，命令行直连会把最近一次非临时运行当默认目录；双击入口已固定为启动台，避免一打开就落到上一次的学者。
 - 默认跳过 `_smoke*` 等临时运行，避免展示时点开半成品；`--list` 会标出 `[临时]`。
@@ -218,7 +241,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 - **右侧"高影响力引用者"榜**：把图上最难读的信息列成条目（按已核验头衔 > S2 影响力 > h-index 排序），点任一条只看它名下的证据，再点取消。
 - **点节点 = 筛证据**：点外环节点筛选该来源的证据并跳到证据区，点圆心筛选该代表作；证据卡上的黄色高亮是已核验短引，"溯源到原文"直达 DOI / arXiv / OpenAlex。
 - **系统评测**：只放一条主口径（真实 PDF 语境的 34 条人工标注），给出 macro-F1、95% 区间、短引忠实度与三维准确率；分类别列精确率/召回率/F1，没有标注样本的类别显示"—"而不是 0。
-- 页面不写原理性长文；要改口径或写报告时看 `docs/methodology.md`，要改样式看 `src/citation_agent/report/dashboard.py`。
+- 页面不写原理性长文；要改口径或写报告时看 `docs/methodology.md`，要改样式看 `src/citation_agent/report/render/dashboard.py`。
 
 ### 4.4 缓存与"精确位置"的口径
 
@@ -412,7 +435,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 | `run_meta.json` | 预算用量、独立支持单元数、运行模式 |
 | `ablation_report.json`（`evaluate --ablations`） | 去章节脚手架 / 只给引用句 / 关键词基线对照的 macro-F1 |
 
-报告是**由证据表渲染**的，不是自由生成；模板槽位见 `src/citation_agent/report/template.md`。
+报告是**由证据表渲染**的，不是自由生成；模板槽位见 `src/citation_agent/report/render/template.md`。
 
 ## 8. 判定口径
 

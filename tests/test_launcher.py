@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import yaml
 
-from citation_agent import dashboard_view
-from citation_agent.report.launcher import render_launcher
+from citation_agent import web
+from citation_agent.web.launcher import render_launcher
 
 
 def test_launcher_has_form_and_no_autostart():
@@ -51,8 +51,8 @@ def test_root_batch_opens_launcher_first():
 
 def test_filled_defaults_still_count_as_the_default_scholar(tmp_path, monkeypatch):
     """点「填入默认学者」再开跑，不能当成换人：否则每次另起目录、复用不到已下载全文。"""
-    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
-    base = dashboard_view._yaml_defaults()
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = web._yaml_defaults()
     payload = {
         "name": base["name"],
         "affiliation": base["affiliation"],
@@ -61,8 +61,8 @@ def test_filled_defaults_still_count_as_the_default_scholar(tmp_path, monkeypatc
         "year_from": base["year_from"],
         "year_to": base["year_to"],
     }
-    args, config, out = dashboard_view._build_command(payload)
-    assert config == dashboard_view.DEFAULT_CONFIG
+    args, config, out = web._build_command(payload)
+    assert config == web.state.DEFAULT_CONFIG
     assert out.parent == tmp_path / "outputs"
     assert out.name.startswith("live_chenlu")
 
@@ -77,7 +77,7 @@ def test_job_status_accepts_full_path(tmp_path):
     out = tmp_path / "live_demo_1217"
     out.mkdir()
     key = out.name
-    dashboard_view.JOBS[key] = {
+    web.state.JOBS[key] = {
         "kind": "run",
         "dir": out,
         "proc": _Running(),
@@ -88,59 +88,59 @@ def test_job_status_accepts_full_path(tmp_path):
         "scholar": "陈露",
     }
     try:
-        assert dashboard_view.job_status(str(out))["id"] == key
-        assert dashboard_view.job_status(key)["id"] == key
-        assert dashboard_view.job_status("不存在")["error"]
+        assert web.job_status(str(out))["id"] == key
+        assert web.job_status(key)["id"] == key
+        assert web.job_status("不存在")["error"]
     finally:
-        dashboard_view.JOBS.clear()
+        web.state.JOBS.clear()
 
 
 def test_representative_mode_and_cut_reach_the_cli(tmp_path, monkeypatch):
     """界面选"分数门槛/前 N 名"要真的传到 CLI，而不是只改界面。"""
-    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
-    base = dashboard_view._yaml_defaults()
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = web._yaml_defaults()
     payload = {
         "name": base["name"],
         "affiliation": base["affiliation"],
         "homepage": base["homepage"],
         "orcid": base["orcid"],
     }
-    args, _c, _o = dashboard_view._build_command({**payload, "repr_mode": "score", "repr_cut": 6.2})
+    args, _c, _o = web._build_command({**payload, "repr_mode": "score", "repr_cut": 6.2})
     assert args[args.index("--repr-mode") + 1] == "score"
     assert args[args.index("--repr-cut") + 1] == "6.2"
-    args, _c, _o = dashboard_view._build_command({**payload, "repr_mode": "rank", "repr_cut": 4})
+    args, _c, _o = web._build_command({**payload, "repr_mode": "rank", "repr_cut": 4})
     assert args[args.index("--repr-cut") + 1] == "4"  # 名次传整数，命令行更干净
     # 默认（只选自然断点）不传任何篇数/门槛
-    args, _c, _o = dashboard_view._build_command({**payload, "repr_mode": "band"})
+    args, _c, _o = web._build_command({**payload, "repr_mode": "band"})
     assert "--repr-cut" not in args
 
 
 def test_representative_cut_is_validated():
-    base = dashboard_view._yaml_defaults()
+    base = web._yaml_defaults()
     payload = {
         "name": base["name"],
         "affiliation": base["affiliation"],
         "homepage": base["homepage"],
         "orcid": base["orcid"],
     }
-    assert dashboard_view._validate_payload({**payload, "repr_mode": "top"}) == (
+    assert web._validate_payload({**payload, "repr_mode": "top"}) == (
         "代表作选法只有三种：自然断点、分数门槛、前 N 名"
     )
-    assert dashboard_view._validate_payload({**payload, "repr_mode": "score", "repr_cut": 40}) == (
+    assert web._validate_payload({**payload, "repr_mode": "score", "repr_cut": 40}) == (
         "分数门槛需在 0 到 30 之间"
     )
-    assert dashboard_view._validate_payload({**payload, "repr_mode": "rank", "repr_cut": 2.5}) == (
+    assert web._validate_payload({**payload, "repr_mode": "rank", "repr_cut": 2.5}) == (
         "前 N 名需是 1 到 20 的整数"
     )
-    assert dashboard_view._validate_payload({**payload, "repr_mode": "rank", "repr_cut": 4}) == ""
-    assert dashboard_view._validate_payload({**payload, "repr_mode": "band"}) == ""
+    assert web._validate_payload({**payload, "repr_mode": "rank", "repr_cut": 4}) == ""
+    assert web._validate_payload({**payload, "repr_mode": "band"}) == ""
 
 
 def test_stability_threshold_from_panel_becomes_a_cli_flag(tmp_path, monkeypatch):
     """代表作入选靠打分标准：面板只给稳定率门槛，不再给"篇数"。"""
-    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
-    base = dashboard_view._yaml_defaults()
-    args, _config, _out = dashboard_view._build_command(
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = web._yaml_defaults()
+    args, _config, _out = web._build_command(
         {
             "name": base["name"],
             "affiliation": base["affiliation"],
@@ -157,26 +157,26 @@ def test_stability_threshold_from_panel_becomes_a_cli_flag(tmp_path, monkeypatch
 
 
 def test_stability_threshold_is_validated():
-    base = dashboard_view._yaml_defaults()
+    base = web._yaml_defaults()
     payload = {
         "name": base["name"],
         "affiliation": base["affiliation"],
         "homepage": base["homepage"],
         "orcid": base["orcid"],
     }
-    assert dashboard_view._validate_payload({**payload, "stability_threshold": -0.1}) == (
+    assert web._validate_payload({**payload, "stability_threshold": -0.1}) == (
         "代表作稳定率门槛需在 0 到 1 之间"
     )
-    assert dashboard_view._validate_payload({**payload, "stability_threshold": 1.2}) == (
+    assert web._validate_payload({**payload, "stability_threshold": 1.2}) == (
         "代表作稳定率门槛需在 0 到 1 之间"
     )
-    assert dashboard_view._validate_payload({**payload, "stability_threshold": 0.66}) == ""
+    assert web._validate_payload({**payload, "stability_threshold": 0.66}) == ""
 
 
 def test_start_job_reuses_running_job(tmp_path, monkeypatch):
     """同一学者已在跑时再点开始分析：接到原任务上，不再起第二个进程。"""
-    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
-    monkeypatch.setattr(dashboard_view, "GENERATED_DIR", tmp_path / "configs")
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    monkeypatch.setattr(web.state, "GENERATED_DIR", tmp_path / "configs")
     payload = {
         "name": "测试学者甲",
         "affiliation": "某某大学",
@@ -185,7 +185,7 @@ def test_start_job_reuses_running_job(tmp_path, monkeypatch):
         "year_from": 2019,
         "year_to": 2026,
     }
-    _args, config, out = dashboard_view._build_command(payload)
+    _args, config, out = web._build_command(payload)
 
     class _Running:
         def poll(self):
@@ -193,7 +193,7 @@ def test_start_job_reuses_running_job(tmp_path, monkeypatch):
 
         pid = 4321
 
-    dashboard_view.JOBS["live_running"] = {
+    web.state.JOBS["live_running"] = {
         "kind": "run",
         "dir": tmp_path / "outputs" / "live_running",
         "proc": _Running(),
@@ -204,13 +204,13 @@ def test_start_job_reuses_running_job(tmp_path, monkeypatch):
         "scholar": payload["name"],
     }
     try:
-        result = dashboard_view.start_job(payload)
+        result = web.start_job(payload)
         assert result.get("reused") is True
         assert result["job_id"] == "live_running"
         assert result["pid"] == 4321
         assert not out.exists()
     finally:
-        dashboard_view.JOBS.clear()
+        web.state.JOBS.clear()
 
 
 def test_only_one_launcher_bat():
@@ -222,8 +222,8 @@ def test_only_one_launcher_bat():
 
 
 def test_build_command_uses_default_config_for_chen_lu(tmp_path, monkeypatch):
-    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
-    args, config, out = dashboard_view._build_command(
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    args, config, out = web._build_command(
         {
             "name": "陈露",
             "affiliation": "上海交通大学",
@@ -234,16 +234,16 @@ def test_build_command_uses_default_config_for_chen_lu(tmp_path, monkeypatch):
             "focus_terms": [],
         }
     )
-    assert config == dashboard_view.DEFAULT_CONFIG
+    assert config == web.state.DEFAULT_CONFIG
     assert "--corpus" in args and "online" in args
     assert "--year-from" in args and "2018" in args
     assert out.name.startswith("live_chen_lu") or out.name.startswith("live_")
 
 
 def test_build_command_writes_config_for_other_scholar(tmp_path, monkeypatch):
-    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
-    monkeypatch.setattr(dashboard_view, "GENERATED_DIR", tmp_path / "configs")
-    args, config, out = dashboard_view._build_command(
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    monkeypatch.setattr(web.state, "GENERATED_DIR", tmp_path / "configs")
+    args, config, out = web._build_command(
         {
             "name": "测试学者",
             "affiliation": "某某大学",
@@ -265,22 +265,22 @@ def test_build_command_writes_config_for_other_scholar(tmp_path, monkeypatch):
 
 
 def test_start_job_rejects_missing_anchor():
-    assert "error" in dashboard_view.start_job({"name": ""})
+    assert "error" in web.start_job({"name": ""})
     # 只给姓名、没有任何消歧线索：拒绝
-    assert "error" in dashboard_view.start_job({"name": "张三"})
-    assert "error" in dashboard_view.start_job(
+    assert "error" in web.start_job({"name": "张三"})
+    assert "error" in web.start_job(
         {"name": "张三", "homepage": "https://x", "year_from": 2026, "year_to": 2015}
     )
     # 姓名 + 机构是合理的最小信息范围：允许开跑（由 preflight 记降级告警）
-    assert "error" not in dashboard_view._validate_payload({"name": "张三", "affiliation": "某大学"})
+    assert "error" not in web._validate_payload({"name": "张三", "affiliation": "某大学"})
 
 
 def test_other_scholar_config_does_not_inherit_template_identity(tmp_path, monkeypatch):
     """换学者时不得继承模板里陈露的主页/ORCID/署名词形/领域词，否则会张冠李戴。"""
-    from citation_agent import dashboard_view
+    from citation_agent import web
 
-    monkeypatch.setattr(dashboard_view, "GENERATED_DIR", tmp_path / "configs")
-    config = dashboard_view._write_scholar_config(
+    monkeypatch.setattr(web.state, "GENERATED_DIR", tmp_path / "configs")
+    config = web._write_scholar_config(
         {
             "name": "Jane Doe",
             "affiliation": "Some University",
@@ -309,10 +309,10 @@ def test_other_scholar_config_does_not_inherit_template_identity(tmp_path, monke
 
 
 def test_other_scholar_config_keeps_user_focus_terms(tmp_path, monkeypatch):
-    from citation_agent import dashboard_view
+    from citation_agent import web
 
-    monkeypatch.setattr(dashboard_view, "GENERATED_DIR", tmp_path / "configs")
-    config = dashboard_view._write_scholar_config(
+    monkeypatch.setattr(web.state, "GENERATED_DIR", tmp_path / "configs")
+    config = web._write_scholar_config(
         {
             "name": "某经济学者",
             "affiliation": "某大学",

@@ -123,7 +123,8 @@ unclear         = 证据不足或短引校验失败
 cli.py            命令行入口：run / collect / evaluate / validate / env-check / cache / new-scholar
 config.py         配置合并、默认值、.env 读取（唯一密钥入口）
 paths.py          文件位置策略：缓存 / 数据 / 产物；相对路径统一按项目根解析
-dashboard_view.py 看板启动：挑运行目录 → 本地静态服务 → 开浏览器（`citation-dashboard` 命令）
+web/              本地看板：state（唯一可变状态）→ runs（挑目录）→ jobs（跑 run）→
+                  pages / launcher（出页面）→ app（HTTP 路由）（`citation-dashboard` 命令）
 schemas.py        跨层数据结构（EvidenceItem / CitationSource / RepresentativePaper / DecisionRecord…）
 
 agent/            编排层：orchestrator 串 stage，管预算、决策日志、线程池
@@ -131,22 +132,27 @@ agent/            编排层：orchestrator 串 stage，管预算、决策日志�
 ingestion/        S2/OpenAlex 客户端、候选池补充、版本去重、代表作打分、重放快照
 fulltext/         五跳下载、GROBID/PyMuPDF 解析、锚点定位、上下文扩窗
 judgment/         八类判定、身份核验、决策日志、评测与消融
-report/           renderer（Markdown 各节）、html（Markdown→HTML）、dashboard（看板）、
-                  publish（渲染+写文件）、validators（一致性校验）
+report/           按职责切开：render/（markdown 各节、html、dashboard、template.md）、
+                  publish（渲染+写文件）、validate（一致性校验）、review（人工复核表）
+tools/            诊断与验收脚本的实现：fulltext_stats / check_collection /
+                  check_github / verify_gold_quotes（scripts/ 下只剩薄壳）
 impact/           GitHub / 托管平台 / 产业界占比
                   托管平台端点自带回退：真实查询探路，huggingface.co 取不到就换
                   hf-mirror.com 并记住能用的基址（`_HF_PICK`），端点与原因写进报告脚注
 utils/            http / cache / env / text / logging
 ```
 
-依赖单向：`cli → agent → (ingestion, fulltext, judgment, report, impact) → utils`。
+依赖单向：`cli → agent → (ingestion, fulltext, judgment, report, impact) → utils`，
+`web` 与 `tools` 位于最外层，只被入口调用，不被 `agent` 反向依赖。
 三条边界是硬约束：
 
-1. **渲染不写文件，写文件不判定**。`renderer` / `dashboard` 只返回字符串，落盘在 `report/publish.py`；
-   `agent/stages/aggregate.py` 只做聚合、证据表与校验。
+1. **渲染不写文件，写文件不判定**。`report/render/` 下的 `markdown` / `html` / `dashboard` 只返回字符串，
+   落盘在 `report/publish.py`；`agent/stages/aggregate.py` 只做聚合、证据表与校验。
 2. **所有网络请求过 `HttpClient`**（缓存 + 限流 + 退避 + 预算计数），不直接 `requests.get`；
    唯一例外是 `cli._probe_sources` 的连通性探针，它不产出业务数据。
 3. **跨层只传 `schemas` 里的类型**，不把裸 dict 连穿两层。
+4. **可变状态只有一处**：`web/state.py` 的目录常量与 `JOBS`；其余 `web` 模块一律 `state.X` 现读，
+   不再 `from state import OUTPUT_ROOT`，否则测试的 `monkeypatch.setattr` 会静默失效。
 
 ## 7. 缓存与数据存放
 
@@ -172,8 +178,8 @@ utils/            http / cache / env / text / logging
 |---|---|---|
 | 新的文献数据源 | `ingestion/clients.py` 加客户端，`ingestion/discovery.py` 注册补充池 | 走 `HttpClient` 与 `Budget`，失败降级不阻塞 |
 | 新的引用类别 | `judgment/classifier.py` 的 `CATEGORIES`、`schemas` 三维标签、`report` 配色 | 评测集标签与 `tests/test_policy.py` 同步 |
-| 新的报告小节 | `report/template.md` 加 `{{SLOT}}`，`renderer` 写函数并注册 | 章节编号顺延；校验器若涉及数字需同步 |
-| 新的看板模块 | `report/dashboard.py` 加 render 函数，`publish.py` 传数据 | 单文件 HTML，不引 CDN |
+| 新的报告小节 | `report/render/template.md` 加 `{{SLOT}}`，`report/render/markdown.py` 写函数并注册 | 章节编号顺延；校验器若涉及数字需同步 |
+| 新的看板模块 | `report/render/dashboard.py` 加 render 函数，`publish.py` 传数据 | 单文件 HTML，不引 CDN |
 | 新的评测指标 | `judgment/metrics.py` + `evaluation.py` | 报告第七节自动读两个 json 产物 |
 | 新的引用级信号 | `ingestion/clients.py` 的 `S2_CITATION_FIELDS` + `schemas.CitationSource` | 加字段即贯通：解析 → 合并 → 排序 → 证据快照 |
 | 新的引用者声望维度 | `judgment/identity.py` 的 `ExternalAuthor` | 已接 h-index / cited_by_count，新增指标只需扩展该 dataclass |

@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from ..schemas import CitationSource, RepresentativePaper, ScholarProfile
-from . import manual_review
-from .dashboard import render_dashboard
-from .html import markdown_to_html
-from .renderer import render_report, runtime_limitations
+from . import review as manual_review
+from .render.dashboard import render_dashboard
+from .render.html import markdown_to_html
+from .render.markdown import render_report, runtime_limitations
 
 
 def _load_json(path: Path) -> Any:
@@ -75,7 +75,7 @@ def write_publications(
     output_dir: Path,
     project_root: Path,
 ) -> str:
-    """渲染并写出 report.md / report.html / dashboard.html，返回报告 Markdown。"""
+    """渲染并写出 report.md / report.render.html / dashboard.html，返回报告 Markdown。"""
     selected_count = sum(1 for item in representatives if item.selected) or len(representatives)
     eval_results = load_eval_reports(config, project_root)
     ecosystem = load_ecosystem(output_dir)
@@ -109,7 +109,7 @@ def write_publications(
             if getattr(item, "paper", None) is not None
         },
     )
-    (output_dir / "report.html").write_text(
+    (output_dir / "report.render.html").write_text(
         markdown_to_html(report_text, title=title), encoding="utf-8"
     )
     (output_dir / "dashboard.html").write_text(

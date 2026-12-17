@@ -24,7 +24,7 @@ from .judgment.evaluation import (
     run_ablations,
     write_evaluation,
 )
-from .report.validators import validate_report
+from .report.validate import validate_report
 from .schemas import EvidenceItem
 from .utils.env import load_env
 
@@ -237,7 +237,7 @@ def _cmd_republish(args: argparse.Namespace) -> int:
     数据全部读自该次运行自己写下的产物（representatives/evidence/source_snapshot/
     coverage/ecosystem/snippet_leads），不引入任何新的结论。
     """
-    from .report.dashboard import render_dashboard
+    from .report.render.dashboard import render_dashboard
 
     run = Path(args.run)
     if not (run / "run_meta.json").is_file():
@@ -293,25 +293,25 @@ def _cmd_republish(args: argparse.Namespace) -> int:
     if not args.report:
         return 0
     _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, args.config)
-    print(f"报告已重渲染: {run / 'report.md'}、{run / 'report.html'}")
+    print(f"报告已重渲染: {run / 'report.md'}、{run / 'report.render.html'}")
     return 0
 
 
 def _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, config_path):
-    """用当前模板与当前代码重渲染 report.md / report.html。
+    """用当前模板与当前代码重渲染 report.md / report.render.html。
 
     只重排已有产物，不重新抓取、不改判定；改动文案（例如身份核验措辞）后
     不必再花十几分钟跑一遍网络。
     """
     from .config import load_config
-    from .report.html import markdown_to_html
     from .report.publish import load_eval_reports
-    from .report.renderer import render_report, runtime_limitations
+    from .report.render.html import markdown_to_html
+    from .report.render.markdown import render_report, runtime_limitations
     from .schemas import DecisionRecord
 
     cfg = load_config(config_path)
     project_root = Path(config_path).resolve().parent.parent
-    template = project_root / str(cfg.get("report.template", "src/citation_agent/report/template.md"))
+    template = project_root / str(cfg.get("report.template", "src/citation_agent/report/render/template.md"))
     decisions = []
     path = run / "decisions.jsonl"
     if path.is_file():
@@ -354,7 +354,7 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
         ablation=None,
     )
     (run / "report.md").write_text(text, encoding="utf-8")
-    (run / "report.html").write_text(markdown_to_html(text, title=title), encoding="utf-8")
+    (run / "report.render.html").write_text(markdown_to_html(text, title=title), encoding="utf-8")
 
 
 def _evidence_from_csv_row(row: dict[str, str]) -> EvidenceItem:
@@ -486,7 +486,7 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
             "download_dir": f"data/fulltext/{slug}",
         },
         "report": {
-            "template": "src/citation_agent/report/template.md",
+            "template": "src/citation_agent/report/render/template.md",
             "title": f"{name}代表作引用影响力调研报告",
             "eval_reports": ["examples/eval/eval_pdf_gold/eval_report.json"],
         },
@@ -590,7 +590,7 @@ def _cmd_cache(args: argparse.Namespace) -> int:
 
 def _cmd_review_report(args: argparse.Namespace) -> int:
     """把人工回填的结论收成一份独立记录：改判条目逐条列出，并注明理由。"""
-    from .report import manual_review
+    from .report import review as manual_review
 
     run = Path(args.run)
     if not run.is_dir():
@@ -717,7 +717,7 @@ def main(argv: list[str] | None = None) -> int:
     republish_parser.add_argument(
         "--report",
         action="store_true",
-        help="同时用当前模板重渲染 report.md / report.html（只改文案、不重跑抓取时用）",
+        help="同时用当前模板重渲染 report.md / report.render.html（只改文案、不重跑抓取时用）",
     )
     republish_parser.set_defaults(func=_cmd_republish)
 

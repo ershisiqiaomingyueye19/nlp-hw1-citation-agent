@@ -1,5 +1,5 @@
-from citation_agent.report.renderer import _conflict_refs, _high_impact_citers, evaluation_section
-from citation_agent.report.validators import validate_report
+from citation_agent.report.render.markdown import _conflict_refs, _high_impact_citers, evaluation_section
+from citation_agent.report.validate import validate_report
 from citation_agent.schemas import EvidenceItem
 
 
@@ -211,7 +211,7 @@ def test_evidence_ids_stay_ordered_past_ninety_nine():
 
 def test_selection_rule_renders_from_coverage_and_never_crashes():
     """规则文案随口径变：dict 形式的口径也要能渲染，旧产物缺字段时给兜底而不是抛。"""
-    from citation_agent.report.renderer import selection_rule
+    from citation_agent.report.render.markdown import selection_rule
 
     cov = {
         "selection_label": "分数 ≥ 6.0",

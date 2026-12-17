@@ -149,7 +149,7 @@ fulltext:
   per_source_seconds: 90
 
 report:
-  template: src/citation_agent/report/template.md
+  template: src/citation_agent/report/render/template.md
   title: 陈露副教授代表作引用影响力调研报告
   # 报告评测节并排展示：第一个为主集（真实 PDF 语境），第二个是模板自造集，只作管线自检。
   # 路径指向 examples/ 下的副本——outputs/ 被 .gitignore 排除，只留 outputs 路径的话，

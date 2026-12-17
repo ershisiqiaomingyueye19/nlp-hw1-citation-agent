@@ -11,7 +11,7 @@ import math
 from collections import Counter
 from datetime import date
 
-from ..ingestion.representative import COMPONENT_LABEL
+from ...ingestion.representative import COMPONENT_LABEL
 
 CATEGORY_LABEL = {
     "method_adopt": "方法采用",

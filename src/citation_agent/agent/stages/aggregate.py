@@ -15,7 +15,7 @@ from ...ingestion.budget import Budget
 from ...ingestion.disambiguation import three_state_table
 from ...judgment.policy import PolicyEngine, PolicyState
 from ...report.publish import write_publications
-from ...report.validators import validate_report
+from ...report.validate import validate_report
 from ...schemas import (
     CitationSource,
     EvidenceItem,
@@ -392,7 +392,7 @@ def _write_outputs(
     decision_log: Any,
     project_root: Path,
 ) -> list[str]:
-    template = Path(config.get("report.template", "src/citation_agent/report/template.md"))
+    template = Path(config.get("report.template", "src/citation_agent/report/render/template.md"))
     if not template.is_absolute():
         template = project_root / template
     report_text = write_publications(

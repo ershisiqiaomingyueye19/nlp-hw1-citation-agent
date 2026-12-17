@@ -10,13 +10,13 @@
 |---|---|---|---|
 | `feat/a-ingestion`（b27d97b） | 学者消歧三态表 | `ingestion/disambiguation.py:112` | 候选来自 ORCID / Crossref / dblp / 锚点引文的实时检索，确认/排除/待定三态落 `disambiguation.json` |
 | 同上 | 双源引文采集 | `ingestion/citations.py`、`ingestion/incoming.py:40` | S2 与 OpenAlex 各翻页，按 DOI/arXiv 归一后合并；单源缺数据时记“单源或施引材料不足” |
-| 同上 | 范围核验与可复现交接 | `ingestion/pipeline.py:18`、`scripts/check_collection.py` | 每轮把范围、候选、召回写成 `scope.json` / `recall.json` / `handoff.csv`，可复算 |
+| 同上 | 范围核验与可复现交接 | `ingestion/pipeline.py:18`、`tools/check_collection.py` | 每轮把范围、候选、召回写成 `scope.json` / `recall.json` / `handoff.csv`，可复算 |
 | `feat/b-fulltext`（75ea7a7） | 五跳全文回退 + 原因码 | `fulltext/resolver.py:40`、`:72` | 运行时候选 OA/落地页/arXiv/ACL 等 URL 逐跳尝试，失败原因写 `paywall`/`network`/`too_large`/`budget:*` |
 | 同上 | 引用锚点定位（标题、DOI、作者-年份、方括号） | `fulltext/anchor.py:126` | 只从**当次下载**的正文里定位，定位不到就记“有全文但无目标语境”，不猜 |
 | 同上 | 页码回填与分段 | `fulltext/paginate.py`、`fulltext/parser.py` | 用原始 PDF 逐页反查句子，命中则 `is_approx=False` |
 | 同上 | GROBID TEI 解析与 ref→biblio 锚定 | `fulltext/grobid.py`、`fulltext/tei_resolver.py:99` | 配 `fulltext.grobid_url` 才启用；不可用时退回 PyMuPDF，并记 `grobid_unavailable` |
 | d222f45（C 部分，两条分支共同祖先） | ORCID 校验 | `ingestion/clients.py`、`agent/orchestrator.py` 的 `_preflight` | ORCID 只作锚点之一，缺失则降级并写告警，不阻塞 |
-| 同上 | 误判分析与限定语 | `report/renderer.py` 第六节、`judgment/review.py` | 复核否决逐条进 `decisions.jsonl`，报告明写“未抽检不能声称达标” |
+| 同上 | 误判分析与限定语 | `report/render/markdown.py` 第六节、`judgment/review.py` | 复核否决逐条进 `decisions.jsonl`，报告明写“未抽检不能声称达标” |
 | 同上 | 证据编号连续 | `agent/orchestrator.py` 判定收尾 | 并发判定后按原始顺序重排编号，`E01…` 不留空号 |
 | 同上 | 头衔名单拆分 | `judgment/identity.py` 的 `load_title_registry` / `title_registry_from_payload` | 原“快照文件”改为配置给 URL、运行时下载后合并（见第二节） |
 | 同上 | 机构匹配修正 | `judgment/identity.py:343` 的 `verify_identity` | 名单机构必须出现在引用文献首页才算同人，否则记 `unconfirmed` |

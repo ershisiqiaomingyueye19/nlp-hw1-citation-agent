@@ -99,7 +99,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "temperature": 0.0,
     },
     "report": {
-        "template": "src/citation_agent/report/template.md",
+        "template": "src/citation_agent/report/render/template.md",
         "title": "学者引用影响力调研报告",
     },
 }

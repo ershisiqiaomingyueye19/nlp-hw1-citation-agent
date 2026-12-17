@@ -1,13 +1,8 @@
-"""B 线统计脚本的单元测试（脚本不是包，用 importlib 载入）。"""
+"""B 线统计工具的单元测试（实现已在包内，scripts/ 下只留薄壳）。"""
 
-import importlib.util
 import json
-from pathlib import Path
 
-_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "fulltext_stats.py"
-_spec = importlib.util.spec_from_file_location("fulltext_stats", _SCRIPT)
-fulltext_stats = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(fulltext_stats)
+from citation_agent.tools import fulltext_stats
 
 
 def _trace_record(source_id, status="fulltext", file="s.pdf", reasons=(), fixture=False, attempts=()):

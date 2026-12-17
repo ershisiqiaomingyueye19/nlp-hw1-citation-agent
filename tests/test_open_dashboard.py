@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from citation_agent import dashboard_view as dash
+from citation_agent import web as dash
 
 
 def _make_run(base: Path, name: str, *, offline: bool, evidence: int = 1, stamp: float = 0.0) -> Path:
