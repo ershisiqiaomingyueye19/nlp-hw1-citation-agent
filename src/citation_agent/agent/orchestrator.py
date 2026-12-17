@@ -22,9 +22,11 @@ from ..fulltext.resolver import FulltextResult
 from ..fulltext.tei_resolver import TeiResolver
 from ..impact.ecosystem import collect_ecosystem
 from ..ingestion.budget import Budget, BudgetExceeded
+from ..ingestion.clarivate import ClarivateClient
 from ..ingestion.clients import OpenAlexClient, SemanticScholarClient
 from ..ingestion.pipeline import prepare, write_collection
 from ..ingestion.snapshots import SnapshotClient
+from ..ingestion.sources import SOURCE_KEYS, SOURCE_LABELS, source_policy
 from ..ingestion.versions import mark_read_version
 from ..judgment.identity import (
     ExternalAuthor,
@@ -101,8 +103,13 @@ class CitationAgent:
         overrides: dict[str, Any] | None = None,
         cache_mode: str | None = None,
         llm_mode: str | None = None,
+        sources: dict[str, bool] | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
+        # 数据源开关必须在"建客户端"之前落进配置：关掉的源连客户端都不会创建。
+        for key, enabled in (sources or {}).items():
+            if key in SOURCE_KEYS:
+                self.config.set(f"sources.{key}.enabled", bool(enabled))
         # 机构别名只从配置来：代码不登记任何具体机构，换学者改 yaml 即可
         self.affiliation_aliases = configure_affiliation_aliases(
             self.config.get("identity.affiliation_aliases") or {}
@@ -140,6 +147,10 @@ class CitationAgent:
         self.http: HttpClient | None = None
         self.s2: SemanticScholarClient | None = None
         self.openalex: OpenAlexClient | None = None
+        self.clarivate: ClarivateClient | None = None
+        # 数据源开关：关掉的源这里就把客户端置 None，下游各处已有 None 守卫，
+        # 因此"关源"是真的不登录请求队列，而不是查完再丢弃。
+        self.source_policy = source_policy(self.config)
         self.ecosystem: dict[str, Any] = {}
         # 头衔名册的抓取报告（哪几份、各多少条、失败原因），写进 run_meta 供报告引用
         self.registry_report: list[dict[str, Any]] = []
@@ -161,8 +172,30 @@ class CitationAgent:
                 max_retry_wait=float(self.config.get("http.max_retry_wait", 20)),
                 cache_mode=self.cache_mode,
             )
-            self.s2 = SemanticScholarClient(self.http, self.budget)
-            self.openalex = OpenAlexClient(self.http, self.budget)
+            if self.source_policy.get("semantic_scholar", True):
+                self.s2 = SemanticScholarClient(self.http, self.budget)
+            if self.source_policy.get("openalex", True):
+                self.openalex = OpenAlexClient(self.http, self.budget)
+            # Clarivate 是可选补充源：默认关闭；打开但没有密钥时也不建客户端，
+            # 由 _record 在 identity 阶段写明原因，绝不"假装查过"。
+            if self.source_policy.get("clarivate", False):
+                self.clarivate = ClarivateClient(
+                    self.http,
+                    self.budget,
+                    api_key=self.config.get("clarivate.api_key") or None,
+                    base_url=self.config.get("clarivate.base_url") or None,
+                    limit=int(self.config.get("clarivate.page_limit", 50)),
+                )
+                if not self.clarivate.available:
+                    self._record(
+                        trigger="Clarivate 已启用但缺少密钥",
+                        observation="未配置 CLARIVATE_API_KEY，WoS 请求全部跳过",
+                        action="其余启用的源照常采集；Clarivate 不产生任何证据",
+                        before="sources.clarivate.enabled = true",
+                        after="跳过 WoS（记录原因，不伪造成功）",
+                        phase="resolve",
+                    )
+                    self.clarivate = None
 
         # 2026-12-12 实测：OpenAlex /authors 返回 429 Insufficient budget（当日配额耗尽，
         # Retry-After 66652s）；S2 author/search 虽 200，但无 key 时返回 "Cao Rui-sheng"
@@ -622,7 +655,9 @@ class CitationAgent:
         )
         # 留住实例：cache_usage 要报"检索请求真的发了多少、复用了多少旧快照"
         self._snapshot_client = client
-        decisions, representatives, audit = prepare(client, profile, self.config, self._record)
+        decisions, representatives, audit = prepare(
+            client, profile, self.config, self._record, clarivate=self.clarivate
+        )
         pending = sum(d.state == "pending" for d in decisions)
         if pending:
             self._record(
@@ -642,7 +677,7 @@ class CitationAgent:
         coverage["representative_count"] = len(selected)
         pairs, budget_interrupted = stage_collect(
             selected, profile, coverage, offline=False, client=client,
-            config=self.config, record_fn=self._record,
+            config=self.config, record_fn=self._record, clarivate=self.clarivate,
         )
         if client is not None:
             summary = write_collection(self.output_dir, profile, self.config, client, decisions,
@@ -1186,6 +1221,12 @@ class CitationAgent:
                 getattr(self, "llm_cache", None), "stats", lambda: {}
             )().get("files", 0),
             "fulltext_cache_hits": coverage.get("fulltext_cache_hits", 0),
+            # 这一轮实际启用了哪些源：换学者/换设置后的两轮数字不可直接比较，
+            # 报告与看板要能一眼看出差异来自"源开关"而不是"结果变差"。
+            "sources": getattr(self, "source_policy", {}),
+            "sources_disabled": [
+                label for key, label in SOURCE_LABELS.items() if not getattr(self, "source_policy", {}).get(key, True)
+            ],
         }
 
     def _write_cache_usage(self, cache_meta: dict[str, Any]) -> None:

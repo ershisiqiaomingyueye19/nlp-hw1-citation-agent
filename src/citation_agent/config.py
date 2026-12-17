@@ -56,6 +56,26 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_llm_calls": 500,
         "max_wall_seconds": 1800,
     },
+    # 数据源开关：关掉的源一次请求都不发（不是查完再丢）。键与 ingestion/sources.py 的
+    # SOURCES 一一对应；Clarivate 需要机构订阅密钥，默认关。
+    "sources": {
+        "openalex": {"enabled": True},
+        "semantic_scholar": {"enabled": True},
+        "crossref": {"enabled": True},
+        "orcid": {"enabled": True},
+        "dblp": {"enabled": True},
+        "opencitations": {"enabled": True},
+        "clarivate": {"enabled": False},
+    },
+    # Clarivate / Web of Science（可选补充源；未联调，默认不投运）
+    "clarivate": {
+        "base_url": "https://api.clarivate.com/apis/wos-starter/v1",
+        "api_key": env_value("CLARIVATE_API_KEY"),
+        "page_limit": 50,
+        # 施引检索沿用 WoS 高级检索字段写法；换订阅端点若语法不同，只改模板不改代码
+        "citing_query": "CITING:({uid})",
+        "citing_query_doi": "CITING:(DOI:{doi})",
+    },
     "selection": {
         "cutoff": "score",
         "score_floor": 6.0,

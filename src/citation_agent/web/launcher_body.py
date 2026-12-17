@@ -7,6 +7,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
     <a href="#form-card">开始分析</a>
     <a href="#runs-card">运行记录</a>
     <a href="#artifacts">产出物</a>
+    <a href="/settings.html">运行设置</a>
     <a href="/docs/methodology.md">口径文档</a>
   </span>
 </div></nav>
@@ -43,7 +44,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
 </header>
 
 <div class="stats"><div class="stats-inner">
-  <div class="stat"><b>6</b><span>运行时数据源</span></div>
+  <div class="stat"><b>__SOURCECOUNT__</b><span>本轮启用数据源</span></div>
   <div class="stat"><b>8</b><span>引用性质类别</span></div>
   <div class="stat"><b>__RUNCOUNT__</b><span>已完成运行</span></div>
   <div class="stat"><b>__LASTEVID__</b><span>最近一次正文证据</span></div>
@@ -111,6 +112,8 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
             </div>
           </div>
         </div>
+
+        __SOURCES__
 
         <details class="advanced">
           <summary>高级选项：署名词形、研究主题、高被引门槛、数据抓取方式</summary>
@@ -250,5 +253,6 @@ open_dashboard.bat</pre>
   <a href="/launcher.html">刷新首页</a>
 </footer>
 <script>const DEFAULT_SCHOLAR = __DEFAULT__;</script>
+<script>const UI_SETTINGS = __UI__;</script>
 <script>__JS__</script>"""
 

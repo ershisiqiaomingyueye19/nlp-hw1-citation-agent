@@ -11,7 +11,9 @@ import html
 import json
 from datetime import datetime
 
+from ..ingestion.sources import SOURCE_LABELS
 from .launcher_body import BODY
+from .settings import load_settings
 
 CSS = r""":root{
   --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --line-soft:#eaeef2;
@@ -310,6 +312,14 @@ input,.btn{border-radius:10px}
 .btn-link{background:var(--brand-soft);color:var(--brand);border-color:#C7D2FE}
 .btn-link:hover{background:#E0E7FF}
 .runs th{background:#F8FAFC}
+
+/* 数据源提示行：放在表单里"高级选项"之上，让"这一轮用哪些源"在提交前可见 */
+.src-line{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;
+  border:1px dashed var(--line);border-radius:9px;padding:8px 12px;background:#F8FAFC;font-size:12.2px}
+.src-line b{font-size:12px;color:var(--ink)}
+.src-line span{color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.src-line em{font-style:normal;color:#94A3B8;font-size:11.8px}
+.src-line a{margin-left:auto;font-size:12px;white-space:nowrap}
 """
 
 JS = """
@@ -534,6 +544,11 @@ $('hindex').value = 40;
 $('stab').value = 0.66;
 $('rcut').value = '';
 $('rmode').value = 'score';
+// 缓取口径以设置页为准（这里只负责把下拉框摆到对应项，不改变提交内容）
+if(window.UI_SETTINGS){
+  if($('cmode')){ $('cmode').value = UI_SETTINGS.cache_mode || 'network'; }
+  if($('lmode')){ $('lmode').value = UI_SETTINGS.llm_mode || 'auto'; }
+}
 
 // 入选口径与输入框的语义绑定：同一格既可能是分数门槛也可能是篇数，
 // 不跟着切换提示就等于让人猜。留空一律落到后端的默认值（6.0 / 5）。
@@ -603,6 +618,19 @@ def _when(value) -> str:
 def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = None) -> str:
     """启动台 HTML。`default_scholar` 只作为"一键填入"的提示，不预先发起任何抓取。"""
     env = env or {}
+    settings = load_settings()
+    on = [SOURCE_LABELS[k] for k, v in settings["sources"].items() if v]
+    off = [SOURCE_LABELS[k] for k, v in settings["sources"].items() if not v]
+    sources_html = (
+        '<div class="src-line"><b>本轮数据源</b>'
+        f'<span>{html.escape("、".join(on)) or "（一个都没开，无法取数）"}</span>'
+        + (f'<em>未启用：{html.escape("、".join(off))}</em>' if off else "")
+        + '<a href="/settings.html">改设置 →</a></div>'
+    )
+    settings_json = json.dumps(
+        {"cache_mode": settings["cache_mode"], "llm_mode": settings["llm_mode"]},
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
     default_json = json.dumps(default_scholar, ensure_ascii=False).replace("</", "<\\/")
     llm_state = (
         '<span class="badge ok"><span class="dot"></span>LLM 已配置</span>'
@@ -632,6 +660,9 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
         .replace("__RUNCOUNT__", str(count))
         .replace("__LASTEVID__", str(last_evidence))
         .replace("__EXAMPLE__", example)
+        .replace("__SOURCES__", sources_html)
+        .replace("__SOURCECOUNT__", str(len(on)))
+        .replace("__UI__", settings_json)
         .replace("__DEFAULT__", default_json)
         .replace("__JS__", JS)
     )

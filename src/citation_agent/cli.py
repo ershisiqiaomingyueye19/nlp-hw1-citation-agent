@@ -16,6 +16,7 @@ import requests
 from .agent.llm import LLMClient
 from .agent.orchestrator import CitationAgent
 from .config import load_config
+from .ingestion.sources import SOURCE_KEYS
 from .judgment.evaluation import (
     evaluate,
     format_summary,
@@ -133,6 +134,16 @@ def _apply_selection_overrides(agent, args: argparse.Namespace) -> None:
             agent.config.data["selection"]["score_floor"] = float(args.repr_cut)
 
 
+def _source_overrides(args: argparse.Namespace) -> dict[str, bool]:
+    """--enable-source / --disable-source → {源名: 开关}，交给 CitationAgent 在建客户端前应用。"""
+    result: dict[str, bool] = {}
+    for name in getattr(args, "disable_source", None) or []:
+        result[name] = False
+    for name in getattr(args, "enable_source", None) or []:
+        result[name] = True
+    return result
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     # 只有联网抓取一种语料来源；--offline 仅用于 --replay 重放既有元数据。
     overrides = _scholar_overrides(args)
@@ -144,6 +155,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         overrides=overrides,
         cache_mode=args.cache_mode,
         llm_mode=args.llm_mode,
+        sources=_source_overrides(args),
     )
     # cache-only 模式下连连通性探针都不打：那个探针本身也是四个真实请求。
     # 选了"仅用缓存"还偷偷联网，模式就名不副实了。
@@ -176,7 +188,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 def _cmd_collect(args: argparse.Namespace) -> int:
     agent = CitationAgent(
-        args.config, output_dir=args.out, cache_mode=args.cache_mode, llm_mode=args.llm_mode
+        args.config, output_dir=args.out, cache_mode=args.cache_mode, llm_mode=args.llm_mode,
+        sources=_source_overrides(args),
     )
     _apply_selection_overrides(agent, args)
     if args.half_budget:
@@ -746,6 +759,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="没有 LLM 也允许运行（判定退化为关键词基线，报告会标注；仅用于演示）",
     )
+    run_parser.add_argument(
+        "--disable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+        help="本轮关闭某个数据源（可重复）：" + "、".join(SOURCE_KEYS),
+    )
+    run_parser.add_argument(
+        "--enable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+        help="本轮打开某个数据源（可重复），用于临时启用默认关闭的 clarivate",
+    )
     run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
     _add_cache_mode_argument(run_parser)
     _add_scholar_arguments(run_parser)
@@ -759,6 +788,20 @@ def main(argv: list[str] | None = None) -> int:
     collect_parser.add_argument("--stability-threshold", type=float, default=None)
     collect_parser.add_argument("--repr-mode", choices=["band", "score", "rank"], default=None)
     collect_parser.add_argument("--repr-cut", type=float, default=None)
+    collect_parser.add_argument(
+        "--disable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+    )
+    collect_parser.add_argument(
+        "--enable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+    )
     _add_cache_mode_argument(collect_parser)
     collect_parser.set_defaults(func=_cmd_collect)
 

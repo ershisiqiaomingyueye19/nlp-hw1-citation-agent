@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 
+from . import settings as ui_settings
 from . import state
 
 # ---------------------------------------------------------------- 学者与配置
@@ -197,13 +198,16 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
             args += ["--repr-cut", str(float(payload["repr_cut"]))]
     if payload.get("stability_threshold") not in (None, ""):
         args += ["--stability-threshold", str(float(payload["stability_threshold"]))]
-    cache_mode = str(payload.get("cache_mode") or "").strip()
+    settings = ui_settings.load_settings()
+    cache_mode = str(payload.get("cache_mode") or "").strip() or settings["cache_mode"]
     if cache_mode and cache_mode != "network":
         # network 是默认值，不传参数即可；其余模式显式写进命令行，日志里能看到
         args += ["--cache-mode", cache_mode]
-    llm_mode = str(payload.get("llm_mode") or "").strip()
+    llm_mode = str(payload.get("llm_mode") or "").strip() or settings["llm_mode"]
     if llm_mode and llm_mode != "auto":
         args += ["--llm-mode", llm_mode]
+    # 设置页的数据源开关：只有与默认不同的项才写进命令行，日志里能看出这一轮差在哪
+    args += ui_settings.command_overrides(settings)
     return args, config, out
 
 

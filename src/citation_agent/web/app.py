@@ -13,8 +13,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import cache, jobs, state
+from . import settings as ui_settings
 from .pages import render_launcher_page
 from .runs import _time_text, find_runs, pick_default, resolve_run
+from .settings_page import render_settings_page
 
 # ---------------------------------------------------------------- HTTP 服务
 
@@ -118,6 +120,12 @@ class _Handler(SimpleHTTPRequestHandler):
             payload["run"] = str(self.run_dir) if self.run_dir else ""
             self._json(payload)
             return
+        if parsed.path == "/api/settings":
+            self._json({"settings": ui_settings.load_settings(), "sources": ui_settings.source_rows()})
+            return
+        if parsed.path == "/settings.html":
+            self._html(render_settings_page())
+            return
         if parsed.path in {"/launcher.html", "/index.html"}:
             self._html(render_launcher_page())
             return
@@ -137,6 +145,14 @@ class _Handler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         params = {k: v[0] for k, v in parse_qs(parsed.query).items()}
         body = self._body()
+        if parsed.path == "/api/settings":
+            try:
+                saved = ui_settings.save_settings(body)
+            except ValueError as exc:
+                self._json({"error": str(exc)}, 400)
+                return
+            self._json({"saved": saved})
+            return
         if parsed.path == "/api/start":
             self._json(jobs.start_job(body))
             return

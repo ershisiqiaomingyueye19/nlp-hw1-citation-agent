@@ -16,6 +16,8 @@
 
 ![看板下半：系统评测与运行缓存](docs/assets/dashboard_eval.png)
 
+运行设置页（`/settings.html`）：勾选本轮用哪些数据源、选联网/缓存口径，存到 `data/ui_settings.json`；启动台与命令行共用同一套开关（见 4.2）。
+
 ---
 
 ## 1. 对应作业与边界
@@ -87,7 +89,9 @@ assignment1-citation-agent/
 │   │   └── stages/               # collect / locate / judge / aggregate 四个阶段
 │   ├── ingestion/                # A：采集与范围
 │   │   ├── clients.py            # Semantic Scholar / OpenAlex
-│   │   ├── discovery.py          # 候选池补充（ORCID / Crossref）
+│   │   ├── clarivate.py          # Clarivate WoS Starter（可选源，默认关闭、未联调）
+│   │   ├── sources.py            # 数据源开关（关掉的源一次请求都不发）
+│   │   ├── discovery.py          # 候选池补充（ORCID / Crossref / DBLP / WoS）
 │   │   ├── disambiguation.py     # 标题为主键的三态消歧
 │   │   ├── representative.py     # 代表作打分（score / band / rank 三口径）
 │   │   ├── citations.py          # 翻页采集 + 来源级去重/版本合并
@@ -126,6 +130,8 @@ assignment1-citation-agent/
 │   │   ├── pages.py              # 启动台整页 HTML
 │   │   ├── launcher.py           # 启动台模板与前端脚本
 │   │   ├── launcher_body.py      # 启动台正文片段
+│   │   ├── settings.py           # 运行设置（数据源开关 / 取数口径）→ data/ui_settings.json
+│   │   ├── settings_page.py      # 设置页 HTML（/settings.html）
 │   │   ├── app.py                # HTTP 路由与 handler
 │   │   └── __main__.py           # python -m citation_agent.web
 │   ├── tools/                    # 诊断与验收脚本的实现（不再是游离文件）
@@ -222,6 +228,16 @@ Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动�
 ### 4.2 启动台：先出面板，再开跑
 
 双击根目录的 `open_dashboard.bat` 后只起本地服务并打开启动台（`GET /`），**不会直接开跑**。页面里填：学者姓名、机构、主页或 ORCID、年份范围；署名词形、研究主题关键词、高被引门槛在"高级选项"里。**在点"开始分析"之前，页面不会发出任何抓取请求**；默认学者陈露只作为"填入默认学者"按钮的提示值。
+
+运行设置（`/settings.html`）决定"这台机器默认用哪些数据源、默认怎么取数"，存成 `data/ui_settings.json`（普通 JSON，可删可手改，不进 git）：
+
+- **数据源开关**：OpenAlex、Semantic Scholar、Crossref、ORCID、DBLP、OpenCitations、Clarivate Web of Science 各自一个勾。关掉的源**一次请求都不发**——候选召回、施引枚举、按 DOI 补计数、身份核验里该源的分支全部跳过；决策日志与 `run_meta.cache.sources` 会写明"本轮没启用哪些源"，不会把少数据说成"检索为空"。
+- **取数口径**：`network`（默认，联网优先、失败才用旧缓存）/ `prefer-cache` / `cache-only` / `off`，与命令行 `--cache-mode` 同一套语义。
+- **判定口径**：`auto` / `cache-only`，与 `--llm-mode` 同一套语义。
+- 单次运行仍可用 `--disable-source <源>` / `--enable-source <源>` 覆盖设置页（命令行 > 设置页 > 各源默认）。
+- Clarivate 需要机构订阅密钥（`.env` 的 `CLARIVATE_API_KEY`，请求头 `X-ApiKey`）。**代码已接入但尚未联调，默认关闭**；勾选但没配密钥时只会记一条"缺密钥、跳过"，不会伪造请求成功。
+
+提交后与启动台的行为：
 
 - 提交后后台执行 `citation-agent run --config … --corpus online --out outputs/live_<slug>_<时间>`，页面每 4 秒拉一次进度（状态、候选判定条数、正文证据条数、日志末尾），完成后给出看板与报告链接。
 - 学者是陈露时沿用 `configs/chenlu.yaml`；换人时以它为模板生成 `configs/generated/<slug>.yaml`，只改身份与范围，不动流水线参数（预算、判定窗口、消融等）。

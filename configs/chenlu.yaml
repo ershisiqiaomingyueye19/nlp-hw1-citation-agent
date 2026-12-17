@@ -17,6 +17,21 @@ scholar:
   # 只作同名消歧的弱证据。人工先验会直接决定代表作确认，属于作业不允许的硬编码。
   collaborators: []
 
+# 数据源开关（网页设置页与 CLI --enable-source/--disable-source 也能改，这里写默认值）。
+# 关掉的源一次请求都不发：候选池、施引枚举、按 DOI 补计数、身份核验该源的分支全部跳过，
+# 并在决策日志与 run_meta.sources 里写明"本轮没启用哪些源"。
+sources:
+  openalex: {enabled: true}
+  semantic_scholar: {enabled: true}
+  crossref: {enabled: true}
+  orcid: {enabled: true}
+  dblp: {enabled: true}
+  opencitations: {enabled: true}
+  # Clarivate Web of Science：需要机构订阅密钥（.env 的 CLARIVATE_API_KEY）。
+  # 代码已接入但尚未联调，按用户要求暂不投运，所以保持 false。
+  # 打开后没有密钥只会记一条"缺密钥、跳过"，不会伪造成功。
+  clarivate: {enabled: false}
+
 budget:
   max_searches: 200
   max_downloads: 160
@@ -58,8 +73,7 @@ llm:
   # 只想手动设起跑间隔时用 min_interval（秒），给了上面每分钟上限就以它折算的间隔为准。
   min_interval: 0.5
 
-collection:
-  # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
+collection:  # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
   # 留空时程序完全靠学者标识（姓名、ORCID、机构）自主检索；填了也只当消歧线索，
   # 会写进决策日志，且不影响代表作排序。
   anchor_doi: ""

@@ -35,6 +35,7 @@
 
 | 变量 | 作用 | 怎么配 |
 |---|---|---|
+| `CLARIVATE_API_KEY` | Clarivate Web of Science Starter API（可选补充源，代码已接入但**未联调、默认关闭**） | 需机构订阅后由 Clarivate 分配，填进 `.env` 即可；请求走 `X-ApiKey` 头。启用需把 `sources.clarivate.enabled` 设为 true（或在 `/settings.html` 勾选）。缺密钥时程序只记“缺密钥、跳过”，不伪造成功 |
 | `GROBID_URL` | PDF 结构化解析（正文 + 参考文献锚点），比 PyMuPDF 纯文本多出段落/章节定位 | 见下方“GROBID 三步走”；**注意真正生效的是 `configs/*.yaml` 的 `fulltext.grobid_url`，yaml 留空会覆盖这个环境变量** |
 
 ### GROBID 三步走（Windows）
