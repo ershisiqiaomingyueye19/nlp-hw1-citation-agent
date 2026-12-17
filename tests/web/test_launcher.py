@@ -95,6 +95,22 @@ def test_job_status_accepts_full_path(tmp_path):
         web.state.JOBS.clear()
 
 
+def test_representative_picker_sits_on_the_first_screen():
+    """代表作怎么选必须在首屏可见，不能藏进"高级选项"折叠区。"""
+    html = render_launcher({"name": "陈露"}, [{"name": "live_a", "evidence": 1}], {})
+    assert 'id="rmode"' in html and 'id="rcut"' in html and 'id="stab"' in html
+    advanced = html.index('<details class="advanced"')
+    assert html.index('id="rmode"') < advanced
+    assert html.index('id="rcut"') < advanced
+    assert html.index('id="stab"') < advanced
+    # 三个口径都要在下来框里，默认项写清留空即 6.0
+    assert "分数门槛以上" in html and "分数前 N 名" in html and "分数自然断点" in html
+    assert "留空=6.0" in html
+    # 切换口径时占位符与提示要跟着变，否则同一格是分数还是篇数没人说得清
+    assert "function syncCut()" in html
+    assert "addEventListener('change', syncCut)" in html
+
+
 def test_representative_mode_and_cut_reach_the_cli(tmp_path, monkeypatch):
     """界面选"分数门槛/前 N 名"要真的传到 CLI，而不是只改界面。"""
     monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")

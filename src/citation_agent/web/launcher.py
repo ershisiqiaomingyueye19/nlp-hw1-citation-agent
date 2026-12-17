@@ -137,8 +137,14 @@ input:hover{border-color:#afb8c1}
 input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(9,105,218,.15)}
 input.invalid{border-color:var(--danger);box-shadow:0 0 0 3px rgba(207,34,46,.12)}
 .field .tip{font-size:11.5px;color:#8b949e}
-details.advanced{grid-column:1/-1;border-top:1px solid var(--line-soft);padding-top:13px}
-details.advanced summary{cursor:pointer;font-size:12.8px;color:var(--brand);font-weight:600;outline:none}
+/* 代表作选法提到首屏：三项一起放在浅底卡片里，不再藏进"高级选项"折叠区 */
+.pick-group{border:1px solid var(--line-soft);border-radius:10px;background:#f8fafc;padding:12px 14px 14px;gap:0}
+.pick-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:11px;flex-wrap:wrap}
+.pick-head h3{margin:0;font-size:13px;font-weight:650;color:var(--ink)}
+.pick-head p{margin:0;font-size:11.5px;color:#8b949e}
+.pick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px}
+.pick-grid .field{gap:5px}
+details.advanced{grid-column:1/-1;border-top:1px solid var(--line-soft);padding-top:13px}details.advanced summary{cursor:pointer;font-size:12.8px;color:var(--brand);font-weight:600;outline:none}
 details.advanced .inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 16px;margin-top:13px}
 .actions{grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:4px}
 .actions .btn{padding:9px 15px}
@@ -230,6 +236,8 @@ footer .sep{color:#d0d7de}
   main{padding:24px 16px 48px}
   .card{padding:18px 16px}
   form{grid-template-columns:minmax(0,1fr)}
+  .pick-grid{grid-template-columns:minmax(0,1fr)}
+  .pick-head{flex-direction:column;align-items:flex-start;gap:2px}
   details.advanced .inner{grid-template-columns:minmax(0,1fr)}
   .artifacts{grid-template-columns:minmax(0,1fr)}
   .actions .btn{flex:1 1 46%}
@@ -512,6 +520,7 @@ $('clear').addEventListener('click', () => {
   $('rcut').value = '';
   $('rmode').value = 'score';
   if($('cmode')){ $('cmode').value = 'network'; }
+  syncCut();
   setHint('已清空。填姓名 + 机构即可开跑；有主页或 ORCID 会更准。', '');
 });
 document.querySelector('form').addEventListener('keydown', (e) => {
@@ -521,6 +530,26 @@ $('hindex').value = 40;
 $('stab').value = 0.66;
 $('rcut').value = '';
 $('rmode').value = 'score';
+
+// 入选口径与输入框的语义绑定：同一格既可能是分数门槛也可能是篇数，
+// 不跟着切换提示就等于让人猜。留空一律落到后端的默认值（6.0 / 5）。
+function syncCut(){
+  const mode = ($('rmode') || {}).value || 'score';
+  const cut = $('rcut'), tip = $('rcut-tip');
+  if(!cut){ return; }
+  if(mode === 'rank'){
+    cut.placeholder = '5（留空=5）';
+    if(tip){ tip.textContent = '按分数排序取前 N 名：1–20 的整数，留空取 5'; }
+  } else if(mode === 'band'){
+    cut.placeholder = '不用填';
+    if(tip){ tip.textContent = '在分数断档处截断，篇数由数据决定，此项忽略'; }
+  } else {
+    cut.placeholder = '6.0（留空=6.0）';
+    if(tip){ tip.textContent = '只收分数 ≥ 门槛的论文；门槛越高篇数越少'; }
+  }
+}
+syncCut();
+$('rmode').addEventListener('change', syncCut);
 refreshRuns();
 setInterval(refreshRuns, 15000);
 

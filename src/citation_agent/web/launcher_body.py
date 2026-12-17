@@ -84,32 +84,41 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
           <input id="year_to" type="number" min="1950" max="2030" placeholder="2026">
         </div>
 
+        <div class="field wide pick-group">
+          <div class="pick-head">
+            <h3>代表作怎么选</h3>
+            <p>三种口径互斥，留空即默认 6.0</p>
+          </div>
+          <div class="pick-grid">
+            <div class="field">
+              <label for="rmode">入选口径</label>
+              <select id="rmode">
+                <option value="score" selected>分数门槛以上</option>
+                <option value="rank">分数前 N 名</option>
+                <option value="band">分数自然断点</option>
+              </select>
+              <span class="tip">门槛口径不预设篇数，入选几篇由分数决定</span>
+            </div>
+            <div class="field">
+              <label for="rcut">门槛值 / 篇数</label>
+              <input id="rcut" type="number" step="0.01" min="0" max="30" placeholder="6.0（留空=6.0）">
+              <span class="tip" id="rcut-tip">选"分数门槛"填分数；选"前 N 名"填篇数；自然断点不用填</span>
+            </div>
+            <div class="field">
+              <label for="stab">稳定率门槛</label>
+              <input id="stab" type="number" min="0" max="1" step="0.02" placeholder="0.66">
+              <span class="tip">扰动后仍满足同一口径的比例；低于它的论文不入选</span>
+            </div>
+          </div>
+        </div>
+
         <details class="advanced">
-          <summary>高级选项：署名词形、代表作选法、稳定率门槛、研究主题、高被引门槛</summary>
+          <summary>高级选项：署名词形、研究主题、高被引门槛、数据抓取方式</summary>
           <div class="inner">
             <div class="field">
               <label for="variants">其他署名词形 <span class="opt">逗号分隔</span></label>
               <input id="variants" placeholder="Zhang San, S. Zhang">
               <span class="tip">中文名常有英文署名，补上可减少漏检</span>
-            </div>
-            <div class="field">
-              <label for="rmode">代表作选法 <span class="opt">默认分数门槛 6.0</span></label>
-              <select id="rmode">
-                <option value="score" selected>按分数门槛以上（默认 6.0 分）</option>
-                <option value="band">按分数自然断点（不预设篇数）</option>
-                <option value="rank">按分数前 N 名</option>
-              </select>
-              <span class="tip">门槛 6.0 落在本轮第 4 名 6.39 与第 5 名 5.91 的断档里；断点口径无需填数</span>
-            </div>
-            <div class="field">
-              <label for="rcut">门槛值 / 名次 <span class="opt">可留空</span></label>
-              <input id="rcut" type="number" step="0.01" min="0" max="30" placeholder="留空：门槛 6.0、前 5 名">
-              <span class="tip">选"分数门槛"填分数（留空=6.0）；选"前 N 名"填整数（留空=5）；自然断点忽略此项</span>
-            </div>
-            <div class="field">
-              <label for="stab">稳定率门槛 <span class="opt">默认 0.66</span></label>
-              <input id="stab" type="number" min="0" max="1" step="0.02" placeholder="0.66">
-              <span class="tip">扰动后的场景里仍满足同一口径的比例；低于它的论文不入选</span>
             </div>
             <div class="field">
               <label for="hindex">高被引门槛（h-index）</label>
