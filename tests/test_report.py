@@ -224,3 +224,44 @@ def test_selection_rule_renders_from_coverage_and_never_crashes():
     assert "分数 ≥ 6.0" in text and "**4 篇**" in text and "0.66" in text
     assert "篇数是结果而不是输入" in text
     assert "未记录口径" in selection_rule({})
+
+
+def test_publish_writes_the_documented_deliverable_names(tmp_path):
+    """产物文件名是交付契约：report.md / report.html / dashboard.html。
+
+    重构时曾把 report.html 误改成 report.render.html，渲染照常成功、单测全绿，
+    只有打开目录才发现名字变了；这里把名字钉死。
+    """
+    from pathlib import Path
+
+    from citation_agent.report.publish import write_publications
+    from citation_agent.report.render import markdown as markdown_mod
+    from citation_agent.schemas import ScholarProfile
+
+    template = Path(markdown_mod.__file__).with_name("template.md")
+
+    class _Config(dict):
+        def get(self, key, default=None):
+            node = self
+            for part in key.split("."):
+                if not isinstance(node, dict) or part not in node:
+                    return default
+                node = node[part]
+            return node
+
+    write_publications(
+        profile=ScholarProfile(name="测试学者", affiliation="测试机构", year_from=2015, year_to=2026),
+        representatives=[],
+        evidence=[],
+        sources=[],
+        coverage={},
+        decisions=[],
+        config=_Config(),
+        template=template,
+        output_dir=tmp_path,
+        project_root=tmp_path,
+    )
+
+    names = {p.name for p in tmp_path.iterdir()}
+    assert {"report.md", "report.html", "dashboard.html"} <= names
+    assert "report.render.html" not in names

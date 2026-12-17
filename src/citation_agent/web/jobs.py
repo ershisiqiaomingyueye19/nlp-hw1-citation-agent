@@ -131,7 +131,7 @@ def job_status(job_id: str) -> dict:
         "evidence": _evidence_count(out),
         "log_tail": _log_tail(item["log"]),
         "dashboard_url": f"/runs/{name}/dashboard.html" if (out / "dashboard.html").is_file() else "",
-        "report_url": f"/runs/{name}/report.render.html" if (out / "report.render.html").is_file() else "",
+        "report_url": f"/runs/{name}/report.html" if (out / "report.html").is_file() else "",
     }
 
 

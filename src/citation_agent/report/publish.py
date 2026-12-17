@@ -75,7 +75,7 @@ def write_publications(
     output_dir: Path,
     project_root: Path,
 ) -> str:
-    """渲染并写出 report.md / report.render.html / dashboard.html，返回报告 Markdown。"""
+    """渲染并写出 report.md / report.html / dashboard.html，返回报告 Markdown。"""
     selected_count = sum(1 for item in representatives if item.selected) or len(representatives)
     eval_results = load_eval_reports(config, project_root)
     ecosystem = load_ecosystem(output_dir)
@@ -109,7 +109,7 @@ def write_publications(
             if getattr(item, "paper", None) is not None
         },
     )
-    (output_dir / "report.render.html").write_text(
+    (output_dir / "report.html").write_text(
         markdown_to_html(report_text, title=title), encoding="utf-8"
     )
     (output_dir / "dashboard.html").write_text(

@@ -293,12 +293,12 @@ def _cmd_republish(args: argparse.Namespace) -> int:
     if not args.report:
         return 0
     _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, args.config)
-    print(f"报告已重渲染: {run / 'report.md'}、{run / 'report.render.html'}")
+    print(f"报告已重渲染: {run / 'report.md'}、{run / 'report.html'}")
     return 0
 
 
 def _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, config_path):
-    """用当前模板与当前代码重渲染 report.md / report.render.html。
+    """用当前模板与当前代码重渲染 report.md / report.html。
 
     只重排已有产物，不重新抓取、不改判定；改动文案（例如身份核验措辞）后
     不必再花十几分钟跑一遍网络。
@@ -354,7 +354,7 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
         ablation=None,
     )
     (run / "report.md").write_text(text, encoding="utf-8")
-    (run / "report.render.html").write_text(markdown_to_html(text, title=title), encoding="utf-8")
+    (run / "report.html").write_text(markdown_to_html(text, title=title), encoding="utf-8")
 
 
 def _evidence_from_csv_row(row: dict[str, str]) -> EvidenceItem:
@@ -717,7 +717,7 @@ def main(argv: list[str] | None = None) -> int:
     republish_parser.add_argument(
         "--report",
         action="store_true",
-        help="同时用当前模板重渲染 report.md / report.render.html（只改文案、不重跑抓取时用）",
+        help="同时用当前模板重渲染 report.md / report.html（只改文案、不重跑抓取时用）",
     )
     republish_parser.set_defaults(func=_cmd_republish)
 

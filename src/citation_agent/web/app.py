@@ -226,8 +226,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"运行目录: {run}")
         print(f"看板:     {base}/dashboard.html")
-        if (run / "report.render.html").is_file():
-            print(f"报告:     {base}/report.render.html")
+        if (run / "report.html").is_file():
+            print(f"报告:     {base}/report.html")
         print(f"启动台:   {base}/launcher.html（换学者重新跑）")
         print("缓存:     看板底部“本地缓存管理”可查看/裁剪/清空，并用缓存再分析。")
         if not args.no_browser:
