@@ -45,7 +45,7 @@ code,pre,.mono{font-family:var(--mono)}
 .nav-links a:hover{color:var(--brand);text-decoration:none}
 
 .hero{background:#fff;border-bottom:1px solid var(--line);padding:44px 24px 36px}
-.hero-inner{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+.hero-inner{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);
   gap:40px;align-items:center}
 .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);
   border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg)}
@@ -68,19 +68,17 @@ code,pre,.mono{font-family:var(--mono)}
 .btn.ghost{background:#f6f8fa;color:#24292f;border-color:var(--line)}
 .btn.ghost:hover{background:#eef1f4}
 
-.term{border-radius:12px;border:1px solid #30363d;background:#0d1117;overflow:hidden;
-  box-shadow:0 12px 32px rgba(31,35,40,.18)}
-.term-bar{display:flex;align-items:center;gap:7px;padding:9px 13px;background:#161b22;
-  border-bottom:1px solid #30363d}
-.term-bar .dot{width:10px;height:10px;border-radius:50%}
-.term-bar .r{background:#ff5f56}.term-bar .y{background:#ffbd2e}.term-bar .g{background:#27c93f}
-.term-title{margin-left:8px;font-size:12px;color:#8b949e}
-.term-bar .copy{margin-left:auto;background:#21262d;color:#c9d1d9;border:1px solid #30363d;
+/* 命令行卡片：浅色，放在页面底部；首屏不再摆深色代码块 */
+.cli-card{margin-top:16px}
+.cli{border-radius:12px;border:1px solid var(--line);background:#fbfcfd;overflow:hidden}
+.cli-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f6f8fa;
+  border-bottom:1px solid var(--line-soft);font-size:11.8px;color:var(--muted)}
+.cli-bar .copy{margin-left:auto;background:#fff;color:#3d444d;border:1px solid var(--line);
   border-radius:6px;font-size:11.5px;padding:2px 9px;cursor:pointer;font-family:inherit}
-.term-bar .copy:hover{background:#30363d}
-.term pre{margin:0;padding:14px 16px 16px;font-size:12px;line-height:1.8;color:#e6edf3;
-  overflow:auto}
-.term .c{color:#7d8590}
+.cli-bar .copy:hover{background:#eef2f6}
+.cli pre{margin:0;padding:13px 15px 15px;font-size:12px;line-height:1.8;color:#3d444d;
+  overflow:auto;background:#fbfcfd}
+.cli .c{color:#8b949e}
 
 .stats{max-width:1160px;margin:-22px auto 0;padding:0 24px;position:relative}
 .stats-inner{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;
@@ -168,12 +166,17 @@ button.loading .spinner{display:inline-block}
   background:var(--brand-soft);color:var(--brand);font-size:12.8px;font-weight:600;border:1px solid #b6e3ff}
 .btn-link:hover{background:#cceeff;text-decoration:none}
 
-details.log-box{margin-top:12px;border:1px solid #30363d;border-radius:9px;overflow:hidden;background:#0d1117}
-details.log-box summary{cursor:pointer;padding:8px 12px;font-size:12px;color:#c9d1d9;background:#161b22;
-  border-bottom:1px solid #30363d;list-style:none;display:flex;justify-content:space-between}
+details.log-box{margin-top:12px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fbfcfd}
+details.log-box summary{cursor:pointer;padding:7px 12px;font-size:12px;color:var(--muted);background:#f6f8fa;
+  list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.log-box summary:hover{background:#eef2f6}
 details.log-box summary::-webkit-details-marker{display:none}
-pre.log{margin:0;padding:12px 13px;color:#c9d1d9;font-size:11.8px;line-height:1.7;max-height:260px;
-  overflow:auto;white-space:pre-wrap;word-break:break-all}
+details.log-box[open]{background:#fff}
+details.log-box[open] summary{border-bottom:1px solid var(--line-soft)}
+details.log-box summary .t::after{content:"展开"}
+details.log-box[open] summary .t::after{content:"收起"}
+pre.log{margin:0;padding:10px 12px;color:#3d444d;background:#fbfcfd;font-size:11.6px;line-height:1.7;
+  max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 
 .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:9px}
 table.runs{width:100%;border-collapse:separate;border-spacing:0;font-size:12.8px}
@@ -222,11 +225,11 @@ footer .sep{color:#d0d7de}
 :root{--max:1120px}
 .nav-inner,.hero-inner,.stats,.main,footer{max-width:var(--max)}
 .hero{padding:46px 24px 40px}
-.hero-inner{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:44px;align-items:center}
+.hero-inner{grid-template-columns:minmax(0,1fr);gap:0;align-items:center}
 .hero-inner>*{min-width:0}
 .hero .sub{max-width:540px}
-.term{min-width:0;max-width:100%}
-.term pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow:visible}
+.cli{min-width:0;max-width:100%}
+.cli pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow:visible}
 .stats{margin:18px auto 0}
 .stats-inner{box-shadow:none}
 .main{padding:20px 24px 6px}
@@ -279,7 +282,7 @@ input,.btn{border-radius:10px}
 .btn-link{background:var(--brand-soft);color:var(--brand);border-color:#C7D2FE}
 .btn-link:hover{background:#E0E7FF}
 .runs th{background:#F8FAFC}
-.term{box-shadow:0 16px 40px -12px rgba(15,23,42,.35)}"""
+"""
 
 JS = """
 const $ = (id) => document.getElementById(id);

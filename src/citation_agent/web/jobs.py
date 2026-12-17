@@ -41,6 +41,10 @@ def start_job(payload: dict) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     env["PYTHONPATH"] = str(state.PROJECT_ROOT / "src")
+    # 子进程的 stdout 直接写进 run.log。不显式指定编码时，Windows 会按 ANSI（cp936）
+    # 落盘，而页面按 UTF-8 读，中文日志就成了乱码。这两个变量让子进程统一写 UTF-8。
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     log_path = out / "run.log"
     handle = open(log_path, "w", encoding="utf-8")
     proc = subprocess.Popen(
@@ -96,11 +100,22 @@ def _evidence_count(out: Path) -> int:
 
 
 def _log_tail(path: Path, limit: int = 4000) -> str:
+    """读日志末尾。
+
+    子进程的 stdout 编码取决于它自己的环境：设了 PYTHONUTF8 才是 UTF-8，否则
+    Windows 上按 ANSI（cp936）落盘。这里先按 UTF-8 严格解，解不开再退回 cp936，
+    免得历史日志或外部启动的进程在页面上显示成一片乱码。
+    """
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        raw = path.read_bytes()
     except OSError:
         return ""
-    return text[-limit:]
+    for codec in ("utf-8", "cp936"):
+        try:
+            return raw.decode(codec)[-limit:]
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")[-limit:]
 
 
 def job_status(job_id: str) -> dict:
@@ -154,6 +169,8 @@ def _analyse_with_cache(run_dir: Path, config: str, mode: str = "replay") -> dic
     out = run_dir.parent / f"{run_dir.name}_reuse_{stamp}"
     env = dict(os.environ)
     env["PYTHONPATH"] = str(state.PROJECT_ROOT / "src")
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     out.mkdir(parents=True, exist_ok=True)
     log_path = out / "run.log"
     args = [sys.executable, "-m", "citation_agent.cli", "run", "--config", config, "--out", str(out)]

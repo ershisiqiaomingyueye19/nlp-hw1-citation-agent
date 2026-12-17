@@ -3,7 +3,7 @@
 BODY = r"""<nav class="nav"><div class="nav-inner">
   <a class="brand" href="#top"><span class="mark">CA</span><span>Citation Agent<em>学者引用影响力智能体</em></span></a>
   <span class="nav-links">
-    <a href="#quickstart">快速开始</a>
+    <a href="#quickstart">命令行</a>
     <a href="#form-card">开始分析</a>
     <a href="#runs-card">运行记录</a>
     <a href="#artifacts">产出物</a>
@@ -21,7 +21,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
       <div class="badges">
         __LLM__
         <span class="badge">Python 3.12</span>
-        <span class="badge ok">311 tests passed</span>
+        <span class="badge ok">CI 全绿 · py3.10–3.12</span>
         <span class="badge">MIT License</span>
       </div>
       <div class="hero-actions">
@@ -29,27 +29,6 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
         __EXAMPLE__
         <a class="btn ghost" href="/docs/methodology.md" target="_blank" rel="noopener">口径与实现</a>
       </div>
-    </div>
-    <div class="term" id="quickstart">
-      <div class="term-bar">
-        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="term-title">快速开始</span>
-        <button class="copy" type="button" data-copy="pip install -r requirements.txt">复制</button>
-      </div>
-      <pre><span class="c"># 1 安装依赖（Python 3.10+）</span>
-pip install -r requirements.txt
-
-<span class="c"># 2 填接口密钥：模型服务 / OpenAlex / GitHub</span>
-cp .env.example .env
-
-<span class="c"># 3 跑一位学者（config 由启动台生成，也可自己写）</span>
-python -m citation_agent run \
-  --config configs/&lt;学者&gt;.yaml \
-  --corpus online \
-  --out outputs/&lt;名字&gt;
-
-<span class="c"># 4 起本地服务，浏览器里看看板与缓存</span>
-open_dashboard.bat</pre>
     </div>
   </div>
 </header>
@@ -169,7 +148,7 @@ open_dashboard.bat</pre>
           <li>判定引用性质并做交叉核验</li>
         </ol>
         <details class="log-box">
-          <summary><span>运行日志（末尾 4000 字符）</span><span style="color:#8b949e">展开</span></summary>
+          <summary><span>运行日志（末尾 4000 字符）</span><span class="t" style="color:#8b949e"></span></summary>
           <pre class="log" id="log">等待开始。这里会显示后台任务的标准输出。</pre>
         </details>
         <p class="foot-note">任务在后台进程里跑，关掉页面不影响；回到这里仍能看到进度与产物。</p>
@@ -203,7 +182,29 @@ open_dashboard.bat</pre>
     <div class="note"><b>运行时抓取</b><span>候选论文、施引文献、PDF 全文都在这一轮现场获取；接口挂了就记失败原因，不拿旧数据顶替。</span></div>
     <div class="note"><b>逐条可回查</b><span>每条证据带页码、章节、原文短引；短引逐字回核，点开就是施引论文原文。</span></div>
     <div class="note"><b>多源交叉核验</b><span>身份用 ORCID 与机构对齐，引用意图与 h-index 作旁证；冲突时保留分歧，不强行合并。</span></div>
-  </div>
+  <section class="card cli-card" id="quickstart">
+    <h2>命令行运行</h2>
+    <p class="lead">不想开页面时用这四条命令；页面生成的 config 同样能用。</p>
+    <div class="cli">
+      <div class="cli-bar"><span>bash / PowerShell</span>
+        <button class="copy" type="button" data-copy="pip install -r requirements.txt">复制</button>
+      </div>
+      <pre><span class="c"># 1 安装依赖（Python 3.10+）</span>
+pip install -r requirements.txt
+
+<span class="c"># 2 填接口密钥：模型服务 / OpenAlex / GitHub</span>
+cp .env.example .env
+
+<span class="c"># 3 跑一位学者（config 由启动台生成，也可自己写）</span>
+python -m citation_agent run \
+  --config configs/&lt;学者&gt;.yaml \
+  --corpus online \
+  --out outputs/&lt;名字&gt;
+
+<span class="c"># 4 起本地服务，浏览器里看看板与缓存</span>
+open_dashboard.bat</pre>
+    </div>
+  </section>
 </main>
 
 <footer>

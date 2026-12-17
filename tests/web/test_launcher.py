@@ -372,3 +372,32 @@ def test_republish_rerenders_dashboard_from_run_artifacts(tmp_path):
     assert "测试学者 代表作影响力看板" in html
     assert "Citing Work" in html
     assert "<mark>we use Demo Paper</mark>" in html
+
+def test_log_tail_reads_both_encodings(tmp_path):
+    """日志面板不能因为编码猜错就变乱码。
+
+    子进程写 stdout 的编码由它自己的环境决定：带 PYTHONUTF8 是 UTF-8，
+    不带就是 Windows 的 cp936。历史上正是这两者不一致，页面才显示成一片"���"。
+    """
+    from citation_agent.web.jobs import _log_tail
+
+    text = "抓取与判定中：OpenAlex=200 SemanticScholar=429\n"
+    gbk = tmp_path / "gbk.log"
+    gbk.write_bytes(text.encode("cp936"))
+    utf8 = tmp_path / "utf8.log"
+    utf8.write_bytes(text.encode("utf-8"))
+
+    assert _log_tail(gbk) == text
+    assert _log_tail(utf8) == text
+    assert _log_tail(tmp_path / "missing.log") == ""
+
+
+def test_launcher_spawns_child_with_utf8_stdout():
+    """起子进程时必须显式钉住 UTF-8，否则 Windows 上按 cp936 落盘。"""
+    import inspect
+
+    from citation_agent.web import jobs
+
+    source = inspect.getsource(jobs)
+    assert source.count('env["PYTHONUTF8"] = "1"') == 2
+    assert source.count('env["PYTHONIOENCODING"] = "utf-8"') == 2
