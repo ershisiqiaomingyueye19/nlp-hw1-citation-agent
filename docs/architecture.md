@@ -177,7 +177,7 @@ utils/            http / cache / env / text / logging
 | 想加什么 | 改哪里 | 注意 |
 |---|---|---|
 | 新的文献数据源 | `ingestion/clients.py` 加客户端，`ingestion/discovery.py` 注册补充池 | 走 `HttpClient` 与 `Budget`，失败降级不阻塞 |
-| 新的引用类别 | `judgment/classifier.py` 的 `CATEGORIES`、`schemas` 三维标签、`report` 配色 | 评测集标签与 `tests/test_policy.py` 同步 |
+| 新的引用类别 | `judgment/classifier.py` 的 `CATEGORIES`、`schemas` 三维标签、`report` 配色 | 评测集标签与 `tests/judgment/test_policy.py` 同步 |
 | 新的报告小节 | `report/render/template.md` 加 `{{SLOT}}`，`report/render/markdown.py` 写函数并注册 | 章节编号顺延；校验器若涉及数字需同步 |
 | 新的看板模块 | `report/render/dashboard.py` 加 render 函数，`publish.py` 传数据 | 单文件 HTML，不引 CDN |
 | 新的评测指标 | `judgment/metrics.py` + `evaluation.py` | 报告第七节自动读两个 json 产物 |

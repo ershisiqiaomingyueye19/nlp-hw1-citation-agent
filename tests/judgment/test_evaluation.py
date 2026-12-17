@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from citation_agent.judgment.evaluation import (
     evaluate,
@@ -8,8 +7,9 @@ from citation_agent.judgment.evaluation import (
     run_ablations,
     write_evaluation,
 )
+from citation_agent.paths import PROJECT_ROOT
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = PROJECT_ROOT
 GOLD = REPO / "examples" / "eval" / "gold_labels.jsonl"
 
 

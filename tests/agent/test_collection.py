@@ -1,7 +1,6 @@
 """A 的自动验收。合成 HTTP 响应只用于验证流程，测试不走公网。"""
 
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,10 +15,11 @@ from citation_agent.ingestion.incoming import collect_incoming, compare_recall
 from citation_agent.ingestion.representative import fill_features, select_across_sources
 from citation_agent.ingestion.snapshots import SnapshotClient
 from citation_agent.ingestion.versions import as_source, mark_read_version, merge_papers
+from citation_agent.paths import PROJECT_ROOT
 from citation_agent.schemas import CitationSource, PaperRecord, ScholarProfile
 from citation_agent.utils.http import HttpClient
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = PROJECT_ROOT
 
 
 def _profile():

@@ -49,7 +49,7 @@
 
 作业允许设置筛选标准，但不允许把“答案”写进程序：学者姓名、论文标题、DOI、ORCID、机构名都只能来自配置与运行时接口。这条约束由测试守着，不靠自觉：
 
-- `tests/test_no_hardcoded_entities.py` 反向读取 `configs/chenlu.yaml`，断言配置里的姓名、署名词形、ORCID、机构名**不出现在 `src/` 任何一行**；
+- `tests/infra/test_no_hardcoded_entities.py` 反向读取 `configs/chenlu.yaml`，断言配置里的姓名、署名词形、ORCID、机构名**不出现在 `src/` 任何一行**；
 - 同一测试扫描源码里的真实 DOI / ORCID / Semantic Scholar 作者 ID 字面量，只放行两类非实体串：出版商 DOI 前缀（如 `10.18653/v1/`）与全零占位 ORCID；
 - 机构别名不是内置表，而是配置项 `identity.affiliation_aliases`（中文机构名 → 英文名/缩写），程序启动时注入；姓名歧义度也不用姓氏表，改为“单词姓名”+“名册里同名者挂靠 ≥2 个机构”两条运行时规则；
 - 判定提示词里的示例一律用虚构名称（`GraphNet`/`TabSQL` 这类），不放任何真实论文。
@@ -134,7 +134,16 @@ assignment1-citation-agent/
 │   │   ├── check_github.py       # impact 线 GitHub 信号抽查
 │   │   └── verify_gold_quotes.py # 短引能否在原文回查
 │   └── utils/                    # HTTP 限流退避、磁盘缓存、.env 读取、文本工具
-├── tests/                        # 单元 / 端到端测试（含缓存布局与看板脚本）
+├── tests/                        # 只放测试，按 src 的层次一一对应，见 tests/README.md
+│   ├── conftest.py               # 占位 LLM 环境变量，让用例不依赖本机 .env
+│   ├── agent/                    # 编排层端到端（合成响应，不走公网）
+│   ├── fulltext/                 # 取全文、TEI、页码、定位
+│   ├── ingestion/                # 发现、去重、代表作筛选
+│   ├── judgment/                 # 引用性质判定、身份核验
+│   ├── report/                   # 报告渲染与一致性校验、人工复核表
+│   ├── web/                      # 启动台、看板、缓存接口
+│   ├── infra/                    # 与业务无关的硬约束（无硬编码、脱敏、下载闸）
+│   └── tools/                    # 诊断脚本的单元测试
 ├── open_dashboard.bat            # Windows 双击打开启动台（输入学者用）
 ├── .github/workflows/ci.yml
 ├── pyproject.toml
@@ -254,7 +263,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 
 ### 4.5 锚定召回的一次修复（有数可查）
 
-`v4` 那一轮 139 篇全文里只有 35 篇定位到语境，回头查是两条召回漏洞，已修并加了两条回归测试（`tests/test_anchor.py`）：
+`v4` 那一轮 139 篇全文里只有 35 篇定位到语境，回头查是两条召回漏洞，已修并加了两条回归测试（`tests/fulltext/test_anchor.py`）：
 
 - **枚举句被当成表格行**：Related Work 里"RATSQL [1], LGESQL [23], …"这类句子标记多、数字多，被旧的表格过滤器整句丢弃。现在按"是否含成句小写单词、字母占比"区分，只淘汰真正的表格行。
 - **正文只写编号**：很多论文正文不重复论文名，只给 `[23]`；纯文本兜底解析没有 GROBID 的 callout 链接，关键词路径就整段丢失。新增 `ref_entry` 兜底：编号能落到标题相似度 ≥0.85 且年份兼容的参考文献条目，就算这句在引用目标论文，有页码即精确。

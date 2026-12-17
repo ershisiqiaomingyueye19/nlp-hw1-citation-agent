@@ -15,7 +15,9 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+from citation_agent.paths import PROJECT_ROOT
+
+ROOT = PROJECT_ROOT
 SRC = ROOT / "src"
 CONFIG = ROOT / "configs/chenlu.yaml"
 
