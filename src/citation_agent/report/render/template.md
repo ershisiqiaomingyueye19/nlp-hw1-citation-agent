@@ -74,7 +74,7 @@ citation-agent validate --evidence outputs/manual/evidence.json --report outputs
 citation-agent run --config configs/demo.yaml --offline --out outputs/demo
 ```
 
-- 数据一律运行时抓取：由 `scholar` 的姓名/主页/ORCID 与 `collection` 的年份范围驱动；HTTP 与 LLM 响应按请求键缓存在 `.cache/citation_agent/`（跨运行）；已下载且文首标题核对一致的 PDF 直接复用。本次有多少判定是新调用、多少来自缓存，写在 `run_meta.json` 的 `cache` 段（`llm_live_calls` / `llm_cache_hits` / `http_cache_hits` / `fulltext_cache_hits`）。
+- 数据一律运行时抓取：由 `scholar` 的姓名/主页/ORCID 与 `collection` 的年份范围驱动。默认缓存口径是 `network`——每个请求都真发一次，成功即回写 `.cache/citation_agent/`，只有请求失败时才用上次的响应兜底并把来源标出来；`--cache-mode` 还可选 `prefer-cache` / `cache-only` / `off`，选非默认模式会在「运行时局限」一节注明。已下载且文首标题核对一致的 PDF 直接复用。本次联网成功多少次、缓存命中与兜底各多少次，写在 `run_meta.json` 的 `cache` 段与同目录 `cache_usage.json`（逐条 URL 与年龄）。
 - `configs/chenlu.yaml` 是真实运行配置，不要与 `--offline` 混用；`--offline` 只用于合成数据自检。
 - 报告中写出的每个编号都会与 `evidence.json` 做正文/附录双向核对；短引必须能在所读版本的原文中定位。
 - 人工复核：每次运行把全部证据写入 `review_evidence.csv`（含“待核要点”列，标出近似定位/短引过短/身份未核验/关键词降级等需盯的地方）。回填“人工结论”“修正理由”后执行 `citation-agent review-report --run <运行目录>`，生成同目录 `人工复核记录.md`；本报告正文数字始终为程序原始输出，人工改判单独成表并注明理由。

@@ -35,6 +35,8 @@ def test_cache_status_counts_by_prefix(tmp_path, monkeypatch):
     assert status["snapshot"]["files"] == 1
     assert "不替代" not in status["policy"]  # 文案里说明缓存不产出结论
     assert "运行时" in status["policy"]
+    # 默认口径必须写清"联网优先"，否则用户没法从面板判断这轮到底联没联网
+    assert "联网优先" in status["policy"]
 
 
 def test_clear_namespace_only_removes_prefix(tmp_path, monkeypatch):

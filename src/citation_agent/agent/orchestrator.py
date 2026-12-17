@@ -38,7 +38,7 @@ from ..schemas import (
     EvidenceItem,
     ScholarProfile,
 )
-from ..utils.cache import DiskCache
+from ..utils.cache import MODE_LABEL, DiskCache, normalize_mode
 from ..utils.env import load_env
 from ..utils.http import HttpClient
 from ..utils.logging import setup_logging
@@ -70,6 +70,7 @@ class CitationAgent:
         output_dir: str | Path | None = None,
         corpus: str = "auto",
         overrides: dict[str, Any] | None = None,
+        cache_mode: str | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
         # 机构别名只从配置来：代码不登记任何具体机构，换学者改 yaml 即可
@@ -88,6 +89,10 @@ class CitationAgent:
             raise ValueError(
                 f"未知语料模式: {corpus}（只支持 online：材料必须由程序运行时下载）"
             )
+        # 缓存口径：命令行 > 配置 http.cache_mode > 默认 network。
+        # 默认联网优先，缓存只做兜底；换成 cache-only 这种"没联网就出结论"的模式时，
+        # 模式名会写进 run_meta 与报告，读的人不会把它当成一次真实抓取。
+        self.cache_mode = normalize_mode(cache_mode or self.config.get("http.cache_mode", "network"))
         self.output_dir = run_dir(output_dir) if output_dir else self.config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.budget = Budget(limits=dict(self.config.get("budget", {})))
@@ -121,6 +126,7 @@ class CitationAgent:
                     else None
                 ),
                 max_retry_wait=float(self.config.get("http.max_retry_wait", 20)),
+                cache_mode=self.cache_mode,
             )
             self.s2 = SemanticScholarClient(self.http, self.budget)
             self.openalex = OpenAlexClient(self.http, self.budget)
@@ -144,8 +150,11 @@ class CitationAgent:
 
         # demo 语料是管线自检，不调用 LLM：否则 .env 里配了 key 之后，
         # 一次网络抖动就会把 120 秒的墙钟预算耗在连接超时上（曾出现 5 条证据掉成 1 条）。
-        self.llm_cache = DiskCache(
-            self.config.cache_dir, ttl=int(self.config.get("http.cache_ttl", 86400))
+        # off 模式下 LLM 回复也不进缓存，否则"不用任何缓存"就只对 HTTP 生效、名不副实
+        self.llm_cache = (
+            None
+            if self.cache_mode == "off"
+            else DiskCache(self.config.cache_dir, ttl=int(self.config.get("http.cache_ttl", 86400)))
         )
         self.llm = LLMClient(
                 base_url=self.config.get("llm.base_url"),
@@ -157,6 +166,7 @@ class CitationAgent:
                 backoff_base=float(self.config.get("llm.backoff_base", 2.0)),
                 budget_spend=self.budget.spend,
                 cache=self.llm_cache,
+                cache_only=self.cache_mode == "cache-only",
             )
 
     # ---------- 学者与代表作 ----------
@@ -927,9 +937,14 @@ class CitationAgent:
             # 缓存溯源：区分"本次真的访问了网络/模型"和"读了上次的缓存"，
             # 复跑时报告里的数字不是凭空来的，也不是每次都重新下载。
             "cache": {
+                "mode": self.cache_mode,
+                "mode_label": MODE_LABEL.get(self.cache_mode, self.cache_mode),
                 "llm_live_calls": getattr(self.llm, "live_calls", 0),
                 "llm_cache_hits": getattr(self.llm, "cache_hits", 0),
-                "http_cache_hits": getattr(getattr(self, "http_cache", None), "hits", 0),
+                "http_live_requests": getattr(getattr(self, "http", None), "live_requests", 0),
+                "http_cache_hits": getattr(getattr(self, "http", None), "cache_hits", 0),
+                "http_stale_fallbacks": getattr(getattr(self, "http", None), "stale_hits", 0),
+                "http_cache_misses": getattr(getattr(self, "http", None), "cache_misses", 0),
                 "llm_cache_entries": getattr(
                     getattr(self, "llm_cache", None), "stats", lambda: {}
                 )().get("files", 0),
@@ -939,7 +954,22 @@ class CitationAgent:
         (self.output_dir / "run_meta.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        self._write_cache_usage(meta["cache"])
         return meta
+
+    def _write_cache_usage(self, cache_meta: dict[str, Any]) -> None:
+        """把这一轮"哪些数据是抓的、哪些是缓存兜的"单独落一份文件。
+
+        run_meta.json 会被报告和看板读取，但那份文件很长；演示答辩时被问
+        "这个数字是当场抓的还是上次的"要能一眼翻到，所以缓存使用情况另存一份。
+        """
+        payload = dict(cache_meta)
+        http = getattr(self, "http", None)
+        payload["fallbacks"] = getattr(http, "fallbacks", [])
+        payload["cache_dir"] = str(self.config.cache_dir)
+        (self.output_dir / "cache_usage.json").write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
     def _wall_left(self) -> float | None:
         """距离墙钟上限还剩多少秒；没设上限时返回 None。"""

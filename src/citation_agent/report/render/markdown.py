@@ -909,7 +909,9 @@ def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str
     return "".join(parts)
 
 
-def runtime_limitations(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str:
+def runtime_limitations(
+    evidence: list[EvidenceItem], coverage: dict[str, int], cache: dict[str, Any] | None = None
+) -> str:
     in_text = _in_text(evidence)
     lines = ["- 无全文来源：{} 篇，统一进入 no_fulltext，不参与正向统计。".format(coverage.get("no_fulltext", 0))]
     if coverage.get("pdf_corrupt"):
@@ -948,7 +950,43 @@ def runtime_limitations(evidence: list[EvidenceItem], coverage: dict[str, int]) 
             "不计入摘要、逐篇与覆盖统计。".format(biblio)
         )
     lines.append("- 页码来自 PDF 物理页；未接 GROBID 时没有 pb 坐标，位置以页码 + 字符区间给出，不伪造。")
+    lines.extend(_cache_limitation_lines(cache))
     return "\n".join(lines)
+
+
+def _cache_limitation_lines(cache: dict[str, Any] | None) -> list[str]:
+    """缓存口径的如实交代：哪部分是这次真抓的，哪部分是上次的旧响应。
+
+    作业允许"缓存与失败重试等常规操作"和"演示用本地缓存应对网络波动"，但不允许
+    把缓存结果表述成本次真实抓取。所以模式、联网成功数、兜底数三项全部写出，
+    并指向同目录的 cache_usage.json（逐条 URL 与年龄）。
+    """
+    if not cache:
+        return []
+    from ...utils.cache import MODE_LABEL
+
+    mode = str(cache.get("mode") or "network")
+    lines = [
+        "- 缓存口径：{}（`--cache-mode`）。本次联网成功 {} 次请求，未过期缓存命中 {} 次，"
+        "过期缓存兜底 {} 次，逐条明细见 `cache_usage.json`。".format(
+            MODE_LABEL.get(mode, mode),
+            cache.get("http_live_requests", 0),
+            cache.get("http_cache_hits", 0),
+            cache.get("http_stale_fallbacks", 0),
+        )
+    ]
+    if mode in ("cache-only", "prefer-cache"):
+        lines.append(
+            "- 本轮启用了非默认缓存口径：部分条目的原始响应来自既有缓存而非本次抓取，"
+            "只能作为断网演示或复跑对照，不能当作一次真实运行结果提交。"
+        )
+    if cache.get("http_cache_misses"):
+        lines.append(
+            "- 仅用缓存模式下缺失的请求：{} 次，按“未核验/不可用”降级，未用任何替代数据填充。".format(
+                cache["http_cache_misses"]
+            )
+        )
+    return lines
 
 
 def _coverage_marker(coverage: dict[str, int]) -> str:

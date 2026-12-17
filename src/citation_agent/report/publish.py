@@ -94,7 +94,7 @@ def write_publications(
         coverage=coverage,
         decisions=decisions,
         sources=sources,
-        limitations=runtime_limitations(evidence, coverage),
+        limitations=runtime_limitations(evidence, coverage, cache=_load_json(output_dir / "cache_usage.json")),
         eval_results=eval_results,
         ecosystem=ecosystem,
         ablation=ablation,

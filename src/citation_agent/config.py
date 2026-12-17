@@ -38,6 +38,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "backoff_base": 1.5,
         "min_interval": 1.1,
         "cache_ttl": 86400,
+        # 缓存口径，四种：
+        #   network（默认）每次真联网，成功回写，失败才用过期缓存兜底并标注
+        #   prefer-cache  命中未过期缓存就不联网（省配额，可能拿到 TTL 内的旧响应）
+        #   cache-only    一个请求都不发，只用缓存（演示断网用，必须标注）
+        #   off           不读不写缓存，纯联网（用来验证"缓存没在替网络"取数"）
+        # 作业要求"真实运行结果"，所以默认必须是 network；其余模式会写进 run_meta
+        # 与报告"运行时局限"，不会被当成一次真实抓取。
+        "cache_mode": env_value("CACHE_MODE", "network"),
     },
     "budget": {
         "max_searches": 200,

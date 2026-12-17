@@ -190,6 +190,10 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
             args += ["--repr-cut", str(float(payload["repr_cut"]))]
     if payload.get("stability_threshold") not in (None, ""):
         args += ["--stability-threshold", str(float(payload["stability_threshold"]))]
+    cache_mode = str(payload.get("cache_mode") or "").strip()
+    if cache_mode and cache_mode != "network":
+        # network 是默认值，不传参数即可；其余模式显式写进命令行，日志里能看到
+        args += ["--cache-mode", cache_mode]
     return args, config, out
 
 
@@ -250,4 +254,7 @@ def _validate_payload(payload: dict) -> str:
             return "代表作稳定率门槛必须是小数"
         if share < 0 or share > 1:
             return "代表作稳定率门槛需在 0 到 1 之间"
+    cache_mode = payload.get("cache_mode")
+    if cache_mode not in (None, "", "network", "prefer-cache", "cache-only", "off"):
+        return "数据抓取方式只有四种：network / prefer-cache / cache-only / off"
     return ""

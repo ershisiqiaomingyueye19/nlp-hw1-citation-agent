@@ -1,4 +1,9 @@
-from citation_agent.report.render.markdown import _conflict_refs, _high_impact_citers, evaluation_section
+from citation_agent.report.render.markdown import (
+    _conflict_refs,
+    _high_impact_citers,
+    evaluation_section,
+    runtime_limitations,
+)
 from citation_agent.report.validate import validate_report
 from citation_agent.schemas import EvidenceItem
 
@@ -265,3 +270,32 @@ def test_publish_writes_the_documented_deliverable_names(tmp_path):
     names = {p.name for p in tmp_path.iterdir()}
     assert {"report.md", "report.html", "dashboard.html"} <= names
     assert "report.render.html" not in names
+
+
+def test_runtime_limitations_declares_cache_mode_and_fallbacks():
+    """缓存口径必须写进报告局限：读者要能判断这批数字是不是本次抓的。"""
+    text = runtime_limitations(
+        [],
+        {"no_fulltext": 0, "unclear": 0},
+        cache={
+            "mode": "cache-only",
+            "http_live_requests": 0,
+            "http_cache_hits": 0,
+            "http_stale_fallbacks": 120,
+            "http_cache_misses": 3,
+        },
+    )
+    assert "仅用缓存" in text
+    assert "120" in text and "3" in text
+    assert "非默认缓存口径" in text, "非默认模式必须显式声明不能当真实运行提交"
+
+
+def test_runtime_limitations_keeps_network_mode_neutral():
+    """默认的联网优先不该背"非默认"的声明，否则每份报告都在自我否定。"""
+    text = runtime_limitations(
+        [],
+        {"no_fulltext": 0, "unclear": 0},
+        cache={"mode": "network", "http_live_requests": 88, "http_cache_hits": 0, "http_stale_fallbacks": 2},
+    )
+    assert "联网优先" in text and "88" in text
+    assert "非默认缓存口径" not in text

@@ -10,6 +10,8 @@
 |---|---|---|
 | `test_collection.py` | `agent/orchestrator`、`ingestion/{budget,clients,disambiguation,incoming,representative,snapshots,versions}`、`config` | 端到端自动验收：合成 HTTP 响应驱动完整流程，含预算归零时的可审计停机、元数据与重放一致性。测试不走公网 |
 | `test_fairness_and_keywords.py` | `agent/orchestrator`、`impact/ecosystem` | 代表作轮转配额是否真被遵守；生态检索关键词的拼装与去重 |
+| `test_cache_usage.py` | `agent/orchestrator` | 运行级缓存留痕：`cache_usage.json` 的口径、计数与兜底逐条明细 |
+| `test_llm_cache_only.py` | `agent/llm` | LLM 也属于网络请求：`cache-only` 下命中缓存才给结果，未命中报错由上层降级，绝不偷偷联网 |
 
 ## fulltext/ — 取全文与定位
 
@@ -72,6 +74,7 @@
 |---|---|---|
 | `test_no_hardcoded_entities.py` | 全 `src/` + `configs/chenlu.yaml` | 反向检查：配置里的姓名/署名词形/ORCID/机构名不得出现在源码；源码不得含真实 DOI、ORCID、S2 作者 ID |
 | `test_cache_layout.py` | `paths`、`utils/cache` | 缓存落盘策略与路径解析（相对/绝对、run 目录） |
+| `test_cache_modes.py` | `utils/cache`、`utils/http` | 四种缓存口径的实际网络行为：默认必须每次真联网；失败才用过期缓存兜底并留痕；cache-only 一个请求都不发；off 不读不写。用本地 HTTP 服务数请求次数，不靠读代码 |
 | `test_download_guard.py` | `utils/http` | 下载硬闸：体积上限与总耗时上限 |
 | `test_redaction.py` | `utils/http` | 快照与日志脱敏：密钥之外，个人邮箱也不能随交付物外流 |
 | `test_env_loader.py` | `utils/env` | `.env` 只补空缺、不覆盖已有环境变量（conftest 方案的前提） |

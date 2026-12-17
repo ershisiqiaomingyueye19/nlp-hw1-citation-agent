@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from .cache import DiskCache
+from .cache import DiskCache, normalize_mode
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +61,16 @@ class HttpClient:
         min_interval: float = 1.1,
         user_agent: str | None = None,
         max_retry_wait: float = 20.0,
+        cache_mode: str = "network",
     ) -> None:
         self.cache = cache
+        self.mode = normalize_mode(cache_mode)
+        # 溯源计数：报告里"哪些数是这次真的抓到的"必须说清楚，不能拿缓存假装联网。
+        self.live_requests = 0   # 成功返回的联网响应条数
+        self.cache_hits = 0      # 未过期缓存直接顶上的条数（prefer-cache/cache-only）
+        self.stale_hits = 0      # 网络失败或 cache-only 时用过期的上次结果兜底的条数
+        self.cache_misses = 0    # cache-only 下确实没有缓存的条数
+        self.fallbacks: list[dict[str, Any]] = []  # 兜底明细（脱敏后），供 cache_usage.json
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_base = backoff_base
@@ -144,6 +152,66 @@ class HttpClient:
             time.sleep(self.backoff_base ** (attempt + 1))
         raise HttpError(f"重试耗尽: {redact_secrets(url)} ({redact_secrets(last_error or '')})")
 
+    # ---------------------------------------------------------------- 缓存策略
+    def _cache_key(self, namespace: str, url: str, params: dict[str, Any] | None) -> str:
+        return DiskCache.make_key(namespace, url=url, params=params or {})
+
+    def _record_stale(self, url: str, age: float, reason: str) -> None:
+        """记一次"用过期缓存兜底"：计数 + 明细 + 日志，三处都要留痕。"""
+        self.stale_hits += 1
+        if len(self.fallbacks) < 100:
+            self.fallbacks.append(
+                {
+                    "url": redact_secrets(url),
+                    "age_hours": round(age / 3600, 1),
+                    "reason": reason[:180],
+                }
+            )
+        logger.warning(
+            "改用 %.1f 小时前的缓存响应（%s）：%s", age / 3600, reason[:60], redact_secrets(url)
+        )
+
+    def _cache_hit(self, namespace: str, url: str, params: dict[str, Any] | None) -> Any | None:
+        """按当前模式读缓存。返回 None 表示"该去联网"。"""
+        if self.cache is None or self.mode == "off":
+            return None
+        key = self._cache_key(namespace, url, params)
+        if self.mode in ("prefer-cache", "cache-only"):
+            fresh = self.cache.read(key)
+            if fresh is not None:
+                self.cache_hits += 1
+                return fresh[0]
+        if self.mode == "cache-only":
+            stale = self.cache.read(key, allow_stale=True)
+            if stale is not None:
+                self._record_stale(url, stale[1], "cache-only 模式")
+                return stale[0]
+            self.cache_misses += 1
+            raise HttpError(f"cache-only 模式下没有可用缓存: {redact_secrets(url)}")
+        return None
+
+    def _network_fallback(
+        self, namespace: str, url: str, params: dict[str, Any] | None, error: Exception
+    ) -> Any:
+        """network 模式下请求失败：有上次的结果就顶上，没有就把原错误抛回去。"""
+        if self.cache is not None and self.mode == "network":
+            stale = self.cache.read(self._cache_key(namespace, url, params), allow_stale=True)
+            if stale is not None:
+                self._record_stale(url, stale[1], f"网络失败：{error}")
+                return stale[0]
+        raise error
+
+    def cache_report(self) -> dict[str, Any]:
+        """给 run_meta / cache_usage.json 的溯源快照。"""
+        return {
+            "mode": self.mode,
+            "live_requests": self.live_requests,
+            "cache_hits": self.cache_hits,
+            "stale_fallbacks": self.stale_hits,
+            "cache_misses": self.cache_misses,
+            "fallbacks": list(self.fallbacks),
+        }
+
     def get_json(
         self,
         url: str,
@@ -152,15 +220,24 @@ class HttpClient:
         cache_ttl: int | None = None,
         max_retries: int | None = None,
     ) -> Any:
-        if self.cache is not None:
-            key = DiskCache.make_key("http", url=url, params=params or {})
-            cached = self.cache.get(key)
-            if cached is not None:
-                return cached
-        response = self._request("GET", url, params=params, headers=headers, max_retries=max_retries)
+        """取 JSON。四种模式的差别只在这里：先读缓存还是先联网、失败要不要兜底。
+
+        `cache_ttl` 参数保留只为兼容旧调用点：TTL 由 DiskCache 统一持有，
+        逐个调用点各传一个值会让"这条缓存到底多旧算过期"变成没法解释的事。
+        """
+        cached = self._cache_hit("http", url, params)
+        if cached is not None:
+            return cached
+        try:
+            response = self._request(
+                "GET", url, params=params, headers=headers, max_retries=max_retries
+            )
+        except HttpError as exc:
+            return self._network_fallback("http", url, params, exc)
         data = response.json()
-        if self.cache is not None:
-            self.cache.set(key, data)
+        self.live_requests += 1
+        if self.cache is not None and self.mode != "off":
+            self.cache.set(self._cache_key("http", url, params), data)
         return data
 
     def get_text(
@@ -172,14 +249,26 @@ class HttpClient:
     ) -> str:
         """取纯文本/HTML（如 ACL Fellow 名单页）。
 
-        名单页不提供 JSON 接口，只能抓 HTML 再解析；这里单独给一个返回
-        `str` 的入口，避免复用 `get_json` 把 HTML 当 JSON 解析崩掉。
+        名单页不提供 JSON 接口，只能抓 HTML 再解析。名单页也走同一套缓存策略：
+        头衔名册一次能查几十个人的身份，网络抖动时用上次抓到的名单比整轮降级划算，
+        但用过的每一次都会记进 fallbacks，报告里不会假装是这次抓的。
         """
-        response = self._request(
-            "GET", url, params=params, headers=headers, max_retries=max_retries
-        )
+        cached = self._cache_hit("text", url, params)
+        if cached is not None:
+            return str(cached.get("text", "") if isinstance(cached, dict) else cached)
+        try:
+            response = self._request(
+                "GET", url, params=params, headers=headers, max_retries=max_retries
+            )
+        except HttpError as exc:
+            stale = self._network_fallback("text", url, params, exc)
+            return str(stale.get("text", "") if isinstance(stale, dict) else stale)
         response.encoding = response.encoding or "utf-8"
-        return response.text
+        text = response.text
+        self.live_requests += 1
+        if self.cache is not None and self.mode != "off":
+            self.cache.set(self._cache_key("text", url, params), {"text": text})
+        return text
 
     def get_bytes(
         self,

@@ -3,9 +3,17 @@
 落盘约定（与 paths.py 的分层一致）：
 - 跨运行的 HTTP/LLM 响应放 `CACHE_ROOT`（默认 `.cache/citation_agent`），
   本次运行的重放快照另存 `outputs/<run>/cache/`，两者不混。
-- 按命名空间分子目录（`http/`、`llm/`、`snapshot/`），单目录不会堆到几万个文件。
+- 按命名空间分子目录（`http/`、`text/`、`llm/`、`snapshot/`），单目录不会堆到几万个文件。
 - 写入是原子的：先写 `.tmp` 再 `os.replace`，进程被杀不会留下半截 JSON。
-- 提供 `stats()` / `prune()`，缓存可以按体积上限清，不用手删目录。
+- 提供 `stats()` / `prune()` / `entries()` / `export_zip()`，缓存可以按体积上限清、
+  按条目核对、整包带走，不用手翻目录。
+
+**这份缓存只服务于"少打一次已经打过的接口"，它不构成语料来源。**
+作业原文允许"数据抓取、版本去重、缓存与失败重试等常规操作可采用固定代码流程"，
+也允许"演示可使用真实运行录像或本地缓存应对网络波动"；但四项最低标准要求的
+"真实运行结果"必须是联网抓出来的。所以：默认模式是 `network`（每次真联网，
+缓存只在网络失败时兜底），任何"没联网就出结论"的模式都会写进 run_meta 与报告局限，
+不会被伪装成一次真实抓取。
 """
 
 from __future__ import annotations
@@ -15,8 +23,49 @@ import json
 import os
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
+
+# 四种缓存口径，名字直接对应用户口头的那几种选择：
+#   network      默认。每次都真发请求，成功后回写；请求失败才读过期缓存兜底（并标记来源）。
+#   prefer-cache 命中未过期缓存就不发请求（省接口配额，代价是可能拿到 TTL 内的旧响应）。
+#   cache-only   一个请求都不发，只读缓存（含过期）；缺条目按"技术限制"降级，不伪造数据。
+#   off          完全不用缓存：不读也不写，纯联网。
+CACHE_MODES = ("network", "prefer-cache", "cache-only", "off")
+
+_MODE_ALIASES = {
+    "": "network",
+    "network": "network",
+    "online": "network",
+    "net": "network",
+    "prefer-cache": "prefer-cache",
+    "prefer": "prefer-cache",
+    "cache-first": "prefer-cache",
+    "cache-only": "cache-only",
+    "offline": "cache-only",
+    "cache": "cache-only",
+    "off": "off",
+    "none": "off",
+    "no-cache": "off",
+}
+
+MODE_LABEL = {
+    "network": "联网优先（失败时用缓存兜底）",
+    "prefer-cache": "缓存优先（未过期就不联网）",
+    "cache-only": "仅用缓存（不联网）",
+    "off": "不用缓存（纯联网）",
+}
+
+
+def normalize_mode(value: Any) -> str:
+    """把用户写法归一成四种模式之一；非法值直接报错，不静默回退。"""
+    if value is None:
+        return "network"
+    text = str(value).strip().lower()
+    if text in _MODE_ALIASES:
+        return _MODE_ALIASES[text]
+    raise ValueError(f"未知缓存模式: {value}（可选 {'、'.join(CACHE_MODES)}）")
 
 
 class DiskCache:
@@ -27,6 +76,7 @@ class DiskCache:
         # 命中计数：报告要区分"本次真的发了请求"和"读了旧缓存"
         self.hits = 0
         self.misses = 0
+        self.writes = 0
 
     @staticmethod
     def make_key(namespace: str, **params: Any) -> str:
@@ -38,7 +88,12 @@ class DiskCache:
         namespace = key.split("-", 1)[0] if "-" in key else "misc"
         return self.root / namespace / f"{key}.json"
 
-    def get(self, key: str) -> Any | None:
+    def read(self, key: str, *, allow_stale: bool = False) -> tuple[Any, float] | None:
+        """读一条缓存，返回 (值, 已存在多少秒)；读不到或已过期返回 None。
+
+        `allow_stale=True` 时忽略 TTL：这是"网络挂了，用上次的结果把这一跳补上"的
+        唯一入口。值是上次真实抓到的，但它不是本次抓的，调用方必须把来源标成缓存。
+        """
         path = self._path(key)
         if not path.exists():
             self.misses += 1
@@ -46,12 +101,19 @@ class DiskCache:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
+            self.misses += 1
             return None
-        if self.ttl >= 0 and time.time() - payload.get("_cached_at", 0) > self.ttl:
+        age = max(0.0, time.time() - float(payload.get("_cached_at", 0) or 0))
+        if not allow_stale and self.ttl >= 0 and age > self.ttl:
             self.misses += 1
             return None
         self.hits += 1
-        return payload.get("value")
+        return payload.get("value"), age
+
+    def get(self, key: str) -> Any | None:
+        """只要值、不要年龄，且只认未过期条目（LLM 等调用方沿用的旧接口）。"""
+        entry = self.read(key)
+        return None if entry is None else entry[0]
 
     def set(self, key: str, value: Any) -> None:
         payload = {"_cached_at": time.time(), "value": value}
@@ -64,6 +126,7 @@ class DiskCache:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
             temp_name = handle.name
         os.replace(temp_name, path)
+        self.writes += 1
 
     def clear(self) -> int:
         """清空缓存，返回删除的文件数。"""
@@ -105,3 +168,44 @@ class DiskCache:
             total -= size
             removed += 1
         return removed
+
+    def entries(self, limit: int | None = None, namespace: str | None = None) -> list[dict[str, Any]]:
+        """按"离现在最近的排前面"列出条目，给 `cache --list` 用。
+
+        缓存是普通 JSON 文件，本来就该能被人翻、被人删；这里只是把文件系统的
+        事实整理成一张表，不额外维护索引文件——索引会和真实目录不一致。
+        """
+        rows: list[dict[str, Any]] = []
+        for path in self.root.rglob("*.json"):
+            if namespace and path.parent.name != namespace:
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            rows.append(
+                {
+                    "key": path.stem,
+                    "namespace": path.parent.name,
+                    "bytes": stat.st_size,
+                    "age_hours": round((time.time() - stat.st_mtime) / 3600, 1),
+                    "expired": self.ttl >= 0 and (time.time() - stat.st_mtime) > self.ttl,
+                }
+            )
+        rows.sort(key=lambda row: row["age_hours"])
+        return rows[:limit] if limit else rows
+
+    def export_zip(self, target: str | Path) -> Path:
+        """把整个缓存目录打包带走/归档；返回 zip 路径。
+
+        论文缓存和 HTTP 响应都是普通文件，演示带走、换机复查、清理前备份都靠它，
+        不需要任何隐藏索引。
+        """
+        dest = Path(target)
+        if dest.is_dir():
+            dest = dest / f"citation_cache_{time.strftime('%Y%m%d-%H%M%S')}.zip"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for path in self.root.rglob("*.json"):
+                bundle.write(path, path.relative_to(self.root).as_posix())
+        return dest

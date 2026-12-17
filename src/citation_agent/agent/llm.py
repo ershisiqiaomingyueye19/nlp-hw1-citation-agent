@@ -41,6 +41,7 @@ class LLMClient:
         backoff_base: float = 2.0,
         budget_spend: Callable[[str, int], None] | None = None,
         cache: DiskCache | None = None,
+        cache_only: bool = False,
     ) -> None:
         self.base_url = (base_url or os.environ.get("LLM_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         # 只认 LLM_API_KEY：不再兜底读通用的 API_KEY，避免把别的服务的密钥误发到 LLM 端点
@@ -52,6 +53,9 @@ class LLMClient:
         self.backoff_base = backoff_base
         self.budget_spend = budget_spend
         self._cache = cache
+        # 仅用缓存模式：判定结果只从缓存取，取不到就报错由上层降级为"未核验"。
+        # 不加这个开关的话，"不联网"只对 HTTP 成立，LLM 请求照发，模式名就成了谎话。
+        self.cache_only = cache_only
         # 本次进程内的缓存命中/真实调用计数（报告与 run_meta 用）
         self.cache_hits = 0
         self.live_calls = 0
@@ -100,6 +104,8 @@ class LLMClient:
                 logger.debug("LLM 缓存命中")
                 self.cache_hits += 1
                 return cached
+        if self.cache_only:
+            raise LLMError("cache-only 模式：这条判定没有缓存可用，按未核验处理，不联网兜补")
 
         if not skip_budget and self.budget_spend is not None:
             self.budget_spend("max_llm_calls", 1)

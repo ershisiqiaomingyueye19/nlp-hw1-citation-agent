@@ -135,8 +135,6 @@ def _apply_selection_overrides(agent, args: argparse.Namespace) -> None:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     # 只有联网抓取一种语料来源；--offline 仅用于 --replay 重放既有元数据。
-    if not args.offline:
-        _probe_sources()
     overrides = _scholar_overrides(args)
     agent = CitationAgent(
         args.config,
@@ -144,7 +142,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
         output_dir=args.out or None,
         corpus=args.corpus,
         overrides=overrides,
+        cache_mode=args.cache_mode,
     )
+    # cache-only 模式下连连通性探针都不打：那个探针本身也是四个真实请求。
+    # 选了"仅用缓存"还偷偷联网，模式就名不副实了。
+    if not args.offline:
+        if agent.cache_mode == "cache-only":
+            print("缓存口径：仅用缓存，跳过数据源连通性探针（本轮不联网）", file=sys.stderr)
+        else:
+            _probe_sources()
     if args.allow_heuristic:
         agent.config.set("judgment.allow_heuristic", True)
     _apply_selection_overrides(agent, args)
@@ -167,7 +173,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_collect(args: argparse.Namespace) -> int:
-    agent = CitationAgent(args.config, output_dir=args.out)
+    agent = CitationAgent(args.config, output_dir=args.out, cache_mode=args.cache_mode)
     _apply_selection_overrides(agent, args)
     if args.half_budget:
         agent.budget.halve()
@@ -421,6 +427,25 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
+    """缓存口径。默认 network：每次真联网，缓存只在失败时兜底。
+
+    这四个选项对应"手动选择"的全部需求，别再加隐式开关：
+    `--offline` 是语料层面的重放（不联网跑既有快照），跟这里是两件事。
+    """
+    parser.add_argument(
+        "--cache-mode",
+        choices=["network", "prefer-cache", "cache-only", "off"],
+        default=None,
+        help=(
+            "network=联网优先，失败时才用过期缓存兜底（默认）；"
+            "prefer-cache=命中未过期缓存就不联网；"
+            "cache-only=一个请求都不发，只用缓存（演示断网用，会写进报告局限）；"
+            "off=不读不写缓存，纯联网"
+        ),
+    )
+
+
 def _add_scholar_arguments(parser: argparse.ArgumentParser) -> None:
     """换学者用的覆盖参数：不给任何一项就沿用配置文件里的学者。"""
     group = parser.add_argument_group("学者覆盖（默认沿用配置文件）")
@@ -567,7 +592,7 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_cache(args: argparse.Namespace) -> int:
-    """缓存治理：看体积、清空、按上限裁剪。默认只统计不删。"""
+    """缓存治理：看体积、列条目、打包带走、清空、按上限裁剪。默认只统计不删。"""
     from .utils.cache import DiskCache
 
     config = load_config(args.config)
@@ -579,12 +604,26 @@ def _cmd_cache(args: argparse.Namespace) -> int:
     if args.prune_mb is not None:
         removed = cache.prune(args.prune_mb)
         print(f"按上限 {args.prune_mb} MB 裁剪 {cache.root}（删除 {removed} 个文件）")
+    if args.export:
+        path = cache.export_zip(args.export)
+        print(f"已打包 {path}（{path.stat().st_size / 1024 / 1024:.1f} MB）")
+    if args.list is not None:
+        rows = cache.entries(limit=args.list or None, namespace=args.namespace or None)
+        if not rows:
+            print("没有匹配的缓存条目")
+        for row in rows:
+            flag = "过期" if row["expired"] else "有效"
+            print(
+                f"{row['age_hours']:>7.1f}h  {row['bytes']:>9,} B  {flag}  "
+                f"{row['namespace']}/{row['key']}"
+            )
     stats = cache.stats()
     print(f"缓存目录: {stats['root']}")
     print(f"文件数: {stats['files']}，体积: {stats['bytes'] / 1024 / 1024:.1f} MB，TTL: {stats['ttl_seconds']}s")
     if stats["namespaces"]:
         print("按命名空间: " + "，".join(f"{k}={v}" for k, v in stats["namespaces"].items()))
     print("说明：跨运行缓存与 outputs/<run>/cache 的运行快照是两套目录，清这里不影响已产出的运行。")
+    print("      缓存是普通 JSON 文件，可直接拷/删；`--export 路径` 打包，`--list` 逐条核对。")
     return 0
 
 
@@ -653,6 +692,7 @@ def main(argv: list[str] | None = None) -> int:
         help="没有 LLM 也允许运行（判定退化为关键词基线，报告会标注；仅用于演示）",
     )
     run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
+    _add_cache_mode_argument(run_parser)
     _add_scholar_arguments(run_parser)
     run_parser.set_defaults(func=_cmd_run)
 
@@ -664,6 +704,7 @@ def main(argv: list[str] | None = None) -> int:
     collect_parser.add_argument("--stability-threshold", type=float, default=None)
     collect_parser.add_argument("--repr-mode", choices=["band", "score", "rank"], default=None)
     collect_parser.add_argument("--repr-cut", type=float, default=None)
+    _add_cache_mode_argument(collect_parser)
     collect_parser.set_defaults(func=_cmd_collect)
 
     scholar_parser = sub.add_parser("new-scholar", help="为另一位学者生成独立配置文件")
@@ -681,10 +722,26 @@ def main(argv: list[str] | None = None) -> int:
     env_parser.add_argument("--config", default="configs/chenlu.yaml")
     env_parser.set_defaults(func=_cmd_env_check)
 
-    cache_parser = sub.add_parser("cache", help="缓存治理：查看体积 / 清空 / 按上限裁剪")
+    cache_parser = sub.add_parser(
+        "cache", help="缓存治理：体积统计 / 条目列表 / 打包导出 / 清空 / 按上限裁剪"
+    )
     cache_parser.add_argument("--config", default="configs/chenlu.yaml")
     cache_parser.add_argument("--clear", action="store_true", help="清空跨运行缓存")
     cache_parser.add_argument("--prune-mb", type=float, default=None, help="按体积上限裁剪（MB）")
+    cache_parser.add_argument(
+        "--list",
+        nargs="?",
+        type=int,
+        const=20,
+        default=None,
+        help="按新到旧列出条目（可给条数，默认 20）：看得到每条的年龄与是否过期",
+    )
+    cache_parser.add_argument("--namespace", default="", help="配合 --list：只看 http/text/llm/snapshot")
+    cache_parser.add_argument(
+        "--export",
+        default="",
+        help="把整个缓存打成 zip（给目录则自动命名），便于清理前备份或换机复查",
+    )
     cache_parser.set_defaults(func=_cmd_cache)
 
     eval_parser = sub.add_parser("evaluate", help="在人工标注集上评测判定质量（macro-F1）")

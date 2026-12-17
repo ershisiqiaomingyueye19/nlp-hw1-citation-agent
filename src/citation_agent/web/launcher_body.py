@@ -116,6 +116,16 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
               <input id="hindex" type="number" min="0" max="300" placeholder="40">
               <span class="tip">只影响"高被引引用者"标注</span>
             </div>
+            <div class="field">
+              <label for="cmode">数据抓取方式 <span class="opt">默认联网优先</span></label>
+              <select id="cmode">
+                <option value="network" selected>联网优先，失败时才用旧缓存</option>
+                <option value="prefer-cache">缓存优先：有未过期缓存就不联网</option>
+                <option value="off">纯联网：完全不读写缓存</option>
+                <option value="cache-only">仅用缓存：不联网（断网演示用）</option>
+              </select>
+              <span class="tip">默认每次真实抓取；选"仅用缓存"时报告会注明本轮未联网，不能当真实运行提交</span>
+            </div>
             <div class="field wide">
               <label for="focus">研究主题关键词 <span class="opt">逗号分隔，可留空</span></label>
               <input id="focus" placeholder="language, dialogue, SQL, reasoning">

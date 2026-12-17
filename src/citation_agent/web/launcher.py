@@ -377,6 +377,7 @@ function collect(){
     stability_threshold: num('stab'),
   repr_mode: ($('rmode') || {}).value || 'score',
   repr_cut: num('rcut'),
+  cache_mode: ($('cmode') || {}).value || 'network',
   };
 }
 
@@ -510,6 +511,7 @@ $('clear').addEventListener('click', () => {
   $('stab').value = 0.66;
   $('rcut').value = '';
   $('rmode').value = 'score';
+  if($('cmode')){ $('cmode').value = 'network'; }
   setHint('已清空。填姓名 + 机构即可开跑；有主页或 ORCID 会更准。', '');
 });
 document.querySelector('form').addEventListener('keydown', (e) => {

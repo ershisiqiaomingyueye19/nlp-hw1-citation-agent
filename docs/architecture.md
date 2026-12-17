@@ -158,19 +158,32 @@ utils/            http / cache / env / text / logging
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
-| 跨运行 HTTP / LLM 缓存 | `.cache/citation_agent/<namespace>/` | 按 `http`、`llm`、`snapshot` 分子目录；原子写（临时文件 + `os.replace`）；有 TTL |
+| 跨运行 HTTP 缓存 | `.cache/citation_agent/http/` | 键 = `sha1(url + params)`；原子写（临时文件 + `os.replace`）；有 TTL |
+| 跨运行 HTML 名单页缓存 | `.cache/citation_agent/text/` | 头衔名册等纯文本响应，与 HTTP 同策略、同 TTL |
+| 跨运行 LLM 判定缓存 | `.cache/citation_agent/misc/`（`llm_*`） | 键 = `sha256(model + temperature + prompt)` |
 | 单次运行的响应快照 | `outputs/<run>/cache/` | 供 `--replay`，与运行目录同生共死 |
 | 下载的 PDF | `data/fulltext/` | 跨运行复用，文件名按来源哈希而非标题 |
 | 解析中间件（TEI 等） | `data/fulltext/` | 与 PDF 同名 |
 | 运行产物 | `outputs/<run>/` | report.md/html、dashboard.html、evidence、decisions、validation |
+| 缓存使用留痕 | `outputs/<run>/cache_usage.json` | 本轮口径、联网成功数、缓存命中/兜底数、兜底逐条 URL 与缓龄 |
 | 片段线索 | `outputs/<run>/snippet_leads.json` | 全文五跳失败但有 S2 引用片段的来源；明确不计证 |
 | 第三方标签核验 | `outputs/<run>/intent_agreement.json` | 与 S2 `intents` 的一致率及逐条明细 |
 | 评测与消融 | `outputs/eval/` | `eval_report.json`、`ablation_report.json` |
 
+**缓存口径（`http.cache_mode` / `--cache-mode`）**
+
+| 模式 | 联网行为 | 缓存行为 | 适用 |
+|---|---|---|---|
+| `network`（默认） | 每次请求都真发 | 成功回写；失败时用过期缓存兜底并留痕 | 正式运行、验收 |
+| `prefer-cache` | 未过期命中则不发 | 过期后重新抓取并覆盖 | 省接口配额、反复调提示词 |
+| `cache-only` | 一个请求都不发 | 未命中按"技术限制"降级，绝不造数据 | 断网演示；报告会注明本轮未联网 |
+| `off` | 每次都发 | 不读也不写 | 验证取数没有被缓存替掉 |
+
+- 默认是 `network` 的理由：作业要求"端到端跑通并产出至少一次真实运行结果"，缓存只能省重复请求、只能在失败时兜底。非默认模式会写进 `run_meta.json` 的 `cache.mode` 与报告「运行时局限」，不会被当成一次真实抓取。
 - 相对路径一律相对**项目根**解析（`paths.resolve`），从别的目录启动不会把缓存建到别处。
 - 迁移用环境变量：`CITATION_AGENT_CACHE` / `CITATION_AGENT_DATA` / `CITATION_AGENT_OUTPUTS`。
 - `.cache/`、`data/`、`outputs/` 都在 `.gitignore`；仓库不存放任何抓取结果。
-- 缓存治理：`python -m citation_agent.cli cache`（统计）、`--clear`、`--prune-mb 200`。
+- 缓存治理（全是普通 JSON 文件，可拷可删）：`cache` 看体积与命名空间、`--list 20` 逐条看年龄与是否过期、`--namespace http|text|llm` 过滤、`--export out/cache.zip` 打包、`--prune-mb 200` 最旧优先裁剪、`--clear` 清空。
 
 ## 8. 扩展点
 

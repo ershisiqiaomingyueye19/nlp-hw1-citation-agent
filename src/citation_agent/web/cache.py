@@ -33,6 +33,7 @@ def cache_status(run_dir: Path | None) -> dict:
     """缓存现状：接口/模型响应、PDF 原文、本次运行快照。"""
     http = _namespace_stats("http-")
     llm = _namespace_stats("llm_")
+    text = _namespace_stats("text-")
     pdfs = _dir_stats(state.FULLTEXT_DIR, "*.pdf")
     snapshot = _dir_stats(run_dir / "cache", "*.json") if run_dir else {"files": 0, "mb": 0.0, "path": ""}
     pdf_files = sorted(state.FULLTEXT_DIR.glob("*.pdf"), key=lambda p: p.stat().st_mtime)
@@ -44,10 +45,14 @@ def cache_status(run_dir: Path | None) -> dict:
     return {
         "http_cache": http,
         "llm_cache": llm,
+        "text_cache": text,
         "fulltext": pdfs,
         "snapshot": snapshot,
         "run": str(run_dir) if run_dir else "",
-        "policy": "只存程序自己抓到的接口响应与论文原文，候选检索与判定都在运行时完成。",
+        "policy": (
+            "只存程序运行时抓到的接口响应与论文原文；候选检索与判定都在运行时完成。"
+            "默认联网优先，缓存只在请求失败时兜底，任何结论都不来自缓存。"
+        ),
     }
 
 
@@ -58,7 +63,7 @@ def _prune_cache(mb: float) -> dict:
 
 def _clear_namespace(name: str) -> dict:
     """只清某一类缓存：http 接口响应 / llm 判定结果；PDF 一律不动。"""
-    prefix = {"http": "http-", "llm": "llm_"}.get(name)
+    prefix = {"http": "http-", "llm": "llm_", "text": "text-"}.get(name)
     if not prefix or not state.CACHE_ROOT.exists():
         return {"removed": 0}
     count = 0
