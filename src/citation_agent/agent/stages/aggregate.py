@@ -258,7 +258,7 @@ def stage_aggregate(
         evidence[:] = [item for item in evidence if id(item) not in drop_ids]
         # 编号必须连续，否则报告校验与 evidence.json 会对不上
         for number, item in enumerate(evidence, start=1):
-            item.evidence_id = f"E{number:02d}"
+            item.evidence_id = f"E{number:03d}"
         biblio = [item for item in biblio if id(item) not in drop_ids]
         coverage["biblio_duplicates"] = len(duplicated)
         if record_fn:
@@ -357,7 +357,7 @@ def write_and_validate(
         evidence[:] = [e for e in evidence if e.evidence_id not in bad_ids]
         # 剔除后重排编号，保证 E01..E0n 连续；否则校验会因为跳号一直不过。
         for number, item in enumerate(evidence, start=1):
-            item.evidence_id = f"E{number:02d}"
+            item.evidence_id = f"E{number:03d}"
         if record_fn:
             record_fn(
                 trigger="报告一致性校验失败",

@@ -21,7 +21,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
       <div class="badges">
         __LLM__
         <span class="badge">Python 3.12</span>
-        <span class="badge ok">291 tests passed</span>
+        <span class="badge ok">311 tests passed</span>
         <span class="badge">MIT License</span>
       </div>
       <div class="hero-actions">
@@ -97,12 +97,31 @@ open_dashboard.bat</pre>
         </div>
 
         <details class="advanced">
-          <summary>高级选项：署名词形、研究主题、高被引门槛</summary>
+          <summary>高级选项：署名词形、代表作选法、稳定率门槛、研究主题、高被引门槛</summary>
           <div class="inner">
             <div class="field">
               <label for="variants">其他署名词形 <span class="opt">逗号分隔</span></label>
               <input id="variants" placeholder="Zhang San, S. Zhang">
               <span class="tip">中文名常有英文署名，补上可减少漏检</span>
+            </div>
+            <div class="field">
+              <label for="rmode">代表作选法 <span class="opt">默认分数门槛 6.0</span></label>
+              <select id="rmode">
+                <option value="score" selected>按分数门槛以上（默认 6.0 分）</option>
+                <option value="band">按分数自然断点（不预设篇数）</option>
+                <option value="rank">按分数前 N 名</option>
+              </select>
+              <span class="tip">门槛 6.0 落在本轮第 4 名 6.39 与第 5 名 5.91 的断档里；断点口径无需填数</span>
+            </div>
+            <div class="field">
+              <label for="rcut">门槛值 / 名次 <span class="opt">可留空</span></label>
+              <input id="rcut" type="number" step="0.01" min="0" max="30" placeholder="留空：门槛 6.0、前 5 名">
+              <span class="tip">选"分数门槛"填分数（留空=6.0）；选"前 N 名"填整数（留空=5）；自然断点忽略此项</span>
+            </div>
+            <div class="field">
+              <label for="stab">稳定率门槛 <span class="opt">默认 0.66</span></label>
+              <input id="stab" type="number" min="0" max="1" step="0.02" placeholder="0.66">
+              <span class="tip">扰动后的场景里仍满足同一口径的比例；低于它的论文不入选</span>
             </div>
             <div class="field">
               <label for="hindex">高被引门槛（h-index）</label>
@@ -196,3 +215,4 @@ open_dashboard.bat</pre>
 </footer>
 <script>const DEFAULT_SCHOLAR = __DEFAULT__;</script>
 <script>__JS__</script>"""
+

@@ -46,7 +46,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_wall_seconds": 1800,
     },
     "selection": {
-        "top_k": 3,
+        "cutoff": "score",
+        "score_floor": 6.0,
+        "max_rank": 5,
+        "band_window_share": 0.5,
+        "band_min_gap_share": 0.05,
         "perturbation": 0.2,
         "scenarios": 7,
         "stability_threshold": 0.66,
@@ -123,6 +127,18 @@ class Config:
                 return default
             current = current[part]
         return current
+
+    def set(self, dotted: str, value: Any) -> None:
+        """按点号写配置（如 selection.cutoff），缺的中间层自动补 dict。"""
+        parts = dotted.split(".")
+        current: Any = self.data
+        for part in parts[:-1]:
+            nxt = current.get(part)
+            if not isinstance(nxt, dict):
+                nxt = {}
+                current[part] = nxt
+            current = nxt
+        current[parts[-1]] = value
 
     @property
     def output_dir(self) -> Path:

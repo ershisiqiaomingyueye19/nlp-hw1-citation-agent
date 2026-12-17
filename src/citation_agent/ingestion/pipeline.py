@@ -17,7 +17,7 @@ from .disambiguation import (
 )
 from .discovery import discover, enrich, match_missing_counts
 from .incoming import compare_recall
-from .representative import fill_features, select_across_sources
+from .representative import cut_text, fill_features, select_across_sources
 from .snapshots import save_json
 from .versions import merge_papers
 
@@ -174,6 +174,51 @@ def write_collection(out, profile, config, client, decisions, reps, audit, pairs
     save_json(out / "whitelist.json", [d.paper.to_dict() for d in decisions if d.state == "confirmed"])
     save_json(out / "ranking.json", audit)
     save_json(out / "representatives.json", [r.to_dict() for r in selected])
+    # 只落选中的几篇，事后无法回答"第 4 名差在哪、为什么没过稳定率门槛"。
+    # 这里把完整排名（含 selected 标记、名次与未入选原因）单独落一份，供复核与报告引用。
+    base_band = {
+        key for keys in (audit.get("base_band") or {}).values() for key in keys
+    }
+    diag = audit.get("band_diag") or {}
+    save_json(
+        out / "representative_ranking.json",
+        {
+            "cutoff": audit.get("cutoff"),
+            "cutoff_label": audit.get("cutoff_label"),
+            "band_diag": diag,
+            "stability_threshold": audit.get("stability_threshold"),
+            "citations_mode": audit.get("citations_mode"),
+            "ranking": [
+                {
+                    "rank": i + 1,
+                    "selected": r.selected,
+                    "stability": r.stability,
+                    "score": r.score,
+                    "sources_scored": (audit.get("sources_scored") or {}).get(r.paper.dedup_key, 0),
+                    **{
+                        k: r.paper.to_dict().get(k)
+                        for k in ("paper_id", "title", "year", "venue", "doi", "citation_count")
+                    },
+                    "why": (
+                        f"入选：在「{audit.get('cutoff_label')}」口径内（{cut_text(diag)}），"
+                        f"且 {int(r.stability * 100)}% 的扰动场景仍满足同一口径"
+                        if r.selected
+                        else (
+                            f"落选：稳定率 {r.stability} 低于门槛 {audit.get('stability_threshold')}"
+                            if r.paper.dedup_key in base_band
+                            else f"落选：不在「{audit.get('cutoff_label')}」口径内（{cut_text(diag)}）"
+                        )
+                    ),
+                    "stability_basis": (
+                        "仅 1 个库收录，稳定率只按该库算"
+                        if (audit.get("sources_scored") or {}).get(r.paper.dedup_key, 0) == 1
+                        else "两个库共同评分"
+                    ),
+                }
+                for i, r in enumerate(reps)
+            ],
+        },
+    )
     save_json(out / "citing_papers.json", handoff)
     save_json(out / "recall.json", recall)
     save_json(out / "source_snapshot.json", list(client.manifest.values()))

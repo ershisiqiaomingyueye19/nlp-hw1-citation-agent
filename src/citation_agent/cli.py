@@ -119,6 +119,20 @@ def _scholar_overrides(args: argparse.Namespace) -> dict:
     }
 
 
+def _apply_selection_overrides(agent, args: argparse.Namespace) -> None:
+    """把 --stability-threshold / --repr-mode / --repr-cut 写进配置（run 与 collect 共用）。"""
+    if getattr(args, "stability_threshold", None) is not None:
+        agent.config.data["selection"]["stability_threshold"] = float(args.stability_threshold)
+    if getattr(args, "repr_mode", None):
+        agent.config.data["selection"]["cutoff"] = args.repr_mode
+    if getattr(args, "repr_cut", None) is not None:
+        cutoff = agent.config.get("selection.cutoff") or "score"
+        if cutoff == "rank":
+            agent.config.data["selection"]["max_rank"] = int(args.repr_cut)
+        elif cutoff == "score":
+            agent.config.data["selection"]["score_floor"] = float(args.repr_cut)
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     # 只有联网抓取一种语料来源；--offline 仅用于 --replay 重放既有元数据。
     if not args.offline:
@@ -133,6 +147,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     )
     if args.allow_heuristic:
         agent.config.set("judgment.allow_heuristic", True)
+    _apply_selection_overrides(agent, args)
     profile = agent.config.get("scholar", {})
     print(f"目标学者：{profile.get('name', '')}（{profile.get('affiliation', '未填机构')}）", file=sys.stderr)
     meta = agent.run(replay=args.replay)
@@ -153,6 +168,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 def _cmd_collect(args: argparse.Namespace) -> int:
     agent = CitationAgent(args.config, output_dir=args.out)
+    _apply_selection_overrides(agent, args)
     if args.half_budget:
         agent.budget.halve()
     summary = agent.run(collect_only=True, replay=args.replay)
@@ -614,6 +630,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_parser.add_argument("--out", default="", help="输出目录")
     run_parser.add_argument(
+        "--stability-threshold",
+        type=float,
+        default=None,
+        help="代表作稳定率门槛（默认取配置 selection.stability_threshold；篇数由入选口径决定）",
+    )
+    run_parser.add_argument(
+        "--repr-mode",
+        choices=["band", "score", "rank"],
+        default=None,
+        help="代表作入选口径：score=分数门槛（默认 6.0）、band=分数自然断点、rank=分数前 N 名",
+    )
+    run_parser.add_argument(
+        "--repr-cut",
+        type=float,
+        default=None,
+        help="配合 --repr-mode：score 填分数门槛（默认 6.0），rank 填前 N 名（默认 5），band 忽略",
+    )
+    run_parser.add_argument(
         "--allow-heuristic",
         action="store_true",
         help="没有 LLM 也允许运行（判定退化为关键词基线，报告会标注；仅用于演示）",
@@ -627,6 +661,9 @@ def main(argv: list[str] | None = None) -> int:
     collect_parser.add_argument("--out", default="outputs/a")
     collect_parser.add_argument("--replay", help="指定有 cache/ 的调查目录，全程不联网")
     collect_parser.add_argument("--half-budget", action="store_true", help="预算减半实验")
+    collect_parser.add_argument("--stability-threshold", type=float, default=None)
+    collect_parser.add_argument("--repr-mode", choices=["band", "score", "rank"], default=None)
+    collect_parser.add_argument("--repr-cut", type=float, default=None)
     collect_parser.set_defaults(func=_cmd_collect)
 
     scholar_parser = sub.add_parser("new-scholar", help="为另一位学者生成独立配置文件")

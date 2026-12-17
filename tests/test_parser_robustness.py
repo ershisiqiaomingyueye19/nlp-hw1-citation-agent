@@ -83,6 +83,68 @@ def test_tei_without_sentences_is_marked(tmp_path):
     assert document.parse_error == "tei_has_no_sentences"
 
 
+def _paged_pdf(path, pages):
+    document = fitz.open()
+    for text in pages:
+        page = document.new_page(width=1200, height=400)
+        page.insert_textbox(fitz.Rect(40, 40, 1160, 360), text, fontsize=10)
+    document.save(str(path))
+    document.close()
+    return path
+
+
+def test_sentence_split_across_pages_is_joined(tmp_path):
+    """切页处断句会让证据变成半句：这里必须接回去，词被劈开也不能留半截。"""
+    pdf = _paged_pdf(
+        tmp_path / "join.pdf",
+        [
+            "1 Introduction\nOur base models are representa-",
+            "tive graph-based models RAT-SQL [51] and LGESQL [5] given their SOTA "
+            "performance. We utilize GPQA [71], MMLU [42], SciEval [46], and",
+            "ScienceQA [45] as benchmarks.",
+        ],
+    )
+
+    texts = [s.text for s in load_document(pdf, "s1").sentences]
+
+    assert "Our base models are representative graph-based models RAT-SQL [51] and "
+    assert any("We utilize GPQA [71], MMLU [42], SciEval [46], and ScienceQA [45] as benchmarks." == t for t in texts)
+    # 没有一条从词中间开始（"ative…"、"able 4" 这类截断）
+    assert not [t for t in texts if t[:1].islower()]
+
+
+def test_page_footer_is_not_a_sentence(tmp_path):
+    """页脚 `Page 2 of 10` 会被模型抄进短引，解析阶段就该丢掉。"""
+    pdf = _paged_pdf(
+        tmp_path / "footer.pdf",
+        [
+            "1 Introduction\nWe cite RAT-SQL [51] and SADGA [8].\n"
+            "First Author et al.: Preprint submitted to Elsevier\nPage 2 of 10",
+        ],
+    )
+
+    texts = [s.text for s in load_document(pdf, "s1").sentences]
+    joined = " ".join(texts)
+
+    assert "Page 2 of 10" not in joined
+    assert "Preprint submitted to Elsevier" not in joined
+    assert any("RAT-SQL [51]" in t for t in texts)
+
+
+def test_heading_line_still_starts_new_section(tmp_path):
+    """接回半句不能把章节标题并进正文。"""
+    pdf = _paged_pdf(
+        tmp_path / "sec.pdf",
+        ["1 Introduction\nWe study it. But the result", "2 Method\nWe use a parser."],
+    )
+
+    document = load_document(pdf, "s1")
+    sections = {s.text: s.section_title for s in document.sentences}
+
+    assert sections.get("We use a parser.") == "2 Method"
+    assert "2 Method" not in " ".join(document.sentences[0].text for _ in [0])
+
+
 def test_valid_tei_is_not_flagged(tmp_path):
     good = tmp_path / "s1.xml"
     good.write_text(VALID_TEI, encoding="utf-8")

@@ -95,6 +95,84 @@ def test_job_status_accepts_full_path(tmp_path):
         dashboard_view.JOBS.clear()
 
 
+def test_representative_mode_and_cut_reach_the_cli(tmp_path, monkeypatch):
+    """界面选"分数门槛/前 N 名"要真的传到 CLI，而不是只改界面。"""
+    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = dashboard_view._yaml_defaults()
+    payload = {
+        "name": base["name"],
+        "affiliation": base["affiliation"],
+        "homepage": base["homepage"],
+        "orcid": base["orcid"],
+    }
+    args, _c, _o = dashboard_view._build_command({**payload, "repr_mode": "score", "repr_cut": 6.2})
+    assert args[args.index("--repr-mode") + 1] == "score"
+    assert args[args.index("--repr-cut") + 1] == "6.2"
+    args, _c, _o = dashboard_view._build_command({**payload, "repr_mode": "rank", "repr_cut": 4})
+    assert args[args.index("--repr-cut") + 1] == "4"  # 名次传整数，命令行更干净
+    # 默认（只选自然断点）不传任何篇数/门槛
+    args, _c, _o = dashboard_view._build_command({**payload, "repr_mode": "band"})
+    assert "--repr-cut" not in args
+
+
+def test_representative_cut_is_validated():
+    base = dashboard_view._yaml_defaults()
+    payload = {
+        "name": base["name"],
+        "affiliation": base["affiliation"],
+        "homepage": base["homepage"],
+        "orcid": base["orcid"],
+    }
+    assert dashboard_view._validate_payload({**payload, "repr_mode": "top"}) == (
+        "代表作选法只有三种：自然断点、分数门槛、前 N 名"
+    )
+    assert dashboard_view._validate_payload({**payload, "repr_mode": "score", "repr_cut": 40}) == (
+        "分数门槛需在 0 到 30 之间"
+    )
+    assert dashboard_view._validate_payload({**payload, "repr_mode": "rank", "repr_cut": 2.5}) == (
+        "前 N 名需是 1 到 20 的整数"
+    )
+    assert dashboard_view._validate_payload({**payload, "repr_mode": "rank", "repr_cut": 4}) == ""
+    assert dashboard_view._validate_payload({**payload, "repr_mode": "band"}) == ""
+
+
+def test_stability_threshold_from_panel_becomes_a_cli_flag(tmp_path, monkeypatch):
+    """代表作入选靠打分标准：面板只给稳定率门槛，不再给"篇数"。"""
+    monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = dashboard_view._yaml_defaults()
+    args, _config, _out = dashboard_view._build_command(
+        {
+            "name": base["name"],
+            "affiliation": base["affiliation"],
+            "homepage": base["homepage"],
+            "orcid": base["orcid"],
+            "year_from": 2015,
+            "year_to": 2026,
+            "stability_threshold": 0.8,
+        }
+    )
+    assert "--stability-threshold" in args
+    assert args[args.index("--stability-threshold") + 1] == "0.8"
+    assert "--top-k" not in args  # 篇数不再从面板传，由分数断点决定
+
+
+def test_stability_threshold_is_validated():
+    base = dashboard_view._yaml_defaults()
+    payload = {
+        "name": base["name"],
+        "affiliation": base["affiliation"],
+        "homepage": base["homepage"],
+        "orcid": base["orcid"],
+    }
+    assert dashboard_view._validate_payload({**payload, "stability_threshold": -0.1}) == (
+        "代表作稳定率门槛需在 0 到 1 之间"
+    )
+    assert dashboard_view._validate_payload({**payload, "stability_threshold": 1.2}) == (
+        "代表作稳定率门槛需在 0 到 1 之间"
+    )
+    assert dashboard_view._validate_payload({**payload, "stability_threshold": 0.66}) == ""
+
+
 def test_start_job_reuses_running_job(tmp_path, monkeypatch):
     """同一学者已在跑时再点开始分析：接到原任务上，不再起第二个进程。"""
     monkeypatch.setattr(dashboard_view, "OUTPUT_ROOT", tmp_path / "outputs")

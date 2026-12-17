@@ -101,6 +101,39 @@ def verify_quote(quote: str, source_text: str) -> bool:
 _BIBLIO_SECTIONS = {"references", "bibliography", "works cited", "references & notes"}
 
 
+_TERMINAL = ".!?。！？"
+
+
+def ends_sentence(text: str) -> bool:
+    """文本是否以句末标点收尾（收尾引号/括号先剥掉）。"""
+    body = str(text or "").strip().rstrip("\"')]”’")
+    return bool(body) and body[-1] in _TERMINAL
+
+
+def snap_to_sentence(quote: str, sentence: str, *, min_coverage: float = 0.4) -> str | None:
+    """把"只抄了半句"的短引还原成它所在的那一整句。
+
+    模型判定时倾向只摘支撑它的片段，于是证据表里常出现
+    `we integrate high-quality scientific inquiries from three distinct sources,
+    including SciEval (Sun et al., 2024), SciBench (Wang et al., 2024)` 这种
+    从句中开始、在引用标记处断掉的片段：主语被切掉，读者无法判断这句话在说什么。
+
+    只在短引确实逐字落在这一句里（仍是原文，不放松回查）的前提下还原，且满足其一：
+    短引是整句的开头或结尾（截断必然不完整，无关于覆盖率），
+    或短引覆盖了整句的相当一部分（≥ 40%）。这样既补全半句，也不会把
+    "只顺带提了一句的短引"放大成整段。
+    """
+    q, s = normalize_ws(quote), normalize_ws(sentence)
+    if not q or not s or q == s:
+        return None
+    if len(q) > len(s) or not verify_quote(q, s):
+        return None
+    head_or_tail = s.casefold().startswith(q.casefold()) or s.casefold().endswith(q.casefold())
+    if head_or_tail or len(q) >= min_coverage * len(s):
+        return s
+    return None
+
+
 def trim_to_verbatim(quote: str, source_text: str, min_chars: int = 40) -> str | None:
     """把过长的短引从尾部逐词裁掉，直到能在原文里回查成功。
 

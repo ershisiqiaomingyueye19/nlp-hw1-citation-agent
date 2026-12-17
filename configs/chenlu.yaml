@@ -60,7 +60,18 @@ collection:
                 speech, text, reasoning, agent, retrieval, question answering, generation]
 
 selection:
-  top_k: 3
+  # 代表作入选口径（界面可选，默认 score = 只收分数达标的，篇数不预设）：
+  #   score = 绝对分数门槛，不填就用 6.0（本轮第 4 名 6.39 与第 5 名 5.91 之间是最大断档，
+  #           6.0 落在断档里，与 band 选出同一批，可互为校验）；
+  #   band  = 分数曲线自然断点，断点之前为一档，无自由参数；
+  #   rank  = 分数前 N 名，默认 5，仅用于"就要前几名"的场景。
+  cutoff: score
+  score_floor: 6.0
+  max_rank: 5
+  # band 口径的两个常量：只在分数 ≥ 最高分 × band_window_share 的窗口内找落差，
+  # 落差 ≥ 最高分 × band_min_gap_share 才认定断档。
+  band_window_share: 0.5
+  band_min_gap_share: 0.05
   perturbation: 0.2
   scenarios: 13
   stability_threshold: 0.66

@@ -178,7 +178,6 @@ def test_merged_versions_keep_links_and_wait_for_successful_read():
 
 def test_dual_rankings_use_all_weights_and_drop_unstable_leaders():
     cfg = load_config(ROOT / "configs" / "chenlu.yaml")
-    cfg.data["selection"]["top_k"] = 1
     docs = [
         PaperRecord(
             key,
@@ -308,7 +307,7 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
         "scholar": {**_profile().to_dict(), "budget": {"max_searches": 20}},
         "collection": {"anchor_doi": "10.1/target"},
         "http": {"min_interval": 0},
-        "selection": {"top_k": 1, "scenarios": 13},
+        "selection": {"scenarios": 13, "cutoff": "band"},
         "fulltext": {"download_dir": str(tmp_path / "pdfs")},
     }
     file = tmp_path / "test.yaml"
@@ -385,3 +384,5 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
     next((first / "cache").glob("*.json")).write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="快照清单"):
         CitationAgent(file, output_dir=tmp_path / "invalid").run(collect_only=True, replay=first)
+
+

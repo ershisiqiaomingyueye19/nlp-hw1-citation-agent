@@ -212,6 +212,17 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
     for key, flag in (("year_from", "--year-from"), ("year_to", "--year-to")):
         if payload.get(key):
             args += [flag, str(int(payload[key]))]
+    if payload.get("repr_mode"):
+        args += ["--repr-mode", str(payload["repr_mode"])]
+    if payload.get("repr_cut") not in (None, ""):
+        # rank 口径传整数名次（命令行里就是 --repr-cut 4，比 4.0 干净；
+        # argparse 侧是 type=float，两种写法都能解析）。
+        if payload.get("repr_mode") == "rank":
+            args += ["--repr-cut", str(int(float(payload["repr_cut"])))]
+        else:
+            args += ["--repr-cut", str(float(payload["repr_cut"]))]
+    if payload.get("stability_threshold") not in (None, ""):
+        args += ["--stability-threshold", str(float(payload["stability_threshold"]))]
     return args, config, out
 
 
@@ -251,6 +262,27 @@ def _validate_payload(payload: dict) -> str:
             return "高被引门槛必须是整数"
         if h_value < 0 or h_value > 300:
             return "高被引门槛需在 0 到 300 之间"
+    repr_mode = payload.get("repr_mode")
+    if repr_mode not in (None, "", "band", "score", "rank"):
+        return "代表作选法只有三种：自然断点、分数门槛、前 N 名"
+    repr_cut = payload.get("repr_cut")
+    if repr_cut not in (None, ""):
+        try:
+            cut_value = float(repr_cut)
+        except (TypeError, ValueError):
+            return "分数门槛/前 N 名必须填数字"
+        if repr_mode in (None, "", "score") and (cut_value < 0 or cut_value > 30):
+            return "分数门槛需在 0 到 30 之间"
+        if repr_mode == "rank" and (cut_value < 1 or cut_value > 20 or cut_value != int(cut_value)):
+            return "前 N 名需是 1 到 20 的整数"
+    threshold = payload.get("stability_threshold")
+    if threshold not in (None, ""):
+        try:
+            share = float(threshold)
+        except (TypeError, ValueError):
+            return "代表作稳定率门槛必须是小数"
+        if share < 0 or share > 1:
+            return "代表作稳定率门槛需在 0 到 1 之间"
     return ""
 
 
@@ -546,7 +578,7 @@ def _env_status() -> dict:
 
 
 def render_launcher_page() -> str:
-    runs = [{"name": r["path"].name, "evidence": r["evidence"]} for r in find_runs()]
+    runs = [{"name": r["path"].name, "evidence": r["evidence"], "mtime": r["mtime"]} for r in find_runs()]
     return render_launcher(_yaml_defaults(), runs, _env_status())
 
 

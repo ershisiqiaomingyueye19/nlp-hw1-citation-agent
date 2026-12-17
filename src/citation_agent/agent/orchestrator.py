@@ -310,6 +310,14 @@ class CitationAgent:
                 before="候选集", after="待定/人工复核", phase="disambiguate",
             )
         selected = [r for r in representatives if r.selected]
+        # 入选口径写进 coverage：报告"代表作筛选"一节要一句话说清"为什么正好这几篇"，
+        # 数据从审计结果来，不在模板里写死。
+        rule = audit.get("cutoff")
+        coverage["selection_cutoff"] = rule.get("cutoff") if isinstance(rule, dict) else rule
+        coverage["selection_label"] = audit.get("cutoff_label")
+        coverage["selection_band_diag"] = audit.get("band_diag") or {}
+        coverage["selection_stability_threshold"] = audit.get("stability_threshold")
+        coverage["representative_count"] = len(selected)
         pairs, budget_interrupted = stage_collect(
             selected, profile, coverage, offline=False, client=client,
             config=self.config, record_fn=self._record,
@@ -759,7 +767,7 @@ class CitationAgent:
                                 # 按原始 point 顺序分配编号
                                 completed_items.sort(key=lambda x: x[0])
                                 for new_idx, (_, item) in enumerate(completed_items):
-                                    item.evidence_id = f"E{len(evidence) + new_idx + 1:02d}"
+                                    item.evidence_id = f"E{len(evidence) + new_idx + 1:03d}"
                                 with self._coverage_lock:
                                     evidence.extend(item for _, item in completed_items)
                     except BudgetExceeded as exc:

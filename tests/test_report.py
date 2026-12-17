@@ -197,3 +197,30 @@ def test_evaluation_section_shows_all_sets():
     assert "0.1333" in text and "0.7454" in text
     assert "不适用" in text
     assert "关键词基线" in text
+
+
+def test_evidence_ids_stay_ordered_past_ninety_nine():
+    """102 条证据时编号必须仍按数值顺序：E01…E99,E100 的字典序会乱。"""
+    from citation_agent.schemas import new_evidence_id
+
+    ids = [new_evidence_id(i) for i in range(1, 103)]
+    assert ids[:2] == ["E001", "E002"]
+    assert ids[-1] == "E102"
+    assert sorted(ids) == ids  # 字典序 == 数值序，校验器不会报"编号不连续"
+
+
+def test_selection_rule_renders_from_coverage_and_never_crashes():
+    """规则文案随口径变：dict 形式的口径也要能渲染，旧产物缺字段时给兜底而不是抛。"""
+    from citation_agent.report.renderer import selection_rule
+
+    cov = {
+        "selection_label": "分数 ≥ 6.0",
+        "selection_cutoff": {"cutoff": "score", "score_floor": 6.0},
+        "selection_band_diag": {"OA": {"cutoff": "score", "score_floor": 6.0, "size": 4}},
+        "selection_stability_threshold": 0.66,
+        "representative_count": 4,
+    }
+    text = selection_rule(cov)
+    assert "分数 ≥ 6.0" in text and "**4 篇**" in text and "0.66" in text
+    assert "篇数是结果而不是输入" in text
+    assert "未记录口径" in selection_rule({})

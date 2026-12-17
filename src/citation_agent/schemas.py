@@ -248,8 +248,10 @@ class DecisionRecord:
 
 
 def new_evidence_id(index: int) -> str:
-    return f"E{index:02d}"
+    # 三位起：超过 99 条时 E01…E99,E100 的字符串顺序会乱（E100 排在 E10 后面），
+    # 校验器按字典序比对就会报"编号不连续"。102 条的实测运行踩过这个坑。
+    return f"E{index:03d}"
 
 
 def new_decision_id(index: int) -> str:
-    return f"D{index:02d}"
+    return f"D{index:03d}"

@@ -232,6 +232,29 @@ _HEADING_HINT = re.compile(
 )
 _HEADING_STOP = ("references", "bibliography", "acknowledg")
 
+# 页眉页脚：`Page 2 of 10`、`3/12`、`Preprint submitted to Elsevier`、arXiv 首行。
+# 这些行会被当成句子，然后被模型抄进短引（证据里出现过
+# `… SADGA [8], First Author et al.: Preprint submitted to Elsevier Page 2 of 10 S2SQL[18]`）。
+_FOOTER_LINE = re.compile(
+    r"(?i)^(?:"
+    r"page\s+\d+\s*(?:of|/)\s*\d+"
+    r"|\d{1,4}\s*/\s*\d{1,4}"
+    r"|\d{1,4}"
+    r"|preprint\.?\s+under\s+review.*"
+    r"|.*preprint\s+submitted\s+to\s+\w+.*"
+    r"|arxiv:\d{4}\.\d{4,5}(?:v\d+)?\s*\[[^\]]*\].*"
+    r")$"
+)
+_INLINE_FOOTER = re.compile(r"(?i)\s*\bpage\s+\d+\s+(?:of|/)\s*\d+\s*\b")
+
+
+def _strip_page_furniture(line: str) -> str:
+    """去掉行内的 `Page 2 of 10`，整行是页眉页脚时返回空串。"""
+    text = _INLINE_FOOTER.sub(" ", line).strip()
+    if not text or _FOOTER_LINE.match(text):
+        return ""
+    return text
+
 
 def _looks_like_heading(line: str) -> bool:
     """PDF 纯文本的章节标题启发式：短行、无句末标点、命中常见章节名或编号小标题。
@@ -280,6 +303,33 @@ def _iter_pages(path: str | Path):
         yield page.extract_text() or ""
 
 
+def _ends_sentence(text: str) -> bool:
+    """句子是否已经说完。
+
+    只看句末标点：PDF 一页的最后一行常常是半句话（`... representative`、
+    `... and ScienceQA [45]`），把它当句子会让下游拿半句去判定。
+    收尾的引号/括号要先剥掉，`...(Chen et al., 2021)` 不算说完。
+    """
+    body = text.strip().rstrip("\"')]”’")
+    return bool(body) and body[-1] in ".!?。！？"
+
+
+def _join_continuation(tail: str, head: str) -> str:
+    """接回跨页被切断的半句：词被劈开时不加空格（`represen-` + `tative`）。"""
+    tail, head = tail.strip(), head.strip()
+    if not tail:
+        return head
+    if not head:
+        return tail
+    if tail.endswith("-"):
+        # 行尾连字符是排版断词：去掉连字符直接接
+        return tail[:-1] + head if head[:1].islower() else tail + head
+    if tail[-1].isalpha() and head[:1].islower():
+        # 没有连字符、下一页又以小写开头：同一个词被劈开（`S` + `ciRIFF`）
+        return tail + head
+    return tail + " " + head
+
+
 def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDocument:
     """纯文本兜底：无引用锚点，按行启发式恢复章节标题，供"章节脚手架"使用。
 
@@ -299,30 +349,51 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
     sentence_id = 0
     cursor = 0
     section = ""
+    # 跨页延续：上一页末尾没说完的半句（含被劈开的词），带到下一页继续拼
+    carry = ""
 
-    def flush(buffer: list[str], page_no: int) -> None:
+    def emit(text: str, page_no: int) -> None:
         nonlocal sentence_id, cursor
-        if not buffer:
+        text = text.strip()
+        if not text:
             return
+        sentence_id += 1
+        sentences.append(
+            SpanSentence(
+                sentence_id=sentence_id,
+                text=text,
+                section_title=section,
+                # 纯文本兜底没有段落结构：写 0 表示"未知"，报告里不渲染 ¶，
+                # 避免出现 p.11 / ¶11 这种把页码当段落序号的假位置。
+                paragraph=0,
+                page=page_no,
+                char_start=cursor,
+                char_end=cursor + len(text),
+            )
+        )
+        cursor += len(text) + 1
+
+    def flush(buffer: list[str], page_no: int) -> str:
+        """把缓冲行切成句子，返回末尾那句没说完的半句（交给下一页续写）。
+
+        切页处强行断句会让 98 条证据里 30 条以逗号/引用标记结尾、7 条从词中间
+        开始（`ative graph-based…`、`able 4`）。半句既不完整也不忠实，判定器
+        拿到的就是被砍掉主语的片段，所以这里把尾巴留给下一页。
+        """
+        if not buffer:
+            return ""
         # 行尾连字符是排版断词，不是词内连字符：接回去再切句
         joined = re.sub(r"([A-Za-z])-\s+([a-z])", r"\1\2", " ".join(buffer))
-        for text in split_sentences(joined):
-            sentence_id += 1
-            sentences.append(
-                SpanSentence(
-                    sentence_id=sentence_id,
-                    text=text,
-                    section_title=section,
-                    # 纯文本兜底没有段落结构：写 0 表示"未知"，报告里不渲染 ¶，
-                    # 避免出现 p.11 / ¶11 这种把页码当段落序号的假位置。
-                    paragraph=0,
-                    page=page_no,
-                    char_start=cursor,
-                    char_end=cursor + len(text),
-                )
-            )
-            cursor += len(text) + 1
-        buffer.clear()
+        parts = split_sentences(joined)
+        if not parts:
+            return ""
+        tail = ""
+        if not _ends_sentence(parts[-1]):
+            tail = parts[-1]
+            parts = parts[:-1]
+        for text in parts:
+            emit(text, page_no)
+        return tail
 
     try:
         pages = list(_iter_pages(path))
@@ -331,21 +402,48 @@ def parse_pdf_fallback(path: str | Path, source_id: str = "unknown") -> ParsedDo
         # _iter_pages 在两套依赖都缺时抛 RuntimeError
         return _unparseable_document(Path(path), source_id, f"pdf_open_failed: {exc}")
 
+    carry_page = 0
+
     for page_index, page_text in enumerate(pages, start=1):
+        # 上一页的半句落到本页开头：页码记它起始的那一页，词被劈开时不加空格
         buffer: list[str] = []
+        page_no = (carry_page or page_index) if carry else page_index
+        merging = bool(carry)
         for line in page_text.splitlines():
-            stripped = line.strip()
+            stripped = _strip_page_furniture(line.strip())
+            if not stripped:
+                continue
             if _looks_like_heading(stripped):
-                flush(buffer, page_index)
+                if merging:
+                    # 半句遇到新章节标题：就地收尾，别把标题并进正文
+                    emit(carry, page_no)
+                    carry = ""
+                    merging = False
+                if buffer:
+                    tail = flush(buffer, page_no)
+                    if tail:
+                        emit(tail, page_no)
+                    buffer = []
                 section = (
                     "References"
                     if stripped.lower().startswith(_HEADING_STOP)
                     else stripped
                 )
+                page_no = page_index
                 continue
-            if stripped:
+            if merging:
+                buffer = [_join_continuation(carry, stripped)]
+                merging = False
+            else:
                 buffer.append(stripped)
-        flush(buffer, page_index)
+        if merging:
+            # 本页没有正文行：半句原样带到下一页
+            continue
+        carry = flush(buffer, page_no)
+        carry_page = page_no
+
+    if carry:
+        emit(carry, carry_page)
 
     return ParsedDocument(
         source_id=source_id,

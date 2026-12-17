@@ -19,7 +19,7 @@ from ...judgment.identity import (
 from ...judgment.identity import _norm as _norm_name
 from ...judgment.review import apply_review
 from ...schemas import CitationPoint, CitationSource, EvidenceItem, PaperRecord, new_evidence_id
-from ...utils.text import trim_to_verbatim
+from ...utils.text import ends_sentence, snap_to_sentence, trim_to_verbatim
 
 _RELATION_RANK = {
     "individual_positive": 3,
@@ -349,6 +349,15 @@ def stage_judge_point(
             judgment.quote = trimmed
             judgment.quote_verified = True
             judgment.reason = f"{judgment.reason}（短引裁到可回查前缀）"
+
+    # 短引句界对齐：模型只摘"支撑它的半句"时，证据表里就是从句中开始、
+    # 在引用标记处断掉的片段（主语被切掉）。落在触发句里就还原成整句，
+    # 仍是逐字原文，只是不再缺头少尾。
+    if judgment.quote and not ends_sentence(judgment.quote):
+        snapped = snap_to_sentence(judgment.quote, point.sentence)
+        if snapped:
+            judgment.quote = snapped
+            judgment.reason = f"{judgment.reason}（短引按句界补全）"
 
     # 身份核验：单次调用（缺陷 3 修复）
     if identity_result is None:

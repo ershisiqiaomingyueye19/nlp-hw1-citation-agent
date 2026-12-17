@@ -73,7 +73,7 @@ class PolicyEngine:
         phase: str,
     ) -> DecisionRecord:
         return DecisionRecord(
-            decision_id=f"D{index:02d}",
+            decision_id=f"D{index:03d}",
             trigger=trigger,
             observation=observation,
             action=action,

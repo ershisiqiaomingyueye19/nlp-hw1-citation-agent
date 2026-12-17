@@ -53,9 +53,12 @@ def validate_report(
         if evidence_id not in index:
             issues.append(f"报告引用了不存在的证据编号: {evidence_id}")
 
-    # 编号连续性：E01..E0n 不允许跳号（判定异常曾导致 E01→E03）
-    expected = [f"E{number:02d}" for number in range(1, len(index) + 1)]
-    if sorted(index) != expected:
+    # 编号连续性：E001..E0nn 不允许跳号（判定异常曾导致 E01→E03）。
+    # 按数值比，不按字符串比：历史上 E01…E102 的字典序会把 E100 排到 E10 后面，
+    # 于是 100 条以上的运行会被误判成"不连续"。
+    expected = [f"E{number:03d}" for number in range(1, len(index) + 1)]
+    actual_numbers = sorted(int(key[1:]) for key in index if key[1:].isdigit())
+    if actual_numbers != list(range(1, len(index) + 1)):
         issues.append(f"证据编号不连续: {sorted(index)} != {expected}")
 
     # 正文/附录双向核对：逐篇正文出现的编号集合必须等于附录证据总表。

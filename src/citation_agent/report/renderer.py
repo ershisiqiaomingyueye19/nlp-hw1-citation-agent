@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..ingestion.representative import COMPONENT_LABEL
+from ..ingestion.representative import COMPONENT_LABEL, cut_text
 from ..judgment.classifier import POSITIVE_CATEGORIES
 from ..schemas import CitationSource, DecisionRecord, EvidenceItem, RepresentativePaper
 from ..utils.text import is_bibliography_evidence
@@ -475,6 +475,33 @@ def _conflict_refs(items: list[EvidenceItem]) -> dict[str, list[str]]:
             if opposite:
                 refs[item.evidence_id] = opposite
     return refs
+
+
+def selection_rule(coverage: dict[str, Any]) -> str:
+    """"代表作筛选"一节的规则说明：口径、门槛、最终篇数全部来自本次运行的审计结果。"""
+    label = coverage.get("selection_label") or "未记录口径"
+    cutoff = coverage.get("selection_cutoff") or ""
+    if isinstance(cutoff, dict):  # 早期产物里这里存的是整份规则
+        cutoff = cutoff.get("cutoff") or ""
+    detail = cut_text(coverage.get("selection_band_diag") or {})
+    count = coverage.get("representative_count")
+    threshold = coverage.get("selection_stability_threshold")
+    how = {
+        "score": "只收加权总分不低于门槛的论文",
+        "band": "按分数曲线的自然断点划一档，断点之前全部入选",
+        "rank": "按加权总分取前几名",
+    }.get(cutoff, "按加权总分排序")
+    parts = [
+        "筛选规则：代表作由程序在运行时从抓到的发表记录中筛选、打分，篇数是结果而不是输入——"
+        "权重覆盖被引、作者位次、会议/期刊等级与方向匹配，并对每个权重做 ±20% 扰动；"
+        "排序在扰动下稳不住的论文不进入核查。",
+        f"本次入选口径：**{label}**（{how}）；各库得分分布：{detail}。",
+    ]
+    if threshold is not None:
+        parts.append(f"另叠加稳定率门槛 {threshold}：扰动后仍满足同一口径的比例低于它就不入选。")
+    if count is not None:
+        parts.append(f"按此规则本次入选 **{count} 篇**。逐名次的分数、稳定率与落选理由见 `representative_ranking.json`。")
+    return "".join(parts)
 
 
 def applicability(meta: dict[str, str], coverage: dict[str, int]) -> str:
@@ -950,6 +977,7 @@ def render_report(
         "DATE": meta.get("date", ""),
         "SUMMARY": build_summary(evidence, coverage),
         "REPRESENTATIVES": representatives_table(representatives),
+        "SELECTION_RULE": selection_rule(coverage),
         "APPLICABILITY": applicability(meta, coverage),
         "REPRESENTATIVE_SECTIONS": representative_sections(
             representatives,

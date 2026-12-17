@@ -351,6 +351,9 @@ function collect(){
     focus_terms: $('focus').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
     name_variants: $('variants').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
     highly_cited_h_index: num('hindex'),
+    stability_threshold: num('stab'),
+  repr_mode: ($('rmode') || {}).value || 'score',
+  repr_cut: num('rcut'),
   };
 }
 
@@ -363,6 +366,9 @@ function validate(p){
     return '换成其他学者时，请至少给机构、主页或 ORCID 之一，否则无法排除同名作者。';
   }
   const now = new Date().getFullYear();
+  if(p.stability_threshold && (p.stability_threshold < 0 || p.stability_threshold > 1)){ markInvalid('stab', true); return '代表作稳定率门槛需在 0 到 1 之间。'; }
+  if(p.repr_cut != null && p.repr_mode === 'score' && (p.repr_cut < 0 || p.repr_cut > 30)){ markInvalid('rcut', true); return '分数门槛需在 0 到 30 之间。'; }
+  if(p.repr_cut != null && p.repr_mode === 'rank' && (p.repr_cut < 1 || p.repr_cut > 20 || !Number.isInteger(p.repr_cut))){ markInvalid('rcut', true); return '前 N 名需是 1 到 20 的整数。'; }
   if(p.year_from && (p.year_from < 1950 || p.year_from > now + 1)){
     markInvalid('year_from', true); return '起始年份需在 1950 到 ' + (now + 1) + ' 之间。';
   }
@@ -476,14 +482,20 @@ async function refreshRuns(){
 $('start').addEventListener('click', start);
 $('fill').addEventListener('click', fillDefault);
 $('clear').addEventListener('click', () => {
-  ['name','affiliation','homepage','orcid','year_from','year_to','focus','variants'].forEach(x => { $(x).value = ''; markInvalid(x, false); });
+  ['name','affiliation','homepage','orcid','year_from','year_to','focus','variants','stab','rcut'].forEach(x => { $(x).value = ''; markInvalid(x, false); });
   $('hindex').value = 40;
+  $('stab').value = 0.66;
+  $('rcut').value = '';
+  $('rmode').value = 'score';
   setHint('已清空。填姓名 + 机构即可开跑；有主页或 ORCID 会更准。', '');
 });
 document.querySelector('form').addEventListener('keydown', (e) => {
   if(e.key === 'Enter'){ e.preventDefault(); $('start').click(); }
 });
 $('hindex').value = 40;
+$('stab').value = 0.66;
+$('rcut').value = '';
+$('rmode').value = 'score';
 refreshRuns();
 setInterval(refreshRuns, 15000);
 
