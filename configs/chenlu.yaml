@@ -22,7 +22,7 @@ budget:
   max_downloads: 160
   max_identity_calls: 1200
   max_llm_calls: 2000
-  max_wall_seconds: 2700
+  max_wall_seconds: 4200
 
 http:
   max_retries: 3
