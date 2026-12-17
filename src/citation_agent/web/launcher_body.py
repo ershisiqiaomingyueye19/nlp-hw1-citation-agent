@@ -30,6 +30,15 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
         <a class="btn ghost" href="/docs/methodology.md" target="_blank" rel="noopener">口径与实现</a>
       </div>
     </div>
+    <aside class="hero-steps">
+      <div class="hero-steps-head">一轮运行会做什么<span>四个阶段，全程联网</span></div>
+      <ol>
+        <li><b>01</b><div><h3>召回代表作与施引文献</h3><p>多源交叉检索，不读本地预置语料</p></div></li>
+        <li><b>02</b><div><h3>取全文并核对标题</h3><p>下载 PDF / TEI，标题对不上的不采信</p></div></li>
+        <li><b>03</b><div><h3>定位引用语境</h3><p>截出原文短引，记页码、章节与字符区间</p></div></li>
+        <li><b>04</b><div><h3>判定性质与身份核验</h3><p>分类、核同名，冲突保留不强行合并</p></div></li>
+      </ol>
+    </aside>
   </div>
 </header>
 
@@ -141,12 +150,6 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
           <div class="metric"><div class="k">调查范围</div><div class="v" id="st-range" style="font-size:14px">—</div></div>
         </div>
         <div id="result" class="result"></div>
-        <ol class="pipe">
-          <li>联网召回代表作与施引文献</li>
-          <li>逐篇下载全文并核对标题</li>
-          <li>定位引用语境、截取原文短引</li>
-          <li>判定引用性质并做交叉核验</li>
-        </ol>
         <details class="log-box">
           <summary><span>运行日志（末尾 4000 字符）</span><span class="t" style="color:#8b949e"></span></summary>
           <pre class="log" id="log">等待开始。这里会显示后台任务的标准输出。</pre>

@@ -45,8 +45,8 @@ code,pre,.mono{font-family:var(--mono)}
 .nav-links a:hover{color:var(--brand);text-decoration:none}
 
 .hero{background:#fff;border-bottom:1px solid var(--line);padding:44px 24px 36px}
-.hero-inner{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);
-  gap:40px;align-items:center}
+.hero-inner{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);
+  gap:44px;align-items:center}
 .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);
   border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg)}
 .kicker i{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
@@ -68,7 +68,22 @@ code,pre,.mono{font-family:var(--mono)}
 .btn.ghost{background:#f6f8fa;color:#24292f;border-color:var(--line)}
 .btn.ghost:hover{background:#eef1f4}
 
-/* 命令行卡片：浅色，放在页面底部；首屏不再摆深色代码块 */
+/* 首屏右栏：一轮运行的四个阶段。浅色卡片，不用深色终端，
+   也不和下方「运行进度」卡重复——那里只保留实时状态。 */
+.hero-steps{background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:15px 18px 6px;min-width:0}
+.hero-steps-head{display:flex;align-items:baseline;gap:8px;font-size:12.6px;font-weight:650;
+  color:var(--ink);padding-bottom:10px;border-bottom:1px solid var(--line-soft)}
+.hero-steps-head span{margin-left:auto;font-size:11.5px;font-weight:400;color:var(--muted)}
+.hero-steps ol{list-style:none;margin:0;padding:0}
+.hero-steps li{display:flex;gap:11px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.hero-steps li:last-child{border-bottom:none;padding-bottom:8px}
+.hero-steps li>b{flex:none;font-size:11px;font-weight:700;color:var(--brand);background:var(--brand-soft);
+  border-radius:6px;padding:2px 6px;line-height:1.55;font-variant-numeric:tabular-nums}
+.hero-steps h3{margin:0 0 2px;font-size:13px;font-weight:650;letter-spacing:-.01em}
+.hero-steps p{margin:0;font-size:12.2px;color:var(--muted);line-height:1.6}
+
+/* 命令行卡片：浅色，放在页面底部 */
 .cli-card{margin-top:16px}
 .cli{border-radius:12px;border:1px solid var(--line);background:#fbfcfd;overflow:hidden}
 .cli-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f6f8fa;
@@ -201,9 +216,10 @@ footer a{color:var(--muted)}
 footer .sep{color:#d0d7de}
 
 @media (max-width:980px){
-  .hero-inner{grid-template-columns:1fr}
-  .layout{grid-template-columns:1fr}
-  .features{grid-template-columns:1fr}
+  .hero-inner{grid-template-columns:minmax(0,1fr)}
+  .grid-a,.grid-b{grid-template-columns:minmax(0,1fr)}
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .features{grid-template-columns:minmax(0,1fr)}
   .stats-inner{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat:nth-child(2){border-right:none}
   .hero h1{font-size:28px}
@@ -213,9 +229,9 @@ footer .sep{color:#d0d7de}
   .hero{padding:30px 16px 26px}
   main{padding:24px 16px 48px}
   .card{padding:18px 16px}
-  form{grid-template-columns:1fr}
-  details.advanced .inner{grid-template-columns:1fr}
-  .artifacts{grid-template-columns:1fr}
+  form{grid-template-columns:minmax(0,1fr)}
+  details.advanced .inner{grid-template-columns:minmax(0,1fr)}
+  .artifacts{grid-template-columns:minmax(0,1fr)}
   .actions .btn{flex:1 1 46%}
 }
 
@@ -225,7 +241,7 @@ footer .sep{color:#d0d7de}
 :root{--max:1120px}
 .nav-inner,.hero-inner,.stats,.main,footer{max-width:var(--max)}
 .hero{padding:46px 24px 40px}
-.hero-inner{grid-template-columns:minmax(0,1fr);gap:0;align-items:center}
+.hero-inner{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:44px;align-items:center}
 .hero-inner>*{min-width:0}
 .hero .sub{max-width:540px}
 .cli{min-width:0;max-width:100%}
@@ -234,27 +250,31 @@ footer .sep{color:#d0d7de}
 .stats-inner{box-shadow:none}
 .main{padding:20px 24px 6px}
 .grid{display:grid;gap:16px;margin-bottom:16px;align-items:stretch}
-.grid-a{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.grid-a{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}
 .grid-b{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
 .card{min-width:0}
 .card+.card{margin-top:0}
 .rail{display:flex;flex-direction:column;gap:16px;min-width:0}
-#progress-card{flex:1;display:flex;flex-direction:column}
-.pipe{margin:12px 0 14px;padding-left:20px;color:var(--muted);font-size:12.4px;line-height:1.9}
-.pipe li::marker{color:#94A3B8;font-variant-numeric:tabular-nums}
-.foot-note{margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line-soft);
+#progress-card{display:flex;flex-direction:column}
+.foot-note{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line-soft);
   font-size:11.8px;color:#94A3B8;line-height:1.6}
 .notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:6px 0 26px}
 .note{border-left:2px solid var(--line);padding:2px 0 2px 12px;min-width:0}
 .note b{display:block;font-size:13px;margin-bottom:2px}
 .note span{display:block;font-size:12.4px;color:var(--muted);line-height:1.65}
 @media (max-width:1080px){
-  .hero-inner{grid-template-columns:1fr;gap:26px}
-  .grid-a,.grid-b{grid-template-columns:1fr}
+  .hero-inner{grid-template-columns:minmax(0,1fr);gap:26px}
+  .grid-a,.grid-b{grid-template-columns:minmax(0,1fr)}
   .notes{grid-template-columns:1fr;gap:12px}
+  /* 单栏后 hero 的四个阶段横过来排，别拉成一长条 */
+  .hero-steps ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
+  .hero-steps li{padding:9px 0}
+  .hero-steps li:nth-last-child(-n+2){border-bottom:none}
 }
 @media (max-width:560px){
-  .metrics{grid-template-columns:1fr}
+  .metrics{grid-template-columns:minmax(0,1fr)}
+  .hero-steps ol{grid-template-columns:minmax(0,1fr)}
+  .hero-steps li:nth-last-child(2){border-bottom:1px dashed var(--line-soft)}
 }
 
 /* ---------- 视觉：沿用 Travel-planner-agent 的 slate + indigo 令牌 ----------
