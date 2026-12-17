@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from ...fulltext.anchor import _looks_like_table
 from ...fulltext.context import build_context
 from ...ingestion.budget import BudgetExceeded
 from ...judgment.classifier import POSITIVE_CATEGORIES, classify
@@ -287,6 +288,14 @@ def _target_markers(point: Any, document: Any) -> list[str]:
     return []
 
 
+def _table_numbers(text: str) -> int:
+    """句子里"不像年份的数值"个数。表格行会带一串 48.9 / 29.7 / 45.9 这样的分数。"""
+    import re
+
+    numbers = re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?![\w.])", text or "")
+    return sum(1 for n in numbers if not re.fullmatch(r"(?:19|20)\d{2}", n))
+
+
 def _quote_names_target(quote: str, point: Any, target: Any, document: Any) -> bool:
     """短引里有没有能指回目标论文的线索：引用标记、标题实词、或"作者+年份"。"""
     import re
@@ -438,24 +447,40 @@ def stage_judge_point(
     # "讲 RAT-SQL 的 LGESQL 正面证据"——位置对、引文不对，回查时读者没法确认
     # 这句话到底在夸谁。这类短引扩回触发整句（触发句里带着指向目标的 callout），
     # 整句本身就是逐字原文，不引入任何新内容。
-    if judgment.quote and judgment.category in POSITIVE_CATEGORIES and not _quote_names_target(
-        judgment.quote, point, target, document
-    ):
-        sentence = (point.sentence or "").strip()
-        if sentence and sentence != judgment.quote and verify_quote(sentence, document_text):
-            before_quote = judgment.quote
-            judgment.quote = sentence
-            judgment.quote_verified = True
-            judgment.reason = f"{judgment.reason}（短引未点名目标，扩回触发整句）"
+    # 但触发句本身是表格行时不能扩：PDF 的表格会和正文粘在一段里
+    # （"GAZP + BERT (Zhong et al., 2020) 48.9 29.7 45.9  (Cao et al., 2021), we employ
+    # RAT-SQL …"），扩出来的是"表格数值 + 半句话"，反而更容易被读成对目标的评价。
+    if judgment.quote and judgment.category in POSITIVE_CATEGORIES:
+        if _looks_like_table(point.sentence or "") or _table_numbers(point.sentence or "") >= 3:
+            before = judgment.category
+            judgment.labels = {"object": "none", "function": "background", "stance": "unclear"}
+            judgment.category = "unclear"
+            judgment.reason = f"{judgment.reason}；触发句混入表格数值，正向类别 {before} 降级为 unclear"
             if record_fn is not None:
                 record_fn(
-                    trigger="正向短引未点名目标",
-                    observation=f"{source.source_id}：{before_quote[:70]}",
-                    action="短引扩回触发整句（含指向目标论文的引用标记），整句逐字回查通过",
-                    before="只摘支撑半句",
-                    after="引用语境的完整原句",
+                    trigger="触发句混入表格数值",
+                    observation=f"{source.source_id}：{(point.sentence or '')[:70]}",
+                    action="不把表格行当引用语境，正向判定降级为 unclear",
+                    before=before,
+                    after="unclear（保留在证据表备查）",
                     phase="judge",
                 )
+        elif not _quote_names_target(judgment.quote, point, target, document):
+            sentence = (point.sentence or "").strip()
+            if sentence and sentence != judgment.quote and verify_quote(sentence, document_text):
+                before_quote = judgment.quote
+                judgment.quote = sentence
+                judgment.quote_verified = True
+                judgment.reason = f"{judgment.reason}（短引未点名目标，扩回触发整句）"
+                if record_fn is not None:
+                    record_fn(
+                        trigger="正向短引未点名目标",
+                        observation=f"{source.source_id}：{before_quote[:70]}",
+                        action="短引扩回触发整句（含指向目标论文的引用标记），整句逐字回查通过",
+                        before="只摘支撑半句",
+                        after="引用语境的完整原句",
+                        phase="judge",
+                    )
 
     quote_complete = bool(
         quote_complete_flag

@@ -79,3 +79,25 @@ def test_quote_with_numeric_marker_counts_as_naming_the_target():
         ]
     )
     assert _quote_names_target("In [69], multidimensional attention is used.", point, TARGET, document)
+
+
+def test_table_row_cannot_serve_as_citation_context():
+    """表格行和正文粘成一段时，不能把整行当引用语境（会扩出"数值+半句话"的引文）。"""
+    from citation_agent.agent.stages.judge import _table_numbers
+    from citation_agent.fulltext.anchor import _looks_like_table
+
+    row = "GAZP + BERT (Zhong et al., 2020) 48.9 29.7 45.9  (Cao et al., 2021), we employ RAT-SQL"
+    prose = (
+        "In the experiments, we choose LGESQL (Cao et al., 2021) as our base model "
+        "given its superior performance."
+    )
+    assert _looks_like_table(row) is True
+    assert _looks_like_table(prose) is False
+    # 数值比例不到 _looks_like_table 的门槛，但三个非年份数值同样是表格行的特征
+    long_row = (
+        "GAZP + BERT (Zhong et al., 2020) 48.9 29.7 45.9  (Cao et al., 2021), we employ "
+        "RAT-SQL (Wang et al., 2020) architecture and pre-trained ELECTRA (Clark et al., 2020) "
+        "for all text-to-SQL experiments in this paper."
+    )
+    assert _looks_like_table(long_row) is False
+    assert _table_numbers(long_row) >= 3
