@@ -274,6 +274,45 @@ def _quote_touches_trigger(quote: str, point: Any, target: Any) -> bool:
     return bool(surname and year and surname in body and year in body)
 
 
+def _target_markers(point: Any, document: Any) -> list[str]:
+    """这条引用点上指向目标的 callout 原文（如 `(Cao et al., 2021)`、`[69]`）。"""
+    for sentence in getattr(document, "sentences", []) or []:
+        if getattr(sentence, "sentence_id", None) != getattr(point, "sentence_id", None):
+            continue
+        return [
+            str(ref.marker)
+            for ref in getattr(sentence, "refs", []) or []
+            if getattr(ref, "target_ref_id", "") == getattr(point, "target_ref_id", "")
+        ]
+    return []
+
+
+def _quote_names_target(quote: str, point: Any, target: Any, document: Any) -> bool:
+    """短引里有没有能指回目标论文的线索：引用标记、标题实词、或"作者+年份"。"""
+    import re
+
+    def flat(text: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+    body = flat(quote)
+    if not body:
+        return False
+    for marker in _target_markers(point, document):
+        if flat(marker) and flat(marker) in body:
+            return True
+    title_words = [
+        w
+        for w in re.findall(r"[a-z0-9]+", (getattr(target, "title", "") or "").lower())
+        if len(w) > 3 and w not in {"with", "from", "using", "over", "into", "model"}
+    ]
+    if title_words and sum(1 for w in title_words if w in body) / len(title_words) >= 0.6:
+        return True
+    authors = getattr(target, "authors", []) or []
+    surname = (authors[0] or "").split()[-1].lower() if authors else ""
+    year = str(getattr(target, "year", "") or "")
+    return bool(surname and year and surname in body and year in body)
+
+
 def stage_judge_point(
     source: CitationSource,
     target: PaperRecord,
@@ -393,6 +432,30 @@ def stage_judge_point(
                 judgment.quote_verified = verify_quote(extended, document_text) or judgment.quote_verified
                 judgment.reason = f"{judgment.reason}（短引按全文句末补全）"
                 quote_complete_flag = True
+
+    # 正向短引必须点名目标：同一句里常并排引两三篇（"… (Cao et al., 2021), we employ
+    # RAT-SQL (Wang et al., 2020) …"），模型只摘后半句时，证据表里就出现一条
+    # "讲 RAT-SQL 的 LGESQL 正面证据"——位置对、引文不对，回查时读者没法确认
+    # 这句话到底在夸谁。这类短引扩回触发整句（触发句里带着指向目标的 callout），
+    # 整句本身就是逐字原文，不引入任何新内容。
+    if judgment.quote and judgment.category in POSITIVE_CATEGORIES and not _quote_names_target(
+        judgment.quote, point, target, document
+    ):
+        sentence = (point.sentence or "").strip()
+        if sentence and sentence != judgment.quote and verify_quote(sentence, document_text):
+            before_quote = judgment.quote
+            judgment.quote = sentence
+            judgment.quote_verified = True
+            judgment.reason = f"{judgment.reason}（短引未点名目标，扩回触发整句）"
+            if record_fn is not None:
+                record_fn(
+                    trigger="正向短引未点名目标",
+                    observation=f"{source.source_id}：{before_quote[:70]}",
+                    action="短引扩回触发整句（含指向目标论文的引用标记），整句逐字回查通过",
+                    before="只摘支撑半句",
+                    after="引用语境的完整原句",
+                    phase="judge",
+                )
 
     quote_complete = bool(
         quote_complete_flag
