@@ -23,13 +23,14 @@ SOURCE_KEYS = ("openalex", "semantic_scholar", "crossref", "orcid", "dblp", "ope
 
 
 def _source_item(row: dict) -> str:
-    badge = (
-        '<span class="badge ok"><span class="dot"></span>已配密钥</span>'
-        if row.get("key_present")
-        else '<span class="badge"><span class="dot"></span>无需密钥</span>'
-        if not row.get("env")
-        else '<span class="badge warn"><span class="dot"></span>未配密钥</span>'
-    )
+    # 先判"这个源要不要密钥"，再判"配没配"：ORCID/DBLP/OpenCitations 本来就不需要，
+    # 显示成"已配密钥"会让人以为配过什么东西。
+    if not row.get("env"):
+        badge = '<span class="badge"><span class="dot"></span>无需密钥</span>'
+    elif row.get("key_present"):
+        badge = '<span class="badge ok"><span class="dot"></span>已配密钥</span>'
+    else:
+        badge = '<span class="badge warn"><span class="dot"></span>未配密钥</span>'
     checked = " checked" if row["enabled"] else ""
     return (
         '<label class="src-row">'
@@ -131,7 +132,7 @@ document.getElementById('save').addEventListener('click', async () => {{
 .src-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
   padding:10px 12px;background:#fff;cursor:pointer}
 .src-row:hover{border-color:var(--brand)}
-.src-row input{margin-top:3px;width:15px;height:15px;flex:none}
+.src-row input{width:15px;height:15px;margin-top:3px;flex:none;accent-color:var(--brand)}
 .src-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .src-main b{font-size:13.5px}
 .src-main em{font-style:normal;font-size:12.5px;color:var(--muted);flex:1 1 100%}
@@ -140,7 +141,8 @@ document.getElementById('save').addEventListener('click', async () => {{
 .pick-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
   padding:9px 12px;background:#fff;cursor:pointer}
 .pick-row:hover{border-color:var(--brand)}
-.pick-row input{margin-top:3px;flex:none}
+.pick-row input{width:15px;height:15px;margin-top:3px;flex:none;accent-color:var(--brand)}
+.pick-row>span{min-width:0;flex:1 1 auto}
 .pick-row b{font-size:13px}
 .pick-row em{display:block;font-style:normal;font-size:12.2px;color:var(--muted);line-height:1.55}
 code{background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:12px}
