@@ -69,6 +69,10 @@ class ParsedDocument:
     references: dict[str, RefEntry]
     structured: bool
     text: str
+    # 文档自报的标题（GROBID 从 teiHeader/titleStmt 取）。
+    # 正文是从 <body> 起的，标题不在 text 里，所以"下到的是不是这篇"这道校验
+    # 必须能单独拿到标题，否则 TEI 路径会把每一篇都判成错件。
+    title: str = ""
     # 非空表示"拿到了文件但解析不出来"。作业要求不可解析必须明确标注，
     # 不能静默当成"读过正文但没引用"，也不能让异常掀掉整个 run。
     parse_error: str = ""
@@ -140,6 +144,113 @@ def _nearest_section_title(element: ET.Element, container: ET.Element) -> str:
     return ""
 
 
+# ---- 段内分句：GROBID 0.8 的 TEI 没有 <s>，一个 <p> 就是一大段 ----
+#
+# 不分句的后果不是"位置粗一点"这么简单：整段被当成一个"句子"，段里任何一个
+# callout 都会把整段标成"引用目标论文"，于是引文里出现的是同段另一句在讲的东西
+# （实测：某段讲 copy mechanism (Zhao et al., 2018)，因为同段后文引了 WebSRC，
+# 整段被记成一条"WebSRC 正面证据"）。分句 + 按 callout 位置归句，才谈得上可回查。
+_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+(?=[(\[\"'A-Z0-9\u4e00-\u9fff])")
+# 句点其实不是句界：缩写尾巴、编号尾巴（"Fig. 3"）都要留在同一句里
+_ABBREV_TAIL = re.compile(
+    r"(?i)^(?:e\.g|i\.e|et\s+al|etc|fig|eq|sec|tab|no|vs|cf|ref|dr|mr|ms|prof|"
+    r"approx|resp|ch|pp?|al|vol|ed|eds)$"
+)
+
+
+def _looks_abbrev(head: str) -> bool:
+    """`head` 是句点前那一小段文本，判断句点是不是缩写点。"""
+    token = re.search(r"([A-Za-z][A-Za-z.]*)$", head.rstrip())
+    if not token:
+        return bool(re.search(r"\b[A-Z]\.$", head.rstrip()))
+    return bool(_ABBREV_TAIL.match(token.group(1).rstrip(".")))
+
+
+def _sentence_spans(text: str) -> list[tuple[int, int]]:
+    """把一段文本切成句子区间（左闭右开，基于原文偏移，不做空白归一）。"""
+    spans: list[tuple[int, int]] = []
+    start = 0
+    for match in _SENTENCE_BOUNDARY.finditer(text):
+        cut = match.start()
+        if _looks_abbrev(text[max(0, cut - 24) : cut]):
+            continue
+        spans.append((start, cut))
+        start = match.end()
+    if start < len(text):
+        spans.append((start, len(text)))
+    cleaned = [(a, b) for a, b in spans if text[a:b].strip()]
+    if not cleaned:
+        return [(0, len(text))] if text.strip() else []
+    return cleaned
+
+
+def _paragraph_text(el: ET.Element) -> tuple[str, list[tuple[int, int, str, str]]]:
+    """拼出段落纯文本，同时记下每个 biblio callout 的字符区间与目标。
+
+    返回 (text, refs)，refs 每项是 (start, end, target_ref_id, marker)。
+    逐节点走一遍而不是 `_element_text`，是因为归句需要 callout 在段落里的准确位置。
+    """
+    chunks: list[str] = []
+    refs: list[tuple[int, int, str, str]] = []
+    pos = 0
+
+    def walk(node: ET.Element) -> None:
+        nonlocal pos
+        if node.text:
+            chunks.append(node.text)
+            pos += len(node.text)
+        for child in node:
+            if child.tag == f"{{{TEI_NS}}}ref" and child.get("type") in BIBLIO_REF_TYPES:
+                marker = _element_text(child)
+                target = (child.get("target") or "").lstrip("#")
+                if target:
+                    refs.append((pos, pos + len(marker), target, marker))
+                if marker:
+                    chunks.append(marker)
+                    pos += len(marker)
+            else:
+                walk(child)
+            if child.tail:
+                chunks.append(child.tail)
+                pos += len(child.tail)
+
+    walk(el)
+    return "".join(chunks), refs
+
+
+def _refs_by_sentence(
+    spans: list[tuple[int, int]], refs: list[tuple[int, int, str, str]]
+) -> list[list[RefAnchor]]:
+    """把 callout 归到它落在的那一句；落在句间空白的，归前一句。"""
+    buckets: list[list[RefAnchor]] = [[] for _ in spans]
+    for start, _end, target, marker in refs:
+        index = None
+        for i, (span_start, span_end) in enumerate(spans):
+            if span_start <= start < span_end:
+                index = i
+                break
+        if index is None:
+            for i, (_span_start, span_end) in enumerate(spans):
+                if start >= span_end:
+                    index = i
+        if index is None:
+            index = 0
+        buckets[index].append(RefAnchor(target_ref_id=target, marker=marker))
+    return buckets
+
+
+def _sentence_refs(el: ET.Element) -> list[RefAnchor]:
+    """`<s>` 段落（GROBID 开了分句时）里的 biblio callout。"""
+    refs: list[RefAnchor] = []
+    for ref in el.findall(".//tei:ref", NS):
+        if ref.get("type") not in BIBLIO_REF_TYPES:
+            continue
+        target = (ref.get("target") or "").lstrip("#")
+        if target:
+            refs.append(RefAnchor(target_ref_id=target, marker=_element_text(ref)))
+    return refs
+
+
 def parse_grobid_tei(xml_text: str, source_id: str = "unknown") -> ParsedDocument:
     root = ET.fromstring(xml_text)
 
@@ -184,6 +295,12 @@ def parse_grobid_tei(xml_text: str, source_id: str = "unknown") -> ParsedDocumen
     sentences: list[SpanSentence] = []
     body = root.find(".//tei:body", NS)
     container = body if body is not None else root
+    # 标题只在 teiHeader 里：正文从 <body> 起。注意不能写成 `find(a) or find(b)`——
+    # 没有子元素的 Element 布尔为 False，会把刚取到的标题整条丢掉。
+    title_node = root.find(".//tei:titleStmt/tei:title", NS)
+    if title_node is None:
+        title_node = root.find(".//tei:titleStmt/tei:title[@type='main']", NS)
+    header_title = _element_text(title_node)
 
     # 文档级游标：当前页码、句子号、段号、正文字符偏移。
     # 正文段落用 container.iter(p) 递归收集（含嵌套 div），页码按 <pb n="N"/> 文档顺序累计。
@@ -202,19 +319,25 @@ def parse_grobid_tei(xml_text: str, source_id: str = "unknown") -> ParsedDocumen
         paragraph += 1
         # 章节标题：取该段落最近的祖先 div 的 head
         section_title = _nearest_section_title(element, container)
-        candidates = element.findall("tei:s", NS) or [element]
-        for candidate in candidates:
-            text = _element_text(candidate)
-            if not text:
-                continue
+        candidates = element.findall("tei:s", NS)
+        if candidates:
+            blocks = [
+                (_element_text(candidate), _sentence_refs(candidate))
+                for candidate in candidates
+                if _element_text(candidate)
+            ]
+        else:
+            # 没有 <s>：自己分句，callout 只归它所在的那一句
+            para_text, ref_positions = _paragraph_text(element)
+            spans = _sentence_spans(para_text)
+            buckets = _refs_by_sentence(spans, ref_positions)
+            blocks = [
+                (para_text[start:end].strip(), bucket)
+                for (start, end), bucket in zip(spans, buckets, strict=True)
+                if para_text[start:end].strip()
+            ]
+        for text, refs in blocks:
             sentence_id += 1
-            refs: list[RefAnchor] = []
-            for ref in candidate.findall(".//tei:ref", NS):
-                if ref.get("type") not in BIBLIO_REF_TYPES:
-                    continue
-                target = (ref.get("target") or "").lstrip("#")
-                if target:
-                    refs.append(RefAnchor(target_ref_id=target, marker=_element_text(ref)))
             start = cursor
             end = start + len(text)
             cursor = end + 1
@@ -237,6 +360,7 @@ def parse_grobid_tei(xml_text: str, source_id: str = "unknown") -> ParsedDocumen
         references=references,
         structured=True,
         text=" ".join(s.text for s in sentences),
+        title=header_title,
     )
 
 

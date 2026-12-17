@@ -251,3 +251,50 @@ def test_number_only_citation_rejects_other_reference():
         document, "Target Paper: A Study of Something", 2022, first_author="Lu Chen"
     )
     assert points == []
+
+
+# ------------------------------------------- TEI 无 <s> 时的段内分句
+
+
+_TEI_TWO_SENTENCES = """<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title>Citing Paper</title></titleStmt></fileDesc></teiHeader>
+  <text><body><div><head>3 Method</head>
+    <p>We follow Target Paper <ref type="bibr" target="#b0">(Chen et al., 2021)</ref> for the encoder.
+    For the decoder we reuse a copy mechanism <ref type="bibr" target="#b1">(Zhao et al., 2018)</ref> as in prior work.</p>
+  </div></body></text>
+  <listBibl>
+    <biblStruct xml:id="b0"><analytic><title level="a">Target Paper</title></analytic>
+      <monogr><imprint><date when="2021"/></imprint></monogr></biblStruct>
+    <biblStruct xml:id="b1"><analytic><title level="a">Copy Mechanism for Everything</title></analytic>
+      <monogr><imprint><date when="2018"/></imprint></monogr></biblStruct>
+  </listBibl>
+</TEI>
+"""
+
+
+def test_tei_paragraph_is_split_so_a_callout_only_marks_its_own_sentence():
+    """GROBID 0.8 的 TEI 没有 <s>，一个 <p> 常含三四句。
+
+    旧实现把整段当一个句子，段里任何一个 callout 都会把整段记成"引用目标论文"，
+    于是引文写的其实是同段另一句的内容（实测把 "we reuse a copy mechanism
+    (Zhao et al., 2018)" 记成了对 WebSRC 的正面评价）。这里要求 callout 只归本句。
+    """
+    document = parse_grobid_tei(_TEI_TWO_SENTENCES, "s-tei")
+    assert len(document.sentences) == 2, [s.text for s in document.sentences]
+
+    points = locate_target_citations(document, "Target Paper", 2021)
+    assert len(points) == 1
+    assert "Target Paper" in points[0].sentence
+    assert "copy mechanism" not in points[0].sentence
+    assert points[0].match_method == "biblio_ref"
+
+
+def test_tei_sentence_split_keeps_abbreviations_inside_the_sentence():
+    """`et al.` / `Fig.` 不是句界，不能把一句切成两句，否则引文会只剩半句。"""
+    from citation_agent.fulltext.parser import _sentence_spans
+
+    text = "As shown in Fig. 3, Chen et al. 2021 report gains. Our result is higher."
+    spans = _sentence_spans(text)
+    assert len(spans) == 2
+    assert text[spans[0][0] : spans[0][1]].strip().endswith("gains.")

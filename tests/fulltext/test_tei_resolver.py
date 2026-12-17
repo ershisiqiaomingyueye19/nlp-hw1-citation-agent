@@ -50,6 +50,11 @@ class FakeHttp:
 
     def get_bytes(self, url: str, headers=None, **kwargs):
         self.calls.append(url)
+        # 真实 HttpClient 只在"确实要联网"时回调 on_live 扣下载预算，
+        # 这里照同一条契约执行，预算耗尽的行为才测得出来
+        on_live = kwargs.get("on_live")
+        if on_live is not None:
+            on_live()
         value = self.payloads.get(url)
         if value is None:
             raise HttpError(f"HTTP 404: {url}", status=404)
@@ -191,6 +196,29 @@ def test_tei_suffix_routes_existing_parser_to_grobid_branch(tmp_path):
     assert points[0].matched_ref_id == "b1"
     assert points[0].page == 4
     assert points[0].is_approx is False
+
+
+def test_tei_document_exposes_header_title_for_wrong_file_check(tmp_path):
+    """TEI 正文从 <body> 起，标题只在 teiHeader 里。
+
+    2026-12-17 复跑时"下到的是不是这篇"这道校验只比正文，结果 124 篇真 PDF
+    全被判成错件、一篇定位都没做。标题必须能单独取出来给校验用。
+    """
+    tei = TEI_TEXT.replace(
+        "<text>",
+        "<teiHeader><fileDesc><titleStmt><title>"
+        + TARGET_TITLE
+        + "</title></titleStmt></fileDesc></teiHeader><text>",
+        1,
+    )
+    source = _source(open_access_pdf="https://example.org/citer.pdf")
+    http = FakeHttp({"https://example.org/citer.pdf": (b"%PDF-1.4 raw", "application/pdf")})
+    result = _resolver(tmp_path, http, tei=tei).resolve(source)
+
+    document = load_document(result.path, source.source_id)
+    assert document.title == TARGET_TITLE
+    # 正文里没有标题是正常的，不能因此把真件判成错件
+    assert TARGET_TITLE.casefold() not in document.text.casefold()
 
 
 def test_grobid_failure_keeps_pdf_and_records_reason(tmp_path):

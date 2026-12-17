@@ -56,6 +56,24 @@ def candidate_locations(source: CitationSource) -> list[tuple[str, str]]:
     return result
 
 
+def pdf_head_text(path: str | Path, max_pages: int = 1) -> str:
+    """用 PyMuPDF 抽首页文字，给"本地这件 PDF 是不是这篇"做复核。
+
+    PDF 的正文流是压缩的，标题常常压根不在文件前几 KB 的原始字节里。
+    只看字节会把缓存里完好的 PDF 判成错件，于是每轮都重新下一遍。
+    """
+    try:
+        import fitz  # type: ignore
+    except ImportError:
+        return ""
+    try:
+        with fitz.open(str(path)) as doc:
+            pages = min(max_pages, doc.page_count)
+            return " ".join(doc.load_page(index).get_text("text") for index in range(pages))
+    except Exception:  # noqa: BLE001 - 打不开就按"核对不了"处理，让调用方走网络
+        return ""
+
+
 class FulltextResolver:
     def __init__(
         self,
@@ -70,6 +88,32 @@ class FulltextResolver:
         self.download_dir = Path(download_dir)
         self.download_dir.mkdir(parents=True, exist_ok=True)
 
+    def reuse_local(self, source: CitationSource) -> FulltextResult | None:
+        """上一次运行已经把这篇下到 data/fulltext、且文首标题对得上，就直接复用。
+
+        复用这一跳不发网络请求、不消耗下载预算，并在 attempts 里记成 cache，
+        orchestrator 据此把来源标成"缓存复用"，报告里能说清哪些全文不是本次下的。
+        """
+        cached = self.download_dir / f"{source.source_id}.pdf"
+        if not (cached.exists() and cached.stat().st_size > 0):
+            return None
+        if source.title:
+            try:
+                head = cached.read_bytes()[:4000].decode("latin-1", "ignore")
+            except OSError:
+                head = ""
+            # 先看字节（便宜），再看首页文字（准）：两者都不含标题才判为错件
+            if not title_in_head(source.title, head) and not title_in_head(
+                source.title, pdf_head_text(cached)
+            ):
+                return None
+        return FulltextResult(
+            source_id=source.source_id,
+            status="fulltext",
+            path=str(cached),
+            attempts=[FetchAttempt("cache", str(cached), "success", "cache_hit")],
+        )
+
     def resolve(self, source: CitationSource, fixture_path: str | None = None) -> FulltextResult:
         """fixture_path 用于离线 smoke test；真实运行走五跳。"""
         if fixture_path and Path(fixture_path).exists():
@@ -80,22 +124,9 @@ class FulltextResolver:
                 attempts=[FetchAttempt("fixture", fixture_path, "success")],
             )
 
-        # 缓存复用：上一次运行已经把这篇下到 data/fulltext，且文首标题对得上，
-        # 就直接复用本地文件并把这一跳记成 cache（不消耗下载预算、不发网络请求）。
-        # 标题检查是必须的：S2 的 openAccessPdf 偶尔指向另一篇，缓存里也可能是错件。
-        cached = self.download_dir / f"{source.source_id}.pdf"
-        if cached.exists() and cached.stat().st_size > 0:
-            try:
-                head = cached.read_bytes()[:4000].decode("latin-1", "ignore")
-            except OSError:
-                head = ""
-            if source.title and title_in_head(source.title, head):
-                return FulltextResult(
-                    source_id=source.source_id,
-                    status="fulltext",
-                    path=str(cached),
-                    attempts=[FetchAttempt("cache", str(cached), "success", "cache_hit")],
-                )
+        reuse = self.reuse_local(source)
+        if reuse is not None:
+            return reuse
 
         max_mb = int(self.config.get("max_bytes_mb", 80) or 80)
         # 单篇来源的总时限：五跳里只要有一跳是慢站，逐跳各给 120s 会让一篇吃掉十分钟，
@@ -123,9 +154,13 @@ class FulltextResolver:
                     break
                 deadline = min(deadline, max(5.0, left))
             try:
-                self.budget.spend("max_downloads")
                 content, content_type = self.http.get_bytes(
-                    url, max_bytes=max_mb * 1024 * 1024, deadline=deadline
+                    url,
+                    max_bytes=max_mb * 1024 * 1024,
+                    deadline=deadline,
+                    # 只有真去联网的那一跳才计下载预算：命中 PDF 缓存不该吃掉额度，
+                    # 否则缓存口径下"复用本地文件"反而把预算耗光（2026-12-17 实测 160 次全是缓存命中也照样超额）。
+                    on_live=lambda: self.budget.spend("max_downloads"),
                 )
             except HttpError as exc:
                 reason = "paywall" if exc.status in (401, 402, 403) else "network"
