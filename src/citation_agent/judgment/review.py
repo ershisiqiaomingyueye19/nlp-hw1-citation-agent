@@ -52,12 +52,12 @@ def apply_review(
         if callable(chat_meta):
             payload, _review_cached = chat_meta(
                 REVIEW_SYSTEM,
-                review_user_prompt(judgment.quote, judgment.category, bundle.text),
+                review_user_prompt(judgment.quote, judgment.category, bundle.text, getattr(bundle, "target_hint", "")),
             )
         else:
             payload = llm.chat_json(
                 REVIEW_SYSTEM,
-                review_user_prompt(judgment.quote, judgment.category, bundle.text),
+                review_user_prompt(judgment.quote, judgment.category, bundle.text, getattr(bundle, "target_hint", "")),
             )
             _review_cached = bool(getattr(llm, "last_cache_hit", False))
     except BudgetExceeded:

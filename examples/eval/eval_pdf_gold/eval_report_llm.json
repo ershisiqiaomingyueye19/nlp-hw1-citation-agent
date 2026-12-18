@@ -1,19 +1,19 @@
 {
-  "n": 34,
+  "n": 46,
   "mode": "llm",
-  "macro_f1": 0.5752,
+  "macro_f1": 0.4194,
   "macro_f1_ci95": [
-    0.4156,
-    0.875
+    0.2818,
+    0.6747
   ],
-  "quote_fidelity": 1.0,
+  "quote_fidelity": 0.9783,
   "per_class": [
     {
       "label": "method_adopt",
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "support": 0,
+      "precision": 0.5,
+      "recall": 0.5,
+      "f1": 0.5,
+      "support": 2,
       "predicted": 2
     },
     {
@@ -26,43 +26,43 @@
     },
     {
       "label": "result_positive",
-      "precision": 0.5,
-      "recall": 0.5,
-      "f1": 0.5,
-      "support": 2,
-      "predicted": 2
-    },
-    {
-      "label": "data_reuse",
-      "precision": 1.0,
-      "recall": 0.6667,
-      "f1": 0.8,
-      "support": 9,
-      "predicted": 6
-    },
-    {
-      "label": "comparison",
-      "precision": 0.8,
-      "recall": 0.5714,
-      "f1": 0.6667,
-      "support": 7,
-      "predicted": 5
-    },
-    {
-      "label": "background",
-      "precision": 0.8333,
-      "recall": 1.0,
-      "f1": 0.9091,
-      "support": 15,
-      "predicted": 18
-    },
-    {
-      "label": "negative",
       "precision": 0.0,
       "recall": 0.0,
       "f1": 0.0,
-      "support": 0,
-      "predicted": 0
+      "support": 1,
+      "predicted": 1
+    },
+    {
+      "label": "data_reuse",
+      "precision": 0.8571,
+      "recall": 0.4615,
+      "f1": 0.6,
+      "support": 13,
+      "predicted": 7
+    },
+    {
+      "label": "comparison",
+      "precision": 0.3333,
+      "recall": 0.25,
+      "f1": 0.2857,
+      "support": 4,
+      "predicted": 3
+    },
+    {
+      "label": "background",
+      "precision": 0.7917,
+      "recall": 1.0,
+      "f1": 0.8837,
+      "support": 19,
+      "predicted": 24
+    },
+    {
+      "label": "negative",
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667,
+      "support": 6,
+      "predicted": 3
     },
     {
       "label": "unclear",
@@ -70,29 +70,29 @@
       "recall": 0.0,
       "f1": 0.0,
       "support": 0,
-      "predicted": 1
+      "predicted": 6
     }
   ],
   "label_accuracy": {
-    "object": 0.8529,
-    "function": 0.7647,
-    "stance": 0.8824
+    "object": 0.6304,
+    "function": 0.6739,
+    "stance": 0.7826
   },
   "confusion_matrix": {
     "method_adopt": {
-      "method_adopt": 0,
+      "method_adopt": 1,
       "method_extend": 0,
       "result_positive": 0,
       "data_reuse": 0,
       "comparison": 0,
       "background": 0,
       "negative": 0,
-      "unclear": 0
+      "unclear": 1
     },
     "method_extend": {
-      "method_adopt": 1,
+      "method_adopt": 0,
       "method_extend": 0,
-      "result_positive": 0,
+      "result_positive": 1,
       "data_reuse": 0,
       "comparison": 0,
       "background": 0,
@@ -102,7 +102,7 @@
     "result_positive": {
       "method_adopt": 0,
       "method_extend": 0,
-      "result_positive": 1,
+      "result_positive": 0,
       "data_reuse": 0,
       "comparison": 0,
       "background": 1,
@@ -114,20 +114,20 @@
       "method_extend": 0,
       "result_positive": 0,
       "data_reuse": 6,
-      "comparison": 1,
+      "comparison": 2,
       "background": 2,
       "negative": 0,
-      "unclear": 0
+      "unclear": 3
     },
     "comparison": {
       "method_adopt": 1,
       "method_extend": 0,
-      "result_positive": 1,
+      "result_positive": 0,
       "data_reuse": 0,
-      "comparison": 4,
+      "comparison": 1,
       "background": 0,
       "negative": 0,
-      "unclear": 1
+      "unclear": 2
     },
     "background": {
       "method_adopt": 0,
@@ -135,7 +135,7 @@
       "result_positive": 0,
       "data_reuse": 0,
       "comparison": 0,
-      "background": 15,
+      "background": 19,
       "negative": 0,
       "unclear": 0
     },
@@ -143,10 +143,10 @@
       "method_adopt": 0,
       "method_extend": 0,
       "result_positive": 0,
-      "data_reuse": 0,
+      "data_reuse": 1,
       "comparison": 0,
-      "background": 0,
-      "negative": 0,
+      "background": 2,
+      "negative": 3,
       "unclear": 0
     },
     "unclear": {
@@ -162,21 +162,21 @@
   },
   "errors": [
     {
-      "id": "G010",
-      "gold_category": "result_positive",
-      "pred_category": "background",
+      "id": "G009",
+      "gold_category": "data_reuse",
+      "pred_category": "comparison",
       "gold_labels": {
-        "object": "result",
+        "object": "data",
         "function": "use",
-        "stance": "positive"
+        "stance": "neutral"
       },
       "pred_labels": {
         "object": "method",
-        "function": "background",
+        "function": "compare",
         "stance": "neutral"
       },
       "source": "llm",
-      "reason": "该句属于相关工作段落中的模型罗列，客观介绍LGESQL和SADGA对RAT-SQL方法的改进，没有本文自己的实验或对照动作，因此判为background。"
+      "reason": "句子明确有本文的对照动作（compares the publicly reported results），被引方法作为比较对象，且未指出对方变差，符合comparison判定。"
     },
     {
       "id": "G011",
@@ -193,24 +193,7 @@
         "stance": "neutral"
       },
       "source": "llm",
-      "reason": "句子客观介绍数据来源（WebSRC）的构成，未出现evaluate/train/use/build等采用性动词，属于背景介绍。"
-    },
-    {
-      "id": "G015",
-      "gold_category": "data_reuse",
-      "pred_category": "comparison",
-      "gold_labels": {
-        "object": "data",
-        "function": "use",
-        "stance": "neutral"
-      },
-      "pred_labels": {
-        "object": "method",
-        "function": "compare",
-        "stance": "neutral"
-      },
-      "source": "llm",
-      "reason": "句子明确提到'Performance Comparison'，且表格中列出了多个被引方法（如LayoutLMv3、MarkupLM、WebLM）与本文方法（AXE）进行对比，属于实验对照，符合comparison判定条件。"
+      "reason": "句子客观介绍HTML数据来源，提及WebSRC作为数据来源之一，没有采用或比较动作，因此判为data background。"
     },
     {
       "id": "G019",
@@ -227,7 +210,92 @@
         "stance": "neutral"
       },
       "source": "llm",
-      "reason": "The sentence merely lists datasets and describes their purpose, without any adoption or comparison verbs like evaluate, train, use, or build. Therefore, it is a background description of data."
+      "reason": "句子客观介绍目标论文WebSRC作为OCR任务的数据集，没有采用或比较的动作，因此判为data background。"
+    },
+    {
+      "id": "G020",
+      "gold_category": "data_reuse",
+      "pred_category": "unclear",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "background",
+        "stance": "unclear"
+      },
+      "source": "llm",
+      "reason": "引用句仅提及四个基准名称，未明确指向目标论文，且无采用、比较或评价动作，故判为背景且立场不明。"
+    },
+    {
+      "id": "G021",
+      "gold_category": "data_reuse",
+      "pred_category": "unclear",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "background",
+        "stance": "unclear"
+      },
+      "source": "llm",
+      "reason": "上下文为表格或列表形式，无完整谓语动词，无法判断具体采用或比较关系，且短引不完整。"
+    },
+    {
+      "id": "G022",
+      "gold_category": "comparison",
+      "pred_category": "unclear",
+      "gold_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "background",
+        "stance": "unclear"
+      },
+      "source": "llm_fallback",
+      "reason": "待判定引用句是表格内容，无谓语动词，无法判断具体引用关系，按规则7判为unclear。"
+    },
+    {
+      "id": "G024",
+      "gold_category": "data_reuse",
+      "pred_category": "comparison",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "句子明确将目标论文（Zhao et al., 2025）作为本文实验中的基线模型进行评测，属于比较（comparison），且未指出其缺点，stance为neutral。"
+    },
+    {
+      "id": "G026",
+      "gold_category": "result_positive",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "result",
+        "function": "use",
+        "stance": "positive"
+      },
+      "pred_labels": {
+        "object": "result",
+        "function": "background",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "句子客观介绍ChemDFM的预训练过程，并正面评价其性能，但未提及本文采用或比较，因此object=result, function=background, stance=positive。"
     },
     {
       "id": "G029",
@@ -241,47 +309,30 @@
       "pred_labels": {
         "object": "method",
         "function": "use",
-        "stance": "positive"
+        "stance": "neutral"
       },
       "source": "llm",
-      "reason": "明确采用被引方法（ASL）且未提及改动，属于 method_adopt；同时指出其有效性，stance 为 positive。"
+      "reason": "句子明确表示采用被引工作（LASL [47]）的方法（Asymmetric Loss）来监督多标签气味预测，未提及任何改进或扩展，因此判定为method_adopt。"
     },
     {
       "id": "G030",
-      "gold_category": "comparison",
-      "pred_category": "result_positive",
+      "gold_category": "method_adopt",
+      "pred_category": "unclear",
       "gold_labels": {
         "object": "method",
-        "function": "compare",
+        "function": "use",
         "stance": "neutral"
       },
       "pred_labels": {
-        "object": "result",
-        "function": "use",
-        "stance": "positive"
+        "object": "none",
+        "function": "background",
+        "stance": "unclear"
       },
       "source": "llm",
-      "reason": "句子提到展示ChemDFM-v2.0-14B的代表性结果，属于引用其结果，且未明确批评，故stance为positive。"
+      "reason": "句子仅说明代表性结果展示于某模型，未明确采用、比较或评价该模型，且无实验动词，故判为背景且立场不明。"
     },
     {
-      "id": "G031",
-      "gold_category": "method_extend",
-      "pred_category": "method_adopt",
-      "gold_labels": {
-        "object": "method",
-        "function": "extend",
-        "stance": "positive"
-      },
-      "pred_labels": {
-        "object": "method",
-        "function": "use",
-        "stance": "positive"
-      },
-      "source": "llm",
-      "reason": "明确采用被引模型作为基础模型，未提及改进，属于方法采用；同时正面评价其性能，stance为positive。"
-    },
-    {
-      "id": "G034",
+      "id": "G033",
       "gold_category": "comparison",
       "pred_category": "unclear",
       "gold_labels": {
@@ -294,8 +345,93 @@
         "function": "background",
         "stance": "unclear"
       },
+      "source": "llm_fallback",
+      "reason": "待判定引用句为表格数据，无完整谓语动词，无法判断引用关系，按规则7判为unclear；短引为表格片段，不构成完整句子，quote_complete=false。"
+    },
+    {
+      "id": "G034",
+      "gold_category": "data_reuse",
+      "pred_category": "unclear",
+      "gold_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "pred_labels": {
+        "object": "none",
+        "function": "background",
+        "stance": "unclear"
+      },
       "source": "llm",
-      "reason": "该引用句是表格标题，没有谓语动词，无法判断具体的引用关系，因此按规则7判为unclear。"
+      "reason": "该句为表格标题，无谓语动词，仅说明表格内容，未涉及对目标论文的具体引用、采用或比较，故按规则7判为unclear。"
+    },
+    {
+      "id": "G038",
+      "gold_category": "negative",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "method",
+        "function": "compare",
+        "stance": "negative"
+      },
+      "pred_labels": {
+        "object": "result",
+        "function": "background",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "句子评价了Chen et al. (2020)方法的效果（性能相对较高），但未采用其方法或数据，也未进行比较，属于对结果的正面评价，故object=result, function=background, stance=positive。"
+    },
+    {
+      "id": "G039",
+      "gold_category": "method_extend",
+      "pred_category": "result_positive",
+      "gold_labels": {
+        "object": "data",
+        "function": "extend",
+        "stance": "positive"
+      },
+      "pred_labels": {
+        "object": "data",
+        "function": "extend",
+        "stance": "positive"
+      },
+      "source": "llm",
+      "reason": "句子明确表示对WebSRC基准的扩展，属于数据层面的改进，因此object=data，function=extend。由于是扩展且强调更真实和挑战性，stance为positive。短引为不完整分句，但已包含被引工作，故quote_complete=false。"
+    },
+    {
+      "id": "G042",
+      "gold_category": "negative",
+      "pred_category": "background",
+      "gold_labels": {
+        "object": "data",
+        "function": "background",
+        "stance": "negative"
+      },
+      "pred_labels": {
+        "object": "data",
+        "function": "background",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "句子客观介绍SciEval和ClimateQA作为领域特定基准的用途，没有采用或比较动作，符合规则9。"
+    },
+    {
+      "id": "G045",
+      "gold_category": "negative",
+      "pred_category": "data_reuse",
+      "gold_labels": {
+        "object": "method",
+        "function": "background",
+        "stance": "negative"
+      },
+      "pred_labels": {
+        "object": "data",
+        "function": "use",
+        "stance": "neutral"
+      },
+      "source": "llm",
+      "reason": "目标论文Yu et al. (2018)的Spider数据集被用作评测基准，句子提及在Spider hold-out test set上的执行准确率，属于使用其数据集进行评测，因此判定为data_reuse。"
     }
   ]
 }

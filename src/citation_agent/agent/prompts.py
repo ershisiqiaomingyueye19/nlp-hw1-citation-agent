@@ -6,7 +6,7 @@ from ..schemas import ContextBundle
 
 # 修改提示词或输出契约时递增；写入 run_meta 与证据条目，避免把不同版本的
 # 缓存判定混作同一口径。
-PROMPT_VERSION = "2026-12-17.2"
+PROMPT_VERSION = "2026-12-18.3"
 
 CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要解释。
 给定章节标题与引用上下文，标注三个维度：
@@ -49,6 +49,12 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 12. 短引 quote 必须是完整、可独立阅读的句子或完整分句，必须包含被引工作或明确指代
     （their method / this model / 作者-年份），不得用省略号，不得在表格、页边界或半句处截断。
     若原文句子本身跨行跨页，尽量复制完整句；无法确定时 quote_complete=false 并说明原因。
+13. 判定对象只有一篇：题面给出的【目标论文】。句子里出现的其他系统、模型、数据集都不是判定对象。
+    典型错法：句子在夸另一个系统（"ScreenAI achieved state-of-the-art results in … such as WebSRC"），
+    目标论文只是作为任务名/基准名出现 → 不得判 result_positive。目标被当作评测集或基准使用 →
+    object=data, function=use（data_reuse）；句子里同时有对照动作、目标是被比下去的一方 → comparison。
+14. 一句并排引多篇时，短引必须覆盖指向【目标论文】的那个分句；只摘到另一篇的分句 → 判 unclear，
+    并说明"短引指向另一篇"。
 
 输出还须包含：
 - cited_object: method / data / result / setup / background / none（短引中被引工作的角色）
@@ -93,7 +99,12 @@ IDENTITY_SYSTEM = """你是学术身份核验员。只根据给定来源判断�
 
 
 def classify_user_prompt(bundle: ContextBundle) -> str:
+    head = ""
+    hint = (getattr(bundle, "target_hint", "") or "").strip()
+    if hint:
+        head = f"【目标论文】{hint}\n（本条只判这句话与目标论文的关系；句子里其他系统不是判定对象）\n"
     return (
+        f"{head}"
         f"章节标题：{bundle.point.section_title or '（未知）'}\n"
         f"窗口档位：{bundle.used_level}\n"
         f"上下文：\n{bundle.text}\n\n"
@@ -101,5 +112,6 @@ def classify_user_prompt(bundle: ContextBundle) -> str:
     )
 
 
-def review_user_prompt(quote: str, conclusion: str, context: str) -> str:
-    return f"结论：{conclusion}\n短引：{quote}\n上下文：\n{context}"
+def review_user_prompt(quote: str, conclusion: str, context: str, target: str = "") -> str:
+    head = f"目标论文：{target}\n" if target else ""
+    return f"{head}结论：{conclusion}\n短引：{quote}\n上下文：\n{context}"

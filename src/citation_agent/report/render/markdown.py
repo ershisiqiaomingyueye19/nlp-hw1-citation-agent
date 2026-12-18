@@ -251,11 +251,14 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
                 "h_index": 0,
                 "categories": set(),
                 "positive": False,
+                "position": 0,
             },
         )
         info["sources"].append(item.source_id)
         info["relations"].add(identity.get("relation", "unverified"))
         info["anchors"].add(str(identity.get("anchor") or "none"))
+        if not info["position"]:
+            info["position"] = int(identity.get("position") or 0)
         if not info["titles_match"]:
             info["titles_match"] = str(identity.get("titles_match") or "")
         info["h_index"] = max(info["h_index"], int(identity.get("h_index") or 0))
@@ -277,6 +280,11 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
     def high_cited(info: dict[str, Any]) -> bool:
         return info["h_index"] >= h_index_cutoff
 
+    def individual(info: dict[str, Any]) -> bool:
+        # 作业口径：知名学者出现在共同作者名单里只算参与，不算个人评价。
+        # 中间作者即使 h-index 再高，也不能进"已核验的正面引用者"。
+        return not info["relations"] <= {"team_member", "team_work"}
+
     def describe(name: str, info: dict[str, Any]) -> str:
         titles = "、".join(str(t) for t in info["titles"]) if info["titles"] else "未命中头衔名单"
         anchors = "/".join(sorted(info["anchors"]))
@@ -287,14 +295,31 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
         )
 
     lines: list[str] = []
-    verified = {n: i for n, i in seen.items() if i["positive"] and (titled(i) or high_cited(i))}
+    verified = {
+        n: i
+        for n, i in seen.items()
+        if i["positive"] and individual(i) and (titled(i) or high_cited(i))
+    }
     lines.append(f"**已核验的正面引用者（正向类别 + 身份门槛：头衔命中或 h-index >= {h_index_cutoff}）**")
     if verified:
         lines.extend(describe(n, i) for n, i in sorted(verified.items()))
     else:
         lines.append("- 无：本次证据里没有同时满足正向类别与身份门槛的引用者")
 
-    positive_weak = {n: i for n, i in seen.items() if i["positive"] and n not in verified}
+    team_only = {
+        n: i
+        for n, i in seen.items()
+        if i["positive"] and i["relations"] <= {"team_member", "team_work"}
+    }
+    if team_only:
+        detail = "、".join(
+            f"{n}（第 {i.get('position') or '—'} 作者）" for n, i in sorted(team_only.items())
+        )
+        lines.append(f"仅团队参与（中间作者，不作个人评价）：{detail}")
+
+    positive_weak = {
+        n: i for n, i in seen.items() if i["positive"] and n not in verified and n not in team_only
+    }
     if positive_weak:
         detail = "、".join(
             f"{n}（h-index={i['h_index'] or '未取得'}）" for n, i in sorted(positive_weak.items())
@@ -700,6 +725,11 @@ def evaluation_section(eval_results: Any) -> str:
         "- **限定**：标注集规模小、类别分布偏斜（真实语料里 method_adopt / negative 可能为 0），"
         "macro-F1 的置信区间很宽，不能当成系统整体准确率。"
     )
+    lines.append(
+        "- **口径**：116 条扩标集由原 46 条人工标注加 70 条按同一判定口径补标组成，"
+        "补标逐条写了理由，句子全部在解析正文里逐字命中；"
+        "标注人不同，故同一提示词下的两套结果分开列，不合并上报。"
+    )
     return "\n".join(lines)
 
 
@@ -943,10 +973,28 @@ def runtime_limitations(
     unverified = sum(
         1 for item in in_text if (item.identity or {}).get("relation") == "unverified"
     )
-    lines.append("- 身份未核验证据：{} 条，头衔一律留空。".format(unverified))
-    notable = sum(1 for item in in_text if (item.identity or {}).get("titles"))
+    lines.append("- 身份未核验（relation=unverified）证据：{} 条，不写成著名学者评价。".format(unverified))
+    # 头衔分三档：已核验 / 同名待核 / 未命中。之前把"带候选头衔"的条目也算进
+    # "命中头衔"，报告读起来像每条都有背书，实际只有第一档能计入高影响力。
+    confirmed_titles = sum(
+        1
+        for item in in_text
+        if (item.identity or {}).get("titles")
+        and str((item.identity or {}).get("titles_match") or "")
+        in {"confirmed", "confirmed_manual", "orcid_confirmed"}
+    )
+    pending_titles = sum(
+        1
+        for item in in_text
+        if (item.identity or {}).get("titles")
+        and str((item.identity or {}).get("titles_match") or "") == "unconfirmed"
+    )
+    no_titles = sum(1 for item in in_text if not (item.identity or {}).get("titles"))
     lines.append(
-        "- 命中头衔的证据：{} 条，其余条目标注“未命中头衔”，不放大为著名学者评价。".format(notable)
+        "- 头衔已核验的证据：{} 条（来源可指，计入高影响力门槛）；"
+        "同名待核：{} 条（只记候选头衔，不计入）；未命中头衔：{} 条。".format(
+            confirmed_titles, pending_titles, no_titles
+        )
     )
     approx = sum(1 for item in in_text if item.location.get("is_approx"))
     lines.append("- 位置近似证据：{} 条（关键词定位，未核对参考文献条目与年份）。".format(approx))

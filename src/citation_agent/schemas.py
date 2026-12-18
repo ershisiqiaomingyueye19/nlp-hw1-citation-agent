@@ -200,6 +200,9 @@ class ContextBundle:
     windows: dict[str, str]
     used_level: str
     text: str
+    # 目标论文身份（标题/作者/年份/出处）。判定必须知道"这句话在说哪篇"，
+    # 否则同一句里并排引用的另一篇系统会被当成本文对目标的评价（E207）。
+    target_hint: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

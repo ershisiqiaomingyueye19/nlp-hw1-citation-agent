@@ -6,12 +6,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 from ...fulltext.anchor import _looks_like_table
 from ...fulltext.context import build_context
 from ...ingestion.budget import BudgetExceeded
-from ...judgment.classifier import POSITIVE_CATEGORIES, classify
+from ...judgment.classifier import POSITIVE_CATEGORIES, classify, demote_cited_work_description
 from ...judgment.identity import (
     ExternalAuthor,
     IdentityResult,
@@ -46,6 +47,54 @@ def _note_once(record_fn: Any, key: str, **kwargs: Any) -> None:
         return
     _LIMIT_NOTED.add(key)
     record_fn(**kwargs)
+
+
+def _note_benchmark_demotion(
+    judgment: Any, source: Any, point: Any, record_fn: Any
+) -> None:
+    """把"目标只当基准"的改判写进决策流水，报告里能看出改判触发点。"""
+    if record_fn is None or "只作为基准" not in str(getattr(judgment, "reason", "")):
+        return
+    record_fn(
+        trigger="目标论文只作为基准出现",
+        observation=f"{source.source_id}：{(point.sentence or '')[:70]}",
+        action="不把第三方系统的成绩记成对目标论文的正面评价，改判 data_reuse",
+        before="result_positive",
+        after="data_reuse",
+        phase="judge",
+    )
+
+
+def _target_hint(target: Any) -> str:
+    """目标论文身份：判定必须知道"这句话在说哪篇"。"""
+    title = str(getattr(target, "title", "") or "").strip()
+    if not title:
+        return ""
+    authors = getattr(target, "authors", None) or []
+    names = [str(a).strip() for a in authors[:3] if str(a).strip()]
+    year = getattr(target, "year", None) or ""
+    venue = str(getattr(target, "venue", "") or "").strip()
+    parts = [f"《{title}》"]
+    if names:
+        parts.append("作者 " + "、".join(n for n in names if n))
+    if year:
+        parts.append(str(year))
+    if venue:
+        parts.append(venue)
+    return "，".join(parts)
+
+
+def _target_terms(target: Any) -> list[str]:
+    """短引里可能出现的目标论文指称：完整标题，以及标题里的专名片段。"""
+    title = str(getattr(target, "title", "") or "").strip()
+    if not title:
+        return []
+    terms = [title]
+    for chunk in re.split(r"[：:—–\-–,;()\[\]]", title):
+        chunk = chunk.strip()
+        if len(chunk) >= 4 and chunk.lower() != title.lower():
+            terms.append(chunk)
+    return terms[:4]
 
 
 # 同一批施引文献里作者名重复率很高（尤其通讯作者与常见姓名）。
@@ -389,14 +438,19 @@ def stage_judge_point(
     )
     require_quote_complete = bool(config.get("judgment.require_quote_complete", True)) if config else True
     level: int | str = config.get("judgment.default_window", 1) if config else 1
+    hint = _target_hint(target)
+    terms = _target_terms(target)
     bundle = build_context(document, point, level)
+    bundle.target_hint = hint
     judgment = classify(
         bundle,
         llm,
         verify_text=document_text,
         vote_samples=vote_samples,
         positive_vote_samples=positive_vote_samples,
+        target_terms=terms,
     )
+    _note_benchmark_demotion(judgment, source, point, record_fn)
 
     while judgment.category == "unclear":
         next_level = policy.next_window(level) if policy else None
@@ -413,13 +467,16 @@ def stage_judge_point(
             )
         level = next_level
         bundle = build_context(document, point, level)
+        bundle.target_hint = hint
         judgment = classify(
             bundle,
             llm,
             verify_text=document_text,
             vote_samples=vote_samples,
             positive_vote_samples=positive_vote_samples,
+            target_terms=terms,
         )
+        _note_benchmark_demotion(judgment, source, point, record_fn)
 
     judgment = apply_review(
         judgment,
@@ -536,6 +593,18 @@ def stage_judge_point(
                     after="unclear",
                     phase="judge",
                 )
+
+    # 主语规则：描述被引论文自身的句子不算"本文采用/扩展"。
+    # 放在短引补全之后，规则看到的是完整原句；只改类别，短引与标签原样留档。
+    if demote_cited_work_description(judgment) and record_fn is not None:
+        record_fn(
+            trigger="正向类别主语是被引论文",
+            observation=f"{source.source_id}：{judgment.quote[:80]}",
+            action="改判 background：该句在介绍被引论文自己的工作，不是本文的采用或扩展",
+            before=str(judgment.extra.get("subject_rule_from", "method_*")),
+            after="background（保留在证据表与复核表）",
+            phase="judge",
+        )
 
     # 身份核验：单次调用（缺陷 3 修复）
     if identity_result is None:

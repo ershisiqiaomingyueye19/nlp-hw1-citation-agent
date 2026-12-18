@@ -223,10 +223,13 @@ fulltext:
 report:
   template: src/citation_agent/report/render/template.md
   title: 陈露副教授代表作引用影响力调研报告
-  # 报告评测节并排展示：第一个为主集（真实 PDF 语境），第二个是模板自造集，只作管线自检。
+  # 报告评测节并排展示：前两条是 116 条扩标集（LLM 为主集，关键词基线作对照），
+  # 后两条是原 46 条人工集，用于看扩标前后口径是否漂移。
   # 路径指向 examples/ 下的副本——outputs/ 被 .gitignore 排除，只留 outputs 路径的话，
   # 换台机器 clone 后报告第六节会静默消失。
   eval_reports:
+    - examples/eval/eval_pdf_gold_plus/eval_report_llm.json
+    - examples/eval/eval_pdf_gold_plus/eval_report.json
     - examples/eval/eval_pdf_gold/eval_report_llm.json
     - examples/eval/eval_pdf_gold/eval_report.json
   # 消融与对照（加分项 3）：由 evaluate --ablations 生成，存在即渲染进报告

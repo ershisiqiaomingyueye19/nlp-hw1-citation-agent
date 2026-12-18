@@ -1,0 +1,352 @@
+[
+ {
+  "id": "W001",
+  "source_id": "src-065ef27c32d3122ab1ebb6f7",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W003",
+  "source_id": "src-08a98240fc44c7b93b5893aa",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W004",
+  "source_id": "src-08f9f77ac64f8a5ed5a76a02",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W005",
+  "source_id": "src-0c12178e8c64f8d58c1f08d9",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W006",
+  "source_id": "src-0db366aec5a8407425e7538c",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W007",
+  "source_id": "src-11541428c10cc401f3326082",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W008",
+  "source_id": "src-1d2e11f287bcade2fa494090",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W010",
+  "source_id": "src-1dc9a4ef83b471414898d9b6",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W011",
+  "source_id": "src-24866e4fcc6fc7936d79871e",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W012",
+  "source_id": "src-2682c894201d2cae8e3de9a9",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W013",
+  "source_id": "src-2a5ca43e32de20acb0024dff",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W014",
+  "source_id": "src-2ae70ec39b9ad8685c9a110d",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W015",
+  "source_id": "src-33ab156dcbf3193475bbce6d",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W016",
+  "source_id": "src-425bb804db7dfe4dc7cc6d0f",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W017",
+  "source_id": "src-43eea5e1f02d67bf851d1ee2",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W018",
+  "source_id": "src-477e5d0f108d6b1770785f6d",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W019",
+  "source_id": "src-4910b81582a5e40c3bbd3db1",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W020",
+  "source_id": "src-564e9cc6d17b5e3a02ead47e",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W021",
+  "source_id": "src-57a93e9fbb3ade8a09cd36e9",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W022",
+  "source_id": "src-5a29dac2c026eb6876ec8bbd",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W023",
+  "source_id": "src-6242592fc5de36b76dbe2e74",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W024",
+  "source_id": "src-64190bae15e81502fb0efa67",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W025",
+  "source_id": "src-64190bae15e81502fb0efa67",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W026",
+  "source_id": "src-655a274bf76e12c2274ef193",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W027",
+  "source_id": "src-65f8516b0e8ab984d611f950",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W028",
+  "source_id": "src-6cad4ace720105a7f4e70688",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W029",
+  "source_id": "src-6d15479b316790c1d8b4f32c",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W030",
+  "source_id": "src-74e70cbb4f89de94a28efef3",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W031",
+  "source_id": "src-780ba104a374c8ac00802a08",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W032",
+  "source_id": "src-7963b6d789fcea5b557b5ce2",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W033",
+  "source_id": "src-7e38b02d2aa7985af7d590b8",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W034",
+  "source_id": "src-7e8f17586353fa9d8945d6b3",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W035",
+  "source_id": "src-7f049f6bac95157dbd469eea",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W036",
+  "source_id": "src-7f049f6bac95157dbd469eea",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W037",
+  "source_id": "src-86a98b9d048a1748fda561d1",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W038",
+  "source_id": "src-890bf20666ff0b391b35d19f",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W039",
+  "source_id": "src-8c07f068ef45e96e606c93e6",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W040",
+  "source_id": "src-938f5c90fe7a8cb443deba63",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W041",
+  "source_id": "src-9b9cffd8518139d7b0d68ed5",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W042",
+  "source_id": "src-9ce0e880772c6251aeac797b",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W043",
+  "source_id": "src-9ce0e880772c6251aeac797b",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W044",
+  "source_id": "src-a645b71be29a8a08b0a621be",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W045",
+  "source_id": "src-a837b298cb7a53d98f749de8",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W046",
+  "source_id": "src-a980c1206387d85b74e4b204",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W047",
+  "source_id": "src-ae60d831903bff66813eff9c",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W048",
+  "source_id": "src-ae60d831903bff66813eff9c",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W049",
+  "source_id": "src-aed599cab51c145d8aa71bbb",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W050",
+  "source_id": "src-b20c289ca73125b4c281a6b9",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W051",
+  "source_id": "src-b20c289ca73125b4c281a6b9",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W052",
+  "source_id": "src-be0396cb3833f31d2f0b6dea",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W053",
+  "source_id": "src-c1b39f0c7a88e9d7fe1506b2",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W054",
+  "source_id": "src-caa96505f5ef694d9e2c2b99",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W055",
+  "source_id": "src-ccc908afd20386645bd1a8ea",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W056",
+  "source_id": "src-cd57d342c4d2968d85814bb5",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W057",
+  "source_id": "src-ce5ac99c414a1426cc64c36e",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W058",
+  "source_id": "src-d12bfed8c77af1b071803765",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W059",
+  "source_id": "src-d3368e734c436a5ec86a411e",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W060",
+  "source_id": "src-d4cc85ff7faa240eddb6c4b3",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W061",
+  "source_id": "src-d7d35fea006390bd63ccfd37",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W062",
+  "source_id": "src-d7fd76f608b545027d666ac6",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W063",
+  "source_id": "src-d7fd76f608b545027d666ac6",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W064",
+  "source_id": "src-e1c962ee28cb13fb03d8fc2c",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W065",
+  "source_id": "src-e916d684a7e90b070e7c9322",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W066",
+  "source_id": "src-e916d684a7e90b070e7c9322",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W067",
+  "source_id": "src-ee9105950fdb0d851708cfd5",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W068",
+  "source_id": "src-f54ab681a1d901e989dfb621",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W069",
+  "source_id": "src-f9d828dc32006e84abbab606",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W070",
+  "source_id": "src-fbfd5027526eda6ca7da4638",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W071",
+  "source_id": "src-fe7df1b505cff2dc87ca7247",
+  "sentence_in_parsed": true
+ },
+ {
+  "id": "W072",
+  "source_id": "src-ffe4fb9ed3dfad2cb0645a13",
+  "sentence_in_parsed": true
+ }
+]
