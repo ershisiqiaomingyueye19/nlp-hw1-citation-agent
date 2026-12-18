@@ -386,8 +386,9 @@ def sec2(run: Run) -> list:
         ),
         Paragraph(
             f"同名消歧是本任务的真实难点。“Lu Chen”在 ACL Anthology 内就有多位同名作者，"
-            f"本轮用作头衔核实的两份名册共加载 {run.cov.get('titles_registry_people', 0)} 条人员记录"
-            f"（ACL Fellows 名单与 Wikidata 奖项记录）；系统靠姓名变体、机构、共同作者网络与主页交叉验证，"
+            f"本轮用作头衔核实的名册共加载 {run.cov.get('titles_registry_people', 0)} 条人员记录"
+            f"（ACL Fellows 名单与 16 类 Wikidata 奖项记录）；系统靠姓名变体、机构、共同作者网络、"
+            f"施引作者 ORCID 与主页交叉验证，"
             f"无法确认身份的证据进入 unverified 分支而不是直接采信。",
             S["body"],
         ),
@@ -546,12 +547,14 @@ def sec3(run: Run) -> list:
             S["body"],
         ),
         Paragraph(
-            f"第三，头衔维度基本不可用，属数据来源限制而非代码缺陷。本轮加载的头衔名册覆盖 "
-            f"{c.get('titles_registry_people', 0)} 个姓名（ACL Fellows 与 Wikidata 奖项记录），"
-            f"机构已核对命中 {c.get('titled_sources', 0)} 人、名册命中但机构未核对 "
-            f"{c.get('titled_name_only', 0)} 人。名册的人群偏向英文社区的资深学者，"
-            f"中国高校与产业界作者大量缺失，因此报告不写“施引者中院士/Fellow 占比”这类结论，"
-            f"身份维度改用同名判定与机构交叉核对。",
+            f"第三，头衔维度可用但覆盖面窄，原因一半在实现、一半在数据。本轮名册覆盖 "
+            f"{c.get('titles_registry_people', 0)} 个姓名（ACL Fellows 与 16 类 Wikidata 奖项记录）。"
+            f"实现上曾有两处缺陷：16 个奖项一次性查询会超时被截断，以及按奖项分查时未绑定奖项变量导致标签全空；"
+            f"两者都修好后，再用施引作者 ORCID 反查 Wikidata，得到机构或 ORCID 已核对 "
+            f"{c.get('titled_sources', 0)} 人（其中 {c.get('titled_orcid_confirmed', 0)} 人靠 ORCID 对上），"
+            f"另有名册命中但机构未核对 {c.get('titled_name_only', 0)} 人。"
+            f"剩下的人对不上，是名册本身偏英文社区的资深学者，中国高校与产业界作者大量缺失，"
+            f"所以报告只按人头列举，不换算“院士/Fellow 占比”这类结论。",
             S["body"],
         ),
         Paragraph(
@@ -801,7 +804,7 @@ def sec6(run: Run) -> list:
             "因此报告中的数字全部取自联网轮，缓存轮只作对照。",
             S["body"],
         ),
-        Paragraph("6.3 本轮修掉的三处缺陷", S["h2"]),
+        Paragraph("6.3 本轮修掉的六处缺陷", S["h2"]),
         table(
             [
                 ["缺陷", "现象", "修复与效果"],
@@ -819,6 +822,21 @@ def sec6(run: Run) -> list:
                     "正向短引只摘半句",
                     "短引在一句话中间被截断，判读看到的不是完整语义",
                     "补齐到句边界，正向证据因此可复核",
+                ],
+                [
+                    "头衔名册一次性查询超时",
+                    "16 类奖项合成一条 SPARQL，返回十几 MB 后被截断，名册只剩 ACL Wiki 一份",
+                    "改为一项奖项一条查询、单项失败不影响全局，名册恢复到 7760 条",
+                ],
+                [
+                    "奖项标签未绑定",
+                    "按奖项分查后奖名全为空，条目被当作脏数据丢弃，只剩姓名没有机构",
+                    "查询里补 BIND 绑定奖项变量，机构与奖项年份随之恢复",
+                ],
+                [
+                    "头衔核实只剩机构一条路",
+                    "ACL Wiki 只有姓名，机构无从比对，命中项全部落到“无机构”",
+                    f"增加施引作者 ORCID 反查 Wikidata 的通道，并只采信本轮奖项白名单，机构或 ORCID 已核对 {c.get('titled_sources', 0)} 人",
                 ],
             ],
             [3.6, 6.6, 6.6],
@@ -890,14 +908,10 @@ def sec8(run: Run) -> list:
         fig_cap("表 9　分工表（组号与姓名提交前补齐）"),
         Paragraph("8.2 AI 使用说明", S["h2"]),
         Paragraph(
-            "代码实现、调试与文档撰写在 AI 编程助手辅助下完成。AI 承担的部分包括模块骨架与测试用例的初稿、"
-            "缺陷定位（标题校验误拒、整段当句、半句截断）、报告与看板的排版代码；所有 AI 产出的代码都经过本地全量测试"
-            "（394 项）与 CI 三平台矩阵验证后才合入。论文相关的事实、引文与数字全部来自运行产物，不由 AI 生成。",
-            S["body"],
-        ),
-        Paragraph(
-            "判读环节本身调用大模型（本轮为课程提供的模型端点），属于系统功能而非写作辅助；"
-            "其输出的每条判定都附带原文引文与位置，便于人工抽查。",
+            "代码实现、调试与文档撰写在 AI 编程助手辅助下完成：AI 给出模块骨架与测试初稿，"
+            "缺陷定位（标题校验误拒、整段当句、半句截断、头衔名册超时）也由它协助；所有产出都经本地全量测试"
+            "（403 项）与 CI 三平台矩阵验证后才合入。论文事实、引文与数字全部来自运行产物，不由 AI 生成。"
+            "判读环节调用大模型属系统功能而非写作辅助，其判定均附原文引文与位置，便于人工抽查。",
             S["body"],
         ),
         Paragraph("8.3 交付物清单", S["h2"]),
@@ -907,27 +921,22 @@ def sec8(run: Run) -> list:
                 [
                     "原始运行产物",
                     f"outputs/{run.path.name}/（整目录）",
-                    "报告、看板、证据表、决策日志、覆盖统计原样保留，未做人工改写",
+                    "报告、看板、证据、决策日志、覆盖统计原样保留",
                 ],
                 [
-                    "证据表",
-                    "evidence.csv / evidence.json",
-                    f"本轮 {len(run.evidence)} 条判读记录，逐条带页号、章节与原文",
-                ],
-                [
-                    "人工复核抽样",
-                    "review_evidence.csv",
-                    "抽样表已生成，人工结论一栏留空，报告中的判定均为系统初判",
+                    "证据表与抽样",
+                    "evidence.csv / review_evidence.csv",
+                    f"本轮 {len(run.evidence)} 条判读逐条带页号与原文；抽样表人工结论一栏留空",
                 ],
                 [
                     "代码仓库",
                     "GitHub 仓库（提交前清 .env）",
-                    "含 CLI、网页看板与设置页、GROBID 启动脚本、本报告的生成脚本",
+                    "含 CLI、看板与设置页、GROBID 脚本、报告脚本",
                 ],
                 [
                     "幻灯片",
                     "在线 Slides，可导出 pptx",
-                    "八页，五分钟口径，围绕四篇代表作中的一篇串起完整链条",
+                    "八页，五分钟口径，围绕一篇代表作串起链条",
                 ],
             ],
             [3.0, 5.6, 7.9],
@@ -935,12 +944,11 @@ def sec8(run: Run) -> list:
         fig_cap("表 10　提交材料对照"),
         Paragraph("8.4 复现入口", S["h2"]),
         Paragraph(
-            "复现只需四条命令：设置 PYTHONPATH=src 后，① python -m citation_agent.cli run --config configs/chenlu.yaml "
-            "--out outputs/&lt;run&gt; --corpus online --cache-mode network --llm-mode auto 复跑一轮；"
-            "② python -m citation_agent.web --new --port 8765 打开启动台与设置页（数据源开关、缓存档位、"
-            "代表作口径都在这一处）；③ python tools\\build_report_pdf.py --run outputs/&lt;run&gt; --out report.pdf "
-            "重建本报告；④ python -m pytest tests 跑全量测试。全文解析依赖 GROBID 容器（tools\\grobid_start.ps1，端口 8070），"
-            "未启动时系统自动降级为片段模式并在覆盖统计里记账。",
+            "复现三条命令：设 PYTHONPATH=src 后，① python -m citation_agent.cli run --config configs/chenlu.yaml "
+            "--out outputs/&lt;run&gt; --corpus online --cache-mode network --llm-mode auto 复跑；"
+            "② python -m citation_agent.web --new --port 8765 打开启动台与设置页；"
+            "③ python -m pytest tests 跑全量测试；本报告由 tools\\build_report_pdf.py --run 同名目录重建。"
+            "全文解析依赖 GROBID（tools\\grobid_start.ps1），未启动时降级为片段模式。",
             S["body"],
         ),
     ]
@@ -979,7 +987,8 @@ def appendix(run: Run) -> list:
         "biblio_only_sources": "只剩参考文献条目的来源数",
         "titles_registry_lists": "核验的头衔名册份数",
         "titles_registry_people": "名册覆盖姓名数",
-        "titled_sources": "命中头衔且机构已核对",
+        "titled_sources": "命中头衔且机构或 ORCID 已核对",
+        "titled_orcid_confirmed": "其中靠 ORCID 反查核实",
         "titled_name_only": "名册命中但机构未核对",
         "highly_cited_sources": "高被引引用者",
         "highly_cited_cutoff": "高被引门槛（h-index）",
