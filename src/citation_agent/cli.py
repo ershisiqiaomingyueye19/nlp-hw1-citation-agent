@@ -25,9 +25,11 @@ from .judgment.evaluation import (
     run_ablations,
     write_evaluation,
 )
+from .paths import resolve
 from .report.validate import validate_report
 from .schemas import EvidenceItem
 from .utils.env import load_env
+from .utils.progress import Progress
 
 # 只探“能不能连通”，不指向任何真实论文/作者/ORCID。
 # 带实体 ID 的探针一旦那篇论文下架就会被误读成“数据源挂了”，也会把某篇具体论文写进代码。
@@ -170,7 +172,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
     _apply_selection_overrides(agent, args)
     profile = agent.config.get("scholar", {})
     print(f"目标学者：{profile.get('name', '')}（{profile.get('affiliation', '未填机构')}）", file=sys.stderr)
-    meta = agent.run(replay=args.replay)
+    try:
+        meta = agent.run(replay=args.replay)
+    except BaseException as exc:  # noqa: BLE001 - 只为把失败写进 progress.json，异常照旧抛出
+        # 进度快照停在中途会让页面显示成"还在 40%"，这里明确落一条中止状态。
+        try:
+            Progress(agent.output_dir).fail(f"{type(exc).__name__}: {exc}")
+        except Exception:  # noqa: BLE001 - 写进度失败不遮挡真实错误
+            pass
+        raise
     print(json.dumps(
         {
             "output_dir": str(agent.output_dir),
@@ -484,10 +494,11 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
     """
     parser.add_argument(
         "--cache-mode",
-        choices=["network", "prefer-cache", "cache-only", "off"],
+        choices=["network", "fresh", "prefer-cache", "cache-only", "off"],
         default=None,
         help=(
-            "network=联网优先，失败时才用过期缓存兜底（默认）；"
+            "network=联网优先，已有快照直接复用、失败才兜底（默认）；"
+            "fresh=不复用任何已有快照，全部重抓（要证明'这次真抓了'时用）；"
             "prefer-cache=命中未过期缓存就不联网；"
             "cache-only=一个请求都不发，只用缓存（演示断网用，会写进报告局限）；"
             "off=不读不写缓存，纯联网"
@@ -656,6 +667,68 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
     if missing_required:
         print("仍有必填项缺失: " + "、".join(missing_required), file=sys.stderr)
         return 1
+    return 0
+
+
+def _cmd_library(args: argparse.Namespace) -> int:
+    """全文库治理：按学者/年份看存量，按天或体积清掉冷门篇目，导出清单。"""
+    from .fulltext import library
+
+    config = load_config(args.config)
+    root = Path(args.dir) if args.dir else resolve(config.get("fulltext.download_dir", "data/fulltext"))
+    if args.backfill_run:
+        result = library.backfill_from_run(root, args.backfill_run)
+        if result["updated"]:
+            print(f"已从 {args.backfill_run} 补写 {result['updated']} 篇元数据")
+        else:
+            print(f"没有可补写的条目：{result['skipped'] or '该运行里没有对应的全文'}")
+    if args.export:
+        path = library.export_csv(root, args.export)
+        print(f"已导出清单 {path}")
+    if args.prune_mb is not None or args.prune_days is not None:
+        result = library.prune(
+            root,
+            max_mb=args.prune_mb,
+            older_than_days=args.prune_days,
+            scholar=args.scholar or None,
+            dry_run=args.dry_run,
+        )
+        verb = "将清理" if result["dry_run"] else "已清理"
+        print(
+            f"{verb} {result['items']} 篇 / {result['files']} 个文件，"
+            f"释放 {result['mb']} MB；剩余 {result['left_mb']} MB"
+        )
+        if result["sample"]:
+            print("样例: " + "，".join(result["sample"]))
+        if result["dry_run"]:
+            print("这是预演，没有删除任何文件；去掉 --dry-run 才真正清理。")
+    if args.prune_orphans:
+        result = library.prune_orphans(root, min_age_days=args.orphan_min_days, dry_run=args.dry_run)
+        verb = "将清理" if result["dry_run"] else "已清理"
+        print(f"{verb}孤立解析缓存 {result['files']} 个文件，释放 {result['mb']} MB")
+    if args.list is not None:
+        rows = library.entries(root, check_parsed=True)[: args.list or None]
+        if not rows:
+            print("全文库是空的")
+        for row in rows:
+            print(
+                f"{library._fmt_time(row.get('last_used')) or '未知':>10}  "
+                f"{row['bytes'] / 1024 / 1024:6.1f} MB  "
+                f"{'TEI' if row.get('tei') else '---'}  "
+                f"{'P' if row.get('parsed') else '-'}  "
+                f"{row['scholar'] or '_root':<12} {row['source_id']}  {(row.get('title') or '')[:56]}"
+            )
+    stats = library.stats(root)
+    print(f"全文库: {stats['dir']}")
+    print(
+        f"篇数 {stats['items']}，体积 {stats['mb']} MB；"
+        f"有 TEI {stats['with_tei']} 篇，已解析 {stats['parsed']} 篇，有元数据 {stats['with_meta']} 篇"
+    )
+    if stats["by_scholar"]:
+        print("按学者: " + "，".join(f"{k}={v['files']}篇/{v['mb']}MB" for k, v in stats["by_scholar"].items()))
+    if stats["by_decade"]:
+        print("按年份: " + "，".join(f"{k}={v}篇" for k, v in stats["by_decade"].items()))
+    print("清理看的是「最近使用时间」而不是文件 mtime：被复用的旧 PDF 不会被误判成冷门。")
     return 0
 
 
@@ -841,6 +914,39 @@ def main(argv: list[str] | None = None) -> int:
         help="把整个缓存打成 zip（给目录则自动命名），便于清理前备份或换机复查",
     )
     cache_parser.set_defaults(func=_cmd_cache)
+
+    library_parser = sub.add_parser(
+        "library", help="全文库治理：按学者/年份看存量、列出篇目、导出清单、按天数或体积清理"
+    )
+    library_parser.add_argument("--config", default="configs/chenlu.yaml")
+    library_parser.add_argument(
+        "--dir", default="", help="全文目录，默认取配置里的 fulltext.download_dir"
+    )
+    library_parser.add_argument(
+        "--list",
+        nargs="?",
+        type=int,
+        const=20,
+        default=None,
+        help="按最近使用时间列出篇目（可给条数，默认 20）",
+    )
+    library_parser.add_argument("--export", default="", help="把清单导出成 CSV")
+    library_parser.add_argument(
+        "--backfill-run", default="", help="用某次运行的 handoff.csv 给已有文件补标题/年份/DOI"
+    )
+    library_parser.add_argument("--prune-mb", type=float, default=None, help="把总体积裁到该上限（MB）")
+    library_parser.add_argument(
+        "--prune-days", type=float, default=None, help="清掉超过这么多天没用过的篇目"
+    )
+    library_parser.add_argument("--scholar", default="", help="只处理某个学者子目录")
+    library_parser.add_argument(
+        "--prune-orphans", action="store_true", help="清掉没有对应原文的解析缓存（版本升级后的残留）"
+    )
+    library_parser.add_argument(
+        "--orphan-min-days", type=float, default=1.0, help="孤立缓存至少放了几天才清（默认 1）"
+    )
+    library_parser.add_argument("--dry-run", action="store_true", help="只预演清理，不真的删文件")
+    library_parser.set_defaults(func=_cmd_library)
 
     eval_parser = sub.add_parser("evaluate", help="在人工标注集上评测判定质量（macro-F1）")
     eval_parser.add_argument("--gold", default="examples/eval/gold_pdf_contexts.jsonl")

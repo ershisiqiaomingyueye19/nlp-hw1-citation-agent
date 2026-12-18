@@ -106,13 +106,27 @@ def _rows(client, target: PaperRecord, options, start, end, policy=None, clariva
             yield "WOS", paper
 
 
-def collect_incoming(client, targets, options, profile, coverage, record, clarivate=None):
+def collect_incoming(client, targets, options, profile, coverage, record, clarivate=None, progress=None):
     start = options.get("citation_year_from", profile.year_from)
     end = options.get("citation_year_to", profile.year_to)
     policy = policy_from_options(options)
     observed = defaultdict(set)
     raw = []
-    for target in targets:
+    total_targets = len(targets)
+    if progress:
+        progress.stage(
+            "collect",
+            f"为 {total_targets} 篇代表作逐篇召回施引文献",
+            total=total_targets,
+            note="按站点限速串行放行，同一篇的多个版本先归一再计数",
+        )
+    for target_index, target in enumerate(targets):
+        if progress:
+            progress.tick(
+                f"正在召回：{target.title[:44]}（第 {target_index + 1}/{total_targets} 篇代表作）",
+                done=target_index,
+                total=total_targets,
+            )
         if client.stopped:
             break
         counts = Counter()
@@ -179,6 +193,15 @@ def collect_incoming(client, targets, options, profile, coverage, record, clariv
         scope["after_dedup"] = len(sources)
         scope["both"] = sum(len(s.observed_in) >= 2 for s in sources)
         pairs.append((target, sources))
+        if progress:
+            progress.advance(
+                1,
+                counters={
+                    "代表作": target_index + 1,
+                    "累计候选被引": len(raw),
+                    "累计独立来源": len({s.source_id for _, rows in pairs for s in rows}),
+                },
+            )
         if len(scope["in_scope_raw"]) < 2 or len(sources) < 20:
             record(
                 trigger="单源或施引材料不足",

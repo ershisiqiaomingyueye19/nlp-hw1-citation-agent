@@ -320,6 +320,7 @@ def fetch_registry_sources(
                 failed_awards: list[str] = []
                 for qid in award_qids:
                     try:
+                        live_before = getattr(http, "live_requests", 0)
                         payload = _fetch_json_with_retry(
                             http,
                             url,
@@ -332,7 +333,10 @@ def fetch_registry_sources(
                         continue
                     got.extend(rows)
                     per_award.append(f"{qid}:{len(rows)}")
-                    time.sleep(award_space)  # 端点有软速率限制，逐项间留空隙
+                    # 间隔是给端点的礼貌，不是给自己看的：这一条若来自缓存、
+                    # 根本没发请求，就不必再空等；真联网时照旧留空隙。
+                    if getattr(http, "live_requests", 0) > live_before:
+                        time.sleep(award_space)
                 entry["detail"] = (
                     f"按奖项 {len(per_award)}/{len(award_qids)} 份成功"
                     + (f"；失败 {', '.join(failed_awards)}" if failed_awards else "")

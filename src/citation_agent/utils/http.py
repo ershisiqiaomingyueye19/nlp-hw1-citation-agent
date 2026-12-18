@@ -213,7 +213,7 @@ class HttpClient:
         self, namespace: str, url: str, params: dict[str, Any] | None, error: Exception
     ) -> Any:
         """network 模式下请求失败：有上次的结果就顶上，没有就把原错误抛回去。"""
-        if self.cache is not None and self.mode == "network":
+        if self.cache is not None and self.mode in ("network", "fresh"):
             stale = self.cache.read(self._cache_key(namespace, url, params), allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[1], f"网络失败：{error}")

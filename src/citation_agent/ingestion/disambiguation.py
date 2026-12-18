@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..schemas import PaperRecord, ScholarProfile
-from ..utils.text import normalize_title, title_similarity
+from ..utils.text import normalize_title, title_similarity_at_least
 
 CONFIRM_THRESHOLD = 3.0
 EXCLUDE_THRESHOLD = 0.0
@@ -108,7 +108,7 @@ def score_candidate(
     if paper.is_whitelist:
         score += 5.0
         reasons.append("题名命中核验清单、主页、DBLP 或 ORCID")
-    elif any(title_similarity(paper.title, t) >= 0.9 for t in whitelist_titles):
+    elif any(title_similarity_at_least(paper.title, t, 0.9) for t in whitelist_titles):
         score += 4.0
         reasons.append("标题与白名单高度相似")
 

@@ -16,6 +16,7 @@ from typing import Any
 
 from ..agent.llm import LLMClient
 from ..config import Config, load_config
+from ..fulltext import library, parsecache
 from ..fulltext.anchor import derive_citation_aliases
 from ..fulltext.parser import load_document
 from ..fulltext.resolver import FulltextResult
@@ -48,6 +49,7 @@ from ..utils.cache import LLM_MODE_LABEL, MODE_LABEL, DiskCache, normalize_llm_m
 from ..utils.env import load_env
 from ..utils.http import HttpClient
 from ..utils.logging import setup_logging
+from ..utils.progress import Progress
 from ..utils.text import (
     is_bibliography_evidence,
     is_title_only_quote,
@@ -205,11 +207,12 @@ class CitationAgent:
         # 任一源被限流都降级为“未核验”，不阻塞整轮。
         self._s2_for_identity = self.s2
 
+        self.download_dir = resolve(self.config.get("fulltext.download_dir", "data/fulltext"))
         self.resolver = TeiResolver(
             self.config.get("fulltext", {}),
             self.http,
             self.budget,
-            download_dir=resolve(self.config.get("fulltext.download_dir", "data/fulltext")),
+            download_dir=self.download_dir,
         )
         # 全文轨迹按本轮输出目录名打标，统计脚本可只取本轮
         if hasattr(self.resolver, "run_id"):
@@ -425,6 +428,8 @@ class CitationAgent:
             return prepared
 
         cov["fulltext_success"] = 1
+        # 记一次"这篇被用上了"：清理策略按最近使用时间判断冷热，不按文件 mtime
+        library.touch(self.download_dir, source.source_id)
         cached_hit = next(
             (a for a in result.attempts if a.strategy in {"cache", "tei_cache"}), None
         )
@@ -443,6 +448,12 @@ class CitationAgent:
                 phase="retrieve",
             )
         successful_url = next((a.url for a in result.attempts if a.status == "success"), "")
+        if not successful_url.startswith(("http://", "https://")):
+            # 命中本地缓存时"成功地址"是磁盘路径。所读版本只能由当初的下载地址判定，
+            # 所以先把它找回来；找不回来才留空，让报告如实写"未知"。
+            successful_url = (
+                library.download_url(self.download_dir, source.source_id) or successful_url
+            )
         if not self.offline:
             mark_read_version(source, successful_url)
         document = load_document(result.path, source.source_id)
@@ -592,6 +603,9 @@ class CitationAgent:
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
         self._preflight(profile)
+        # 进度快照写在本轮输出目录：页面轮询读它，命令行则把阶段横幅打在 stdout。
+        progress = Progress(self.output_dir)
+        progress.stage("prepare", f"检索 {profile.name or '目标学者'} 的作者档案与候选论文", note="七源交叉 + ORCID 锚定")
         coverage = {
             "candidate_total": 0,
             "after_dedup": 0,
@@ -665,6 +679,13 @@ class CitationAgent:
         decisions, representatives, audit = prepare(
             client, profile, self.config, self._record, clarivate=self.clarivate
         )
+        progress.tick(
+            f"候选论文 {len(representatives)} 篇，进入代表作打分",
+            counters={"代表作候选": len(representatives)},
+            done=len(representatives),
+            total=len(representatives) or 1,
+        )
+        progress.stage("select", "按打分曲线与稳定率定入选口径", note="分数门槛 / 断点定档 / 前 N 名")
         pending = sum(d.state == "pending" for d in decisions)
         if pending:
             self._record(
@@ -685,6 +706,7 @@ class CitationAgent:
         pairs, budget_interrupted = stage_collect(
             selected, profile, coverage, offline=False, client=client,
             config=self.config, record_fn=self._record, clarivate=self.clarivate,
+            progress=progress,
         )
         if client is not None:
             summary = write_collection(self.output_dir, profile, self.config, client, decisions,
@@ -855,6 +877,7 @@ class CitationAgent:
         snippet_leads: list[dict[str, Any]] = []
         wall_skip_noted = False
         reset_online_cache()
+        parsecache.reset_stats()
 
         # 跨代表作轮转配额：每篇代表作先各读一条最高价值来源，再进入第二轮。
         # 否则预算会被被引最多的那篇吃光，其余代表作在报告里连一条证据都没有。
@@ -910,6 +933,12 @@ class CitationAgent:
             for task_target, task_sources in work_pairs
             for task_source in task_sources
         ]
+        progress.stage(
+            "read",
+            f"逐篇读 {len(tasks)} 篇施引文献：取全文 → 定位引用语境 → 判读性质",
+            total=len(tasks),
+            note="并发只重叠等待，请求速率仍按站点限速",
+        )
         retrieval_pool = ThreadPoolExecutor(max_workers=retrieval_workers, thread_name_prefix="fulltext")
         judge_pool = ThreadPoolExecutor(max_workers=judge_workers, thread_name_prefix="judge")
         lookahead = max(retrieval_workers * 2, 2)
@@ -1027,6 +1056,16 @@ class CitationAgent:
                         after="降级为名单核验（unverified 照实标注）",
                         phase="identity",
                     )
+
+                progress.advance(
+                    1,
+                    message=f"刚读完：{source.title[:44] or source.source_id}",
+                    counters={
+                        "已定位语境": coverage.get("located", 0),
+                        "已判读": coverage.get("judged", 0),
+                        "无全文": coverage.get("no_fulltext", 0),
+                    },
+                )
 
                 if prepared.status != "ready" or not prepared.points:
                     source_deltas.append(0)
@@ -1150,6 +1189,7 @@ class CitationAgent:
             )
 
         # Stage 4 聚合
+        progress.stage("aggregate", "回填覆盖统计、意图一致率与头衔口径", note="不追加网络请求")
         stage_aggregate(evidence, coverage, record_fn=self._record)
 
         # 收口检查
@@ -1214,6 +1254,7 @@ class CitationAgent:
         # 于是报告里的缓存口径数字永远是空的——等于没交代。
         self._write_cache_usage(cache_meta)
 
+        progress.stage("publish", "写报告、看板与证据表并做一致性自检")
         issues = write_and_validate(
             profile, representatives, evidence, all_sources, coverage, decisions,
             config=self.config,
@@ -1247,7 +1288,23 @@ class CitationAgent:
         (self.output_dir / "run_meta.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        progress.finish(
+            f"完成：{len(evidence)} 条证据、{unique_units} 个支持单元"
+            + ("" if not issues else f"（{len(issues)} 条自检提示，见 report）")
+        )
         return meta
+
+    def _snapshot_freshness(self, snap: Any) -> str:
+        """采集层真实性：fresh 全部新抓 / mixed 新旧混用 / reused 全部复用。"""
+        live = int(getattr(snap, "live_fetches", 0) or 0)
+        reused = int(getattr(snap, "reused", 0) or 0)
+        if live and not reused:
+            return "fresh"
+        if live and reused:
+            return "mixed"
+        if reused:
+            return "reused"
+        return "unknown"
 
     def _cache_meta(self, coverage: dict[str, Any]) -> dict[str, Any]:
         """这次运行"抓了多少、从缓存拿多少"的一份快照。报告与 run_meta 共用。"""
@@ -1273,10 +1330,15 @@ class CitationAgent:
             "snapshot_live_fetches": getattr(snap, "live_fetches", 0),
             "snapshot_reused": getattr(snap, "reused", 0),
             "snapshot_misses": getattr(snap, "misses", 0),
+            # 一句话回答"这次到底有没有重新抓"：fresh 全部新抓 / mixed 新旧混用 /
+            # reused 全部复用。network 默认会复用旧快照，光看 mode 容易误读成"全抓"。
+            "snapshot_freshness": self._snapshot_freshness(snap),
             "llm_cache_entries": getattr(
                 getattr(self, "llm_cache", None), "stats", lambda: {}
             )().get("files", 0),
             "fulltext_cache_hits": coverage.get("fulltext_cache_hits", 0),
+            # 解析缓存：同一份原文复跑不再重抽文本，这组数字用来说明"省掉的不是抓取"
+            "parse_cache": parsecache.stats(),
             # 这一轮实际启用了哪些源：换学者/换设置后的两轮数字不可直接比较，
             # 报告与看板要能一眼看出差异来自"源开关"而不是"结果变差"。
             "sources": getattr(self, "source_policy", {}),

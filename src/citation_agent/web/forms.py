@@ -269,8 +269,8 @@ def _validate_payload(payload: dict) -> str:
         if share < 0 or share > 1:
             return "代表作稳定率门槛需在 0 到 1 之间"
     cache_mode = payload.get("cache_mode")
-    if cache_mode not in (None, "", "network", "prefer-cache", "cache-only", "off"):
-        return "数据抓取方式只有四种：network / prefer-cache / cache-only / off"
+    if cache_mode not in (None, "", "network", "fresh", "prefer-cache", "cache-only", "off"):
+        return "数据抓取方式只有五种：network / fresh / prefer-cache / cache-only / off"
     llm_mode = payload.get("llm_mode")
     if llm_mode not in (None, "", "auto", "cache-only"):
         return "判定调用口径只有两种：auto / cache-only"

@@ -240,6 +240,28 @@ class OpenAlexClient:
         # 2026-12 起 OpenAlex 的免费池按出口 IP 共享，额度耗尽后连礼貌池也 429；
         # 申请免费 key 后所有请求都要带 api_key，mailto 仍然保留。
         self.api_key = os.getenv("OPENALEX_API_KEY", "")
+        # 2026-12 出口 IP 额度耗尽后连礼貌池也 429。连续 429 达到阈值就整轮停用
+        # 这个源，避免把 max_identity_calls 全花在退避上（实测 563 次兜底里大半是它）。
+        self.consecutive_429 = 0
+        self.exhausted = False
+
+    def _get(self, url: str, params: dict[str, Any]) -> Any:
+        if self.exhausted:
+            raise LookupError("OpenAlex 本轮额度已耗尽，已停用该源")
+        try:
+            data = self.http.get_json(url, params=params)
+        except Exception as exc:  # 429 由 HTTP 层抛上来，这里只负责熔断与降级
+            code = getattr(getattr(exc, "response", None), "status_code", None)
+            if code == 429:
+                self.consecutive_429 += 1
+                if self.consecutive_429 >= 6:
+                    self.exhausted = True
+                raise LookupError(
+                    f"OpenAlex 429（连续 {self.consecutive_429} 次），本轮按未核验降级"
+                ) from exc
+            raise
+        self.consecutive_429 = 0
+        return data
 
     def _auth(self, params: dict[str, Any]) -> dict[str, Any]:
         out = oa_params(params)
@@ -280,7 +302,7 @@ class OpenAlexClient:
         """
         self.budget.spend("max_identity_calls")
         params: dict[str, Any] = {"filter": f"display_name.search:{name}", "per-page": 1}
-        data = self.http.get_json(f"{OPENALEX_BASE}/authors", params=self._auth(params))
+        data = self._get(f"{OPENALEX_BASE}/authors", self._auth(params))
         results = data.get("results") or []
         if not results:
             raise LookupError(f"OpenAlex 未找到作者: {name}")
@@ -292,7 +314,7 @@ class OpenAlexClient:
         if not bare:
             raise LookupError("OpenAlex author id 为空")
         self.budget.spend("max_identity_calls")
-        data = self.http.get_json(f"{OPENALEX_BASE}/authors/{bare}", params=self._auth({}))
+        data = self._get(f"{OPENALEX_BASE}/authors/{bare}", self._auth({}))
         if not isinstance(data, dict) or not data.get("display_name"):
             raise LookupError(f"OpenAlex 未找到作者: {author_id}")
         return self._author_record(data)

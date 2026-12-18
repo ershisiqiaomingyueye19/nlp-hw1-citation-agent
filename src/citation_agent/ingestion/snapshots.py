@@ -140,7 +140,8 @@ class SnapshotClient:
         roots = [self.cache] + ([self.shared] if self.shared is not None else [])
         path = self.cache / f"{key}.json"
         found = None
-        if self._mode() != "off":
+        # fresh：不复用任何已有快照。network 会复用，报告里看不出这次到底有没有重抓。
+        if self._mode() not in {"off", "fresh"}:
             for root in roots:
                 for name in (f"{key}.json", f"{legacy_key}.json"):
                     candidate = root / name
@@ -178,7 +179,7 @@ class SnapshotClient:
                     # 只有"联网优先/完全不用缓存"这两种口径才允许补请求。
                     # 之前这里不看口径：cache-only 轮里旧快照是一次 429 就照样补发请求，
                     # 既把"本轮不联网"变成假话，又白等重试退避（实测 59 次退避吞掉 138 秒）。
-                    refetch_allowed = self._mode() in {"network", "off"}
+                    refetch_allowed = self._mode() in {"network", "off", "fresh"}
                     if not self.replay and refetch_allowed and record.get("error") in transient:
                         record["resumed_at"] = datetime.now(timezone.utc).isoformat()
                         self._fetch(url, params, body, plain, record)

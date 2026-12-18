@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 _WS = re.compile(r"\s+")
 # 只在“句末标点 + 空白 + 下一个大写/数字/括号/引号/汉字”处切句：
@@ -36,19 +37,46 @@ def normalize_ws(text: str) -> str:
     return _WS.sub(" ", (text or "").strip())
 
 
+@lru_cache(maxsize=200_000)
 def normalize_title(title: str) -> str:
     """标题归一化：只保留字母数字（含中文），用于去重与近似匹配。"""
     return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (title or "").lower())
 
 
+@lru_cache(maxsize=200_000)
 def title_similarity(left: str, right: str) -> float:
-    """标题相似度，0~1。空标题返回 0。"""
+    """标题相似度，0~1。空标题返回 0。
+
+    定位阶段同一篇参考文献条目会跟同一目标标题反复比对，difflib 是整个
+    流水线最贵的一段；函数本身纯、结果只取决于两个字符串，直接做记忆化。
+    """
     a, b = normalize_title(left), normalize_title(right)
     if not a or not b:
         return 0.0
     if a == b:
         return 1.0
     return SequenceMatcher(None, a, b).ratio()
+
+
+@lru_cache(maxsize=200_000)
+def title_similarity_at_least(left: str, right: str, threshold: float) -> bool:
+    """`title_similarity(left, right) >= threshold` 的快速版，判定结果完全一致。
+
+    difflib 的 ratio 是 O(n·m)，定位阶段每条参考文献都要跟目标标题比一次，
+    一篇动辄几十句就是几万次。先用长度上界 real_quick_ratio 与多重集上界
+    quick_ratio 短路：上界都够不到阈值的对，必不可能达标，不必再算精确值。
+    """
+    a, b = normalize_title(left), normalize_title(right)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    matcher = SequenceMatcher(None, a, b)
+    if matcher.real_quick_ratio() < threshold:
+        return False
+    if matcher.quick_ratio() < threshold:
+        return False
+    return matcher.ratio() >= threshold
 
 
 def year_compatible(left: int | None, right: int | None, tolerance: int = 1) -> bool:
@@ -291,7 +319,7 @@ def is_title_only_quote(quote: str, target_title: str, min_similarity: float = 0
         return False
     if len(body) > 260:  # 长段落即便含标题也是正文
         return False
-    if title_similarity(body, title) >= min_similarity:
+    if title_similarity_at_least(body, title, min_similarity):
         return True
     return body.casefold() in title.casefold()
 

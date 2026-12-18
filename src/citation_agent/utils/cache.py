@@ -32,7 +32,7 @@ from typing import Any
 #   prefer-cache 命中未过期缓存就不发请求（省接口配额，代价是可能拿到 TTL 内的旧响应）。
 #   cache-only   一个请求都不发，只读缓存（含过期）；缺条目按"技术限制"降级，不伪造数据。
 #   off          完全不用缓存：不读也不写，纯联网。
-CACHE_MODES = ("network", "prefer-cache", "cache-only", "off")
+CACHE_MODES = ("network", "fresh", "prefer-cache", "cache-only", "off")
 
 _MODE_ALIASES = {
     "": "network",
@@ -48,10 +48,16 @@ _MODE_ALIASES = {
     "off": "off",
     "none": "off",
     "no-cache": "off",
+    # 2026-12-18：network 会复用已有快照，但报告里看不出来，"这次到底有没有
+    # 重新抓"就成了口径问题。fresh = 不复用任何已有快照，全部重抓。
+    "fresh": "fresh",
+    "refresh": "fresh",
+    "no-reuse": "fresh",
 }
 
 MODE_LABEL = {
     "network": "联网优先（失败时用缓存兜底）",
+    "fresh": "全部重抓（不复用任何已有快照）",
     "prefer-cache": "缓存优先（未过期就不联网）",
     "cache-only": "仅用缓存（不联网）",
     "off": "不用缓存（纯联网）",

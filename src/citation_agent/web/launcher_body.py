@@ -156,12 +156,25 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
     <div class="rail">
       <section class="card" id="progress-card">
         <h2><span class="step">2</span>运行进度</h2>
-        <p class="lead">后台任务实时计数；跑完直接从这里打开看板与报告。</p>
+        <p class="lead">后台任务按阶段回报进度与计数；跑完直接从这里打开看板与报告。</p>
         <div class="progress-head">
           <span id="st-pill" class="pill"><span class="dot"></span>未开始</span>
           <span class="elapsed" id="elapsed" style="display:none"><span id="st-elapsed"></span></span>
         </div>
         <div class="bar" id="bar"><i></i></div>
+        <div class="stage-line">
+          <span class="now" id="stage-now">等待开始</span>
+          <span class="num" id="stage-num"></span>
+        </div>
+        <ol class="steps" id="steps">
+          <li data-stage="prepare">取数</li>
+          <li data-stage="select">选代表作</li>
+          <li data-stage="collect">召回施引</li>
+          <li data-stage="read">读全文·判读</li>
+          <li data-stage="aggregate">聚合</li>
+          <li data-stage="publish">出产物</li>
+        </ol>
+        <p class="stage-note" id="stage-note"></p>
         <div class="metrics">
           <div class="metric"><div class="k">候选判定</div><div class="v"><span id="st-decisions">0</span><span class="u">条</span></div></div>
           <div class="metric"><div class="k">正文证据</div><div class="v"><span id="st-evidence">0</span><span class="u">条</span></div></div>

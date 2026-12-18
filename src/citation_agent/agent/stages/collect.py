@@ -27,6 +27,7 @@ def stage_collect(
     config: Any = None,
     record_fn: Any = None,
     clarivate: Any = None,
+    progress: Any = None,
 ) -> tuple[list[tuple[PaperRecord, list[CitationSource]]], bool]:
     """保持按代表作分组的下游接口，在线和快照模式共用采集逻辑。"""
     if offline:
@@ -64,5 +65,6 @@ def stage_collect(
         coverage,
         record_fn,
         clarivate=clarivate,
+        progress=progress,
     )
     return pairs, bool(client.stopped)

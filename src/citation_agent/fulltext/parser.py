@@ -643,9 +643,40 @@ def _backfill_from_sibling_pdf(document: ParsedDocument, tei_path: Path) -> None
         )
 
 
-def load_document(path: str | Path, source_id: str, *, backfill_pages: bool = True) -> ParsedDocument:
-    """按后缀分流解析；TEI 分支在有同名 PDF 时自动回填页码。"""
+def load_document(
+    path: str | Path,
+    source_id: str,
+    *,
+    backfill_pages: bool = True,
+    use_cache: bool = True,
+) -> ParsedDocument:
+    """按后缀分流解析；命中解析缓存就直接返回，不再动 PyMuPDF / GROBID。
+
+    解析是文件内容的纯函数，同一份文件在复跑里没必要再抽一遍文本。
+    缓存只跳过"抽文本"这一步，判读与定位逻辑不变。
+    """
     path = Path(path)
+    if use_cache:
+        # 延迟导入：parsecache 依赖本模块的数据类，模块级互导会成环
+        from .parsecache import load as cache_load
+
+        cached = cache_load(path, backfill=backfill_pages)
+        if cached is not None:
+            # 同一份文件可能被两个来源指向，source_id 以本次调用为准
+            cached.source_id = source_id
+            return cached
+
+    document = _parse_document(path, source_id, backfill_pages=backfill_pages)
+    if use_cache:
+        from .parsecache import store as cache_store
+
+        # 解析失败的也落盘：一篇打不开的 PDF 不必每轮都重试一次
+        cache_store(path, document, backfill=backfill_pages)
+    return document
+
+
+def _parse_document(path: Path, source_id: str, *, backfill_pages: bool) -> ParsedDocument:
+    """真正的解析分支，与缓存无关。"""
     if path.suffix.lower() in {".xml", ".tei"}:
         try:
             document = parse_grobid_tei(path.read_text(encoding="utf-8"), source_id=source_id)

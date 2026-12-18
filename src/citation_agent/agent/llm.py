@@ -84,6 +84,8 @@ class LLMClient:
         self.min_interval = max(0.0, float(min_interval))
         if max_requests_per_minute and max_requests_per_minute > 0:
             self.min_interval = max(self.min_interval, 60.0 / float(max_requests_per_minute))
+        # 配置折算出来的间隔是地板：撞过 429 只能往上加，不能反过来比它更密。
+        self._base_interval = self.min_interval
         self.inflight_ceiling = max(self.max_inflight, int(inflight_ceiling))
         self.cooldown_cap = float(cooldown_cap)
         self._pace_lock = threading.Lock()
@@ -143,8 +145,11 @@ class LLMClient:
             cool = retry_after if retry_after and retry_after > 0 else self.backoff_base * 2
             cool = min(max(cool, 2.0), self.cooldown_cap)
             self._cooldown_until = max(self._cooldown_until, now + cool)
-            # 间隔放大但封顶 5s：宁可慢一点，也不要陷进"429—退避—再 429"的循环
-            self.min_interval = min(5.0, max(self.min_interval * 2.0, 0.5))
+            # 间隔放大，且不得低于配置折算出的下限：旧写法封顶 5s，
+            # 配置 11 次/分钟（5.45s）时一次 429 反而把节奏提密到 5.0s。
+            self.min_interval = max(
+                self._base_interval, min(self.cooldown_cap, self.min_interval * 2.0)
+            )
         with self._gate:
             self._ok_streak = 0
             if self._inflight_cap > 1:

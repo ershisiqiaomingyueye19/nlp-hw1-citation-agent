@@ -29,6 +29,7 @@ import requests
 from ..ingestion.budget import Budget
 from ..schemas import CitationSource
 from ..utils.http import HttpClient, HttpError
+from . import library, parsecache
 from .grobid import GrobidClient, looks_like_tei, tei_has_biblio_anchors
 from .parser import is_pdf_payload
 from .resolver import FetchAttempt, FulltextResolver, FulltextResult, candidate_locations
@@ -37,6 +38,10 @@ from .venue import venue_candidates
 logger = logging.getLogger(__name__)
 
 AUTHOR_HOMEPAGE = "author_homepage"
+
+# 一次 GROBID 失败之后隔多久再试：服务临时不可用不该让好文献永久失去 TEI，
+# 也不该每轮都拿同一批难转的 PDF 去撞一次（27 篇约 55 秒）。
+TEI_RETRY_SECONDS = 3 * 86400
 
 # A 线填的 ``arvix_url`` 是 https://arxiv.org/abs/<id> 这种**落地页**，直接下载只会拿到 HTML。
 # 这里归一成 PDF 端点，并只接受真正的 PDF 载荷——否则 load_document 会拿 HTML 当 PDF 解析。
@@ -237,6 +242,7 @@ class TeiResolver(FulltextResolver):
                 continue
             target = self.download_dir / f"{source.source_id}.pdf"
             target.write_bytes(content)
+            library.upsert(self.download_dir, source, target, run_id=self.run_id)
             attempts.append(FetchAttempt(strategy, url, "success"))
             return FulltextResult(
                 source_id=source.source_id,
@@ -255,6 +261,36 @@ class TeiResolver(FulltextResolver):
 
     # ------------------------------------------------------------------ TEI 升级
 
+    @staticmethod
+    def _read_prov(prov_path: Path) -> dict:
+        """读 TEI 的"出身记录"：这份 XML 是由哪一份内容指纹的 PDF 转出来的。"""
+        try:
+            payload = json.loads(prov_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
+    @staticmethod
+    def _write_prov(prov_path: Path, payload: dict) -> None:
+        try:
+            prov_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _tei_matches_pdf(self, prov: dict, pdf_fp: str, tei_path: Path, pdf_path: Path) -> bool:
+        """已有 TEI 能不能直接顶上这份 PDF。
+
+        优先认内容指纹；老文件没有出身记录时退回 mtime 比较（旧行为，只为兼容）。
+        原实现只用 mtime，一旦备份工具把 PDF 的 mtime 改新，缓存的 TEI 就被判成过期，
+        27 篇每轮各重跑一次 GROBID（约 55 秒），纯属白烧 CPU。
+        """
+        if prov.get("pdf_fp") and pdf_fp:
+            return prov["pdf_fp"] == pdf_fp
+        try:
+            return tei_path.stat().st_mtime >= pdf_path.stat().st_mtime
+        except OSError:
+            return False
+
     def _upgrade_to_tei(self, result: FulltextResult, source: CitationSource) -> FulltextResult:
         """把已下载的 PDF 换成 GROBID TEI；失败则原样退回 PDF 兜底。"""
         path = Path(result.path)
@@ -265,6 +301,12 @@ class TeiResolver(FulltextResolver):
             return result
 
         tei_path = path.with_suffix(".xml")
+        prov_path = path.with_suffix(".tei.json")
+        prov = self._read_prov(prov_path)
+        try:
+            pdf_fp = parsecache.fingerprint(path)
+        except OSError:
+            pdf_fp = ""
         # 上一轮已经解析好的 TEI 直接复用：GROBID 是在本机 CPU 上跑的，
         # 一篇 10–60 秒，125 篇就是四十多分钟。重跑时再解析一遍纯属浪费。
         if tei_path.exists() and tei_path.stat().st_size > 0:
@@ -272,7 +314,13 @@ class TeiResolver(FulltextResolver):
                 existing = tei_path.read_text(encoding="utf-8")
             except OSError:
                 existing = ""
-            if looks_like_tei(existing) and tei_path.stat().st_mtime >= path.stat().st_mtime:
+            if looks_like_tei(existing) and self._tei_matches_pdf(prov, pdf_fp, tei_path, path):
+                if not prov:
+                    # 老缓存补记出身，下次不再靠 mtime 猜
+                    self._write_prov(
+                        prov_path,
+                        {"status": "ok", "pdf_fp": pdf_fp, "at": time.time(), "legacy": True},
+                    )
                 anchored = tei_has_biblio_anchors(existing)
                 result.attempts.append(
                     FetchAttempt(
@@ -292,8 +340,21 @@ class TeiResolver(FulltextResolver):
                     reason_codes=result.reason_codes,
                 )
 
+        # 转成功落 TEI，转失败也落一条记录：同一份 PDF 不必每轮都去撞一次失败的 GROBID。
+        # 失败记录带重试期限，服务恢复后仍会自动重试。
+        failed = prov.get("status") == "failed" and prov.get("pdf_fp") == pdf_fp
+        if failed and time.time() - float(prov.get("at", 0) or 0) < TEI_RETRY_SECONDS:
+            result.attempts.append(
+                FetchAttempt("grobid_tei", self.grobid.endpoint, "skipped", "grobid_failed_cached")
+            )
+            result.reason_codes = list(result.reason_codes) + ["grobid_unavailable"]
+            return result
+
+        started = time.monotonic()
         tei = self.grobid.pdf_to_tei(path)
+        seconds = round(time.monotonic() - started, 1)
         if tei is None:
+            self._write_prov(prov_path, {"status": "failed", "pdf_fp": pdf_fp, "at": time.time()})
             result.attempts.append(
                 FetchAttempt("grobid_tei", self.grobid.endpoint, "failed", "grobid_unavailable")
             )
@@ -302,6 +363,16 @@ class TeiResolver(FulltextResolver):
 
         tei_path.write_text(tei, encoding="utf-8")
         anchored = tei_has_biblio_anchors(tei)
+        self._write_prov(
+            prov_path,
+            {
+                "status": "ok",
+                "pdf_fp": pdf_fp,
+                "at": time.time(),
+                "anchored": anchored,
+                "seconds": seconds,
+            },
+        )
         result.attempts.append(
             FetchAttempt(
                 "grobid_tei",

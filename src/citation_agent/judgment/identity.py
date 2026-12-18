@@ -571,9 +571,30 @@ def verify_identity(
 
     overlap = sorted((set(citer_authors) & set(target_authors or [])) - {target_scholar})
 
+    # 论文署名里的 ORCID 是"这篇论文的作者是谁"的硬记录。它一旦存在，
+    # 只有 ORCID 全等的外部档案才能代表同一个人：OpenAlex 常把几个同名的人
+    # 合并成一个档案，按 display_name 取 h-index 会把别人的 129 次引用
+    # 记到这位作者头上（本轮 E002/E009 就是这样）。
+    paper_orcids = {
+        norm_orcid(ext.orcid)
+        for ext in externals
+        if ext.source == "oa_authorship" and norm_orcid(ext.orcid)
+    }
+    orcid_conflict = bool(paper_orcids) and any(
+        norm_orcid(ext.orcid) and norm_orcid(ext.orcid) not in paper_orcids
+        for ext in externals
+        if ext.source != "oa_authorship"
+    )
+
+    def same_person(ext: ExternalAuthor) -> bool:
+        if not paper_orcids:
+            return True
+        return norm_orcid(ext.orcid) in paper_orcids
+
     # ORCID 锚点校验：不能单独构成 high。
     # (a) 返回的 display_name 必须与查询名一致（姓+首字母）；
     # (b) 名下作品数 ≥ 1（S2 paperCount）作为交叉校验。
+    # (c) 署名里已有 ORCID 时，档案 ORCID 必须与之一致。
     # 不满足任一条则降回 name/low。
     orcid_ok = False
     orcid_source = ""
@@ -581,6 +602,8 @@ def verify_identity(
         if not ext.orcid:
             continue
         if not _display_name_match(name, ext.display_name):
+            continue
+        if not same_person(ext):
             continue
         if ext.paper_count and ext.paper_count < 1:
             continue
@@ -631,12 +654,19 @@ def verify_identity(
         )
 
     titles: list[tuple[str, str]] = []
-    title_evidence = registry_title_evidence(
-        name, [name, *[ext.display_name for ext in externals]], registry
+    # 只有姓名、没有 ORCID 支撑的头衔，在常见姓名上等于在赌"同名就是同一人"：
+    # 署名 ORCID 已存在时，名册里同名的那位（例如 Tencent 的 Wei Liu）不能算。
+    name_titles_allowed = not (paper_orcids and rarity == "ambiguous")
+    title_evidence = (
+        registry_title_evidence(name, [name, *[ext.display_name for ext in externals]], registry)
+        if name_titles_allowed
+        else []
     )
     for ext in externals:
         if not (ext.url or ext.orcid):
             continue  # 没有可回查地址的头衔一律不采信
+        if not same_person(ext):
+            continue  # ORCID 对不上：头衔属于另一个同名的人
         for title in ext.titles:
             if title:
                 titles.append((title, ext.label()))
@@ -650,9 +680,10 @@ def verify_identity(
                         "person_qid": "",
                     }
                 )
-    titles.extend(
-        _registry_titles(name, [name, *[ext.display_name for ext in externals]], registry)
-    )
+    if name_titles_allowed:
+        titles.extend(
+            _registry_titles(name, [name, *[ext.display_name for ext in externals]], registry)
+        )
     deduped: dict[str, str] = {}
     for title, label in titles:
         deduped.setdefault(title, label)
@@ -764,10 +795,13 @@ def verify_identity(
         page_match = "confirmed_manual"
         if override.get("resolved_affiliation"):
             affiliation = override["resolved_affiliation"]
-    # 计量指标只在“同一个人”有锚点支撑时回填：confidence 至少 medium。
-    # 取 display_name 对得上的那条档案，避免把 S2 首条同名者的 h-index 安上来。
+    # 计量指标只在"同一个人"有锚点支撑时回填：confidence 至少 medium。
+    # 取 display_name 对得上的那条档案，避免把 S2 首条同名者的 h-index 安上来；
+    # 署名里带 ORCID 时还要求档案 ORCID 全等，否则宁可不给这个数。
     metrics = [
-        ext for ext in externals if ext.h_index and _display_name_match(name, ext.display_name)
+        ext
+        for ext in externals
+        if ext.h_index and _display_name_match(name, ext.display_name) and same_person(ext)
     ]
     top_metric = max(metrics, key=lambda e: e.h_index, default=None)
     return IdentityResult(
@@ -780,6 +814,11 @@ def verify_identity(
             f"锚点={anchor}（confidence={confidence}），{name} 是引用文献第 {position + 1} 作者"
             + ("；作者名单取自书目元数据" if anchor == "paper_author_list" else "")
             + ("；未命中本轮抓取的头衔名册" if not deduped else "")
+            + (
+                "；论文署名 ORCID 与同名外部档案不一致，未采用后者的头衔与计量"
+                if orcid_conflict
+                else ""
+            )
             + (
                 f"；同名判定经人工核验：{override.get('evidence', '')}"
                 if deduped and override and override.get("verdict") == "same_person"

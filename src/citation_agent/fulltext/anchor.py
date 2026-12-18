@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from ..schemas import CitationPoint
-from ..utils.text import title_similarity, year_compatible
+from ..utils.text import title_similarity_at_least, year_compatible
 from .parser import ParsedDocument
 
 _RANGE_BRACKET = re.compile(r"\[(\d+)\]\s*[-–—~]\s*\[(\d+)\]")
@@ -138,6 +139,7 @@ def _looks_like_table(text: str) -> bool:
     return not has_words or letters / max(len(text), 1) < 0.55
 
 
+@lru_cache(maxsize=200_000)
 def _title_matches(text: str, target_title: str, threshold: float = 0.85) -> bool:
     """标题核对：标题主体整段出现 → 用词覆盖率兜底 → 再退回相似度。"""
     norm_text = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", text.lower()))
@@ -152,7 +154,7 @@ def _title_matches(text: str, target_title: str, threshold: float = 0.85) -> boo
         present = sum(1 for w in set(words) if w in norm_text.split())
         if present / len(set(words)) >= 0.85:
             return True
-    return title_similarity(text, target_title) >= threshold
+    return title_similarity_at_least(text, target_title, threshold)
 
 
 def _bibliography_text(document: ParsedDocument) -> str:
@@ -458,9 +460,9 @@ def locate_target_citations(
                 continue  # 假阳性：标记无法落到参考文献条目
             if not entry.title:
                 continue
-            if title_similarity(entry.title, target_title) < min_similarity:
-                continue
             if not year_compatible(entry.year, target_year, year_tolerance):
+                continue
+            if not title_similarity_at_least(entry.title, target_title, min_similarity):
                 continue
             # 结构化路径：ref 已落到参考文献条目，标题与年份都核对过，算精确
             is_approx = sentence.page <= 0

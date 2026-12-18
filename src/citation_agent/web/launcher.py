@@ -183,10 +183,22 @@ button.loading .spinner{display:inline-block}
 @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
 .elapsed{font-size:12px;color:var(--muted)}
 
-.bar{height:5px;border-radius:999px;background:#eaeef2;overflow:hidden;margin:2px 0 14px}
+.bar{height:5px;border-radius:999px;background:#eaeef2;overflow:hidden;margin:2px 0 8px}
 .bar > i{display:block;height:100%;width:0;border-radius:999px;background:var(--brand);transition:width .6s}
 .bar.indeterminate > i{width:35%;animation:slide 1.4s ease-in-out infinite}
 @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+
+.stage-line{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font-size:12.4px;color:var(--muted)}
+.stage-line .now{color:#1f2328;font-weight:600}
+.stage-line .num{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0 0 12px;padding:0}
+.steps li{font-size:11px;line-height:1.25;color:var(--muted);border-top:3px solid #e5e9ee;padding-top:5px;
+  transition:color .3s,border-color .3s}
+.steps li b{display:none}
+.steps li.done{border-color:#9ad6b0;color:#3d5a49}
+.steps li.now{border-color:var(--brand);color:#0b2b52;font-weight:600}
+.stage-note{margin:0 0 12px;font-size:11.8px;color:var(--muted);line-height:1.6;min-height:1em}
+.stage-note b{color:#1f2328;font-weight:600;font-variant-numeric:tabular-nums}
 
 .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .metric{border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fbfcfd}
@@ -401,7 +413,7 @@ function collect(){
     year_from: num('year_from'),
     year_to: num('year_to'),
     focus_terms: $('focus').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
-    priority_citers: ($('priority') ? $('priority').value : '').split(/[,，;；\n]/).map(s => s.trim()).filter(Boolean),
+    priority_citers: ($('priority') ? $('priority').value : '').split(/[,，;；\\n]/).map(s => s.trim()).filter(Boolean),
     name_variants: $('variants').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
     highly_cited_h_index: num('hindex'),
     stability_threshold: num('stab'),
@@ -439,6 +451,60 @@ function validate(p){
   return '';
 }
 
+function fmtDur(sec){
+  if(sec == null || isNaN(sec)) return '';
+  sec = Math.max(0, Math.round(sec));
+  if(sec < 60) return sec + ' 秒';
+  const m = Math.floor(sec / 60), s = sec % 60;
+  if(m < 60) return s ? (m + ' 分 ' + s + ' 秒') : (m + ' 分钟');
+  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+}
+
+const STAGE_UNIT = {read:'篇', collect:'篇', prepare:'篇', select:'篇'};
+const COUNTER_PREF = {
+  read: ['已定位语境', '已判读', '无全文'],
+  collect: ['累计候选被引', '累计独立来源', '代表作'],
+};
+
+// 进度条只画真实进度：percent 由后端按阶段权重给出；没有快照就退回不确定态，
+// 不用"已跑秒数"假装百分比。
+function renderProgress(p, running){
+  const bar = $('bar'), now = $('stage-now'), num = $('stage-num'), note = $('stage-note');
+  const chips = document.querySelectorAll('#steps li');
+  if(!p || p.percent == null){
+    if(running){ bar.className = 'bar indeterminate'; now.textContent = '已启动，等待第一步进度…'; num.textContent = ''; }
+    chips.forEach(li => li.className = '');
+    if(running && !p){ note.textContent = ''; }
+    return;
+  }
+  bar.className = 'bar';
+  bar.firstElementChild.style.width = Math.max(0, Math.min(100, p.percent)) + '%';
+  const idx = p.stage_index || 0, total = p.stage_total || 6;
+  now.textContent = idx ? (idx + '/' + total + ' · ' + (p.stage_label || '')) : (p.status === 'done' ? '已完成' : '进行中');
+  num.textContent = (p.percent != null ? p.percent.toFixed(0) + '%' : '');
+  const keys = (p.stages || []).map(x => x.key);
+  chips.forEach(li => {
+    const k = li.getAttribute('data-stage');
+    const pos = keys.indexOf(k) + 1;
+    if(pos && pos < idx) li.className = 'done';
+    else if(pos && pos === idx) li.className = 'now';
+  });
+
+  const bits = [];
+  if(p.total){ bits.push('已处理 <b>' + p.done + '</b>/' + p.total + ' ' + (STAGE_UNIT[p.stage_key] || '项')); }
+  // 只挑本阶段有意义的计数：召回看候选量，读全文看定位/判读数，其余按写入顺序取前两个。
+  const c = p.counters || {};
+  const pref = COUNTER_PREF[p.stage_key] || Object.keys(c);
+  pref.filter(k => c[k] != null).slice(0, 2).forEach(k => bits.push(k + ' <b>' + c[k] + '</b>'));
+  // 只用全局 ETA：阶段 ETA 由前几篇的脚步推，样本太小时会算出"还要一小时"这种假数。
+  if(running && p.eta_seconds != null) bits.push('预计还需 <b>' + fmtDur(p.eta_seconds) + '</b>');
+  // 已跑时长交给顶部那个每秒自增的计时器，这里不重复。省下的宽度留给本步进度。
+  let line = bits.join(' · ');
+  if(p.message){ line = line ? (line + '<br>' + p.message) : p.message; }
+  if(p.note){ line += (line ? '<br>' : '') + '<span style="opacity:.8">' + p.note + '</span>'; }
+  note.innerHTML = line;
+}
+
 async function start(){
   const payload = collect();
   const bad = validate(payload);
@@ -449,6 +515,10 @@ async function start(){
   setPill('running', '启动中');
   $('st-range').textContent = (payload.year_from || '不限') + ' – ' + (payload.year_to || '不限');
   $('bar').className = 'bar indeterminate';
+  $('stage-now').textContent = '正在启动后台进程…';
+  $('stage-num').textContent = '';
+  $('stage-note').textContent = '阶段依次是：取数 → 选代表作 → 召回施引 → 读全文判读 → 聚合 → 出产物';
+  document.querySelectorAll('#steps li').forEach(li => li.className = '');
   try{
     const r = await fetch('/api/start', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
     const d = await r.json();
@@ -495,14 +565,18 @@ async function poll(){
     $('log').textContent = d.log_tail || '(暂无输出)';
     $('st-decisions').textContent = d.decisions ?? 0;
     $('st-evidence').textContent = d.evidence ?? 0;
+    renderProgress(d.progress, d.running);
     if(d.running){
       setPill('running', '抓取与判定中');
-      $('bar').className = 'bar indeterminate';
       $('elapsed').style.display = '';
     }else{
       const ok = d.exit_code === 0;
       finishPill(ok);
       $('elapsed').style.display = 'none';
+      if(!ok && d.progress && d.progress.status === 'failed'){
+        $('stage-now').textContent = '中止';
+        $('stage-note').textContent = d.progress.message || '';
+      }
       if(ok && d.dashboard_url){
         $('result').innerHTML =
           '<a class="btn-link" href="' + d.dashboard_url + '" target="_blank">打开交互看板 →</a>' +
