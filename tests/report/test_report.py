@@ -1,6 +1,8 @@
+from citation_agent.report.render.dashboard import render_dashboard
 from citation_agent.report.render.markdown import (
     _conflict_refs,
     _high_impact_citers,
+    coverage_table,
     evaluation_section,
     runtime_limitations,
 )
@@ -359,3 +361,34 @@ def test_runtime_limitations_keeps_network_mode_neutral():
     )
     assert "联网优先" in text and "88" in text
     assert "非默认缓存口径" not in text
+
+
+def _dashboard(coverage: dict) -> str:
+    return render_dashboard(
+        profile={"name": "测试学者", "affiliation": "测试机构"},
+        representatives=[],
+        evidence=[],
+        sources=[],
+        coverage=coverage,
+    )
+
+
+def test_dashboard_drops_title_ring_when_no_registry_loaded():
+    """名册一份没取到时分母是 0，画成 0% 会被读成"引用者都没头衔"，宁可不画。"""
+    html = _dashboard({"titled_sources": 0, "titled_name_only": 0, "titles_registry_lists": 0})
+    assert "头衔已确认" not in html
+    assert "头衔未核验" in html
+    assert "一份也没取到" in html
+
+
+def test_dashboard_draws_title_ring_when_registry_hit():
+    html = _dashboard({"titled_sources": 3, "titled_name_only": 2, "titles_registry_lists": 2})
+    assert "头衔已确认" in html
+    assert "头衔未核验" not in html
+
+
+def test_coverage_table_explains_zero_titles():
+    empty = coverage_table({"titled_sources": 0, "titled_name_only": 0, "titles_registry_lists": 0})
+    assert "不是“施引者都没有 Fellow/院士头衔”" in empty
+    hit = coverage_table({"titled_sources": 3, "titled_name_only": 0, "titles_registry_lists": 2})
+    assert "不是“施引者都没有" not in hit

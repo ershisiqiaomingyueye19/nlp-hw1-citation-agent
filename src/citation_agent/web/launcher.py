@@ -138,13 +138,22 @@ input::placeholder{color:#a3aebd}
 input:hover{border-color:#afb8c1}
 input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(9,105,218,.15)}
 input.invalid{border-color:var(--danger);box-shadow:0 0 0 3px rgba(207,34,46,.12)}
+/* 下拉框之前没写样式，用的是浏览器默认外观：和同一行的输入框不等高，字贴边 */
+select{width:100%;padding:8px 30px 8px 11px;border:1px solid var(--line);border-radius:8px;
+  font-size:13.5px;color:var(--ink);background:#fff;font-family:inherit;cursor:pointer;
+  transition:border-color .15s,box-shadow .15s}
+select:hover{border-color:#afb8c1}
+select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(9,105,218,.15)}
 .field .tip{font-size:11.5px;color:#8b949e}
 /* 代表作选法提到首屏：三项一起放在浅底卡片里，不再藏进"高级选项"折叠区 */
 .pick-group{border:1px solid var(--line-soft);border-radius:10px;background:#f8fafc;padding:12px 14px 14px;gap:0}
 .pick-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:11px;flex-wrap:wrap}
 .pick-head h3{margin:0;font-size:13px;font-weight:650;color:var(--ink)}
 .pick-head p{margin:0;font-size:11.5px;color:#8b949e}
-.pick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px}
+.pick-grid{display:grid;grid-template-columns:1.15fr .85fr .85fr;gap:12px 14px;align-items:end}
+/* 三项提示合并成底部两行：原来每条贴着输入框时长短不一会把这一块撑成锯齿状 */
+.repr-note{display:flex;flex-wrap:wrap;gap:2px 18px;margin:11px 0 0;font-size:11.5px;color:#8b949e;line-height:1.6}
+.repr-note span::before{content:"·";margin-right:6px;color:#c3ccd7}
 .pick-grid .field{gap:5px}
 details.advanced{grid-column:1/-1;border-top:1px solid var(--line-soft);padding-top:13px}details.advanced summary{cursor:pointer;font-size:12.8px;color:var(--brand);font-weight:600;outline:none}
 details.advanced .inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 16px;margin-top:13px}

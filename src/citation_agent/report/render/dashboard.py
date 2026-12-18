@@ -559,6 +559,8 @@ h1{margin:12px 0 10px;font-size:33px;line-height:1.25;letter-spacing:-.022em;fon
   color:#d7e4f7;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);
   backdrop-filter:blur(6px);max-width:100%;overflow-wrap:anywhere}
 .hero-rings{display:flex;gap:14px}
+.hero-side{display:flex;flex-direction:column;align-items:flex-end;gap:9px;max-width:430px}
+.title-note{margin:0;font-size:11px;line-height:1.55;color:#93aecd;text-align:right;max-width:430px}
 .ring{--p:0;--c:#6fa8ff;position:relative;width:104px;height:104px;border-radius:50%;
   background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.13) 0);
   display:grid;place-items:center;filter:drop-shadow(0 8px 22px rgba(4,12,26,.35))}
@@ -806,6 +808,8 @@ pre.cache-log{background:#0b1c33;border:1px solid #1c3350;border-radius:10px;pad
 @media (max-width:1240px){
   .top-inner{grid-template-columns:1fr}
   .hero-rings{display:none}
+  .hero-side{align-items:flex-start;max-width:none}
+  .title-note{text-align:left;max-width:none}
 }
 @media (max-width:1180px){
   .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -1074,6 +1078,24 @@ def _ring(value: int, total: int, label: str, tone: str) -> str:
     )
 
 
+def _title_note(coverage: dict) -> str:
+    """头衔没核验时把原因写清楚：0 不是"没人有头衔"，而是这一轮没拿到名册或没命中。"""
+    if int(coverage.get("titled_sources") or 0) + int(coverage.get("titled_name_only") or 0):
+        return ""
+    lists = coverage.get("titles_registry_lists")
+    if lists is None:
+        reason = "本轮没有配置头衔名册（identity.titles_registry_urls 为空）"
+    elif int(lists) == 0:
+        reason = "ACL Fellows 与 Wikidata 两份名册一份也没取到（抓取失败，或本轮未联网/重放缓存）"
+    else:
+        reason = f"名册已取到 {int(lists)} 份，但没有任何引用者姓名命中"
+    return (
+        '<p class="title-note">头衔未核验：'
+        f"{_e(reason)}。引用者排序改用 h-index 与同名判定，"
+        "不代表这些施引者没有 Fellow/院士头衔。</p>"
+    )
+
+
 def _funnel(steps: list[tuple[str, int, str]], note: str = "") -> str:
     """覆盖漏斗：条长按首步归一，右侧标出相对上一步的留存率。"""
     top = max((value for _, value, _ in steps), default=0) or 1
@@ -1171,13 +1193,18 @@ def render_dashboard(
     compared = int(coverage.get("s2_intent_compared") or 0)
     agree = int(coverage.get("s2_intent_agree") or 0)
     titled = int(coverage.get("titled_sources") or 0) + int(coverage.get("titled_name_only") or 0)
-    rings = "".join(
-        [
-            _ring(located, success, "定位成功率", "#6fa8ff"),
-            _ring(agree, compared, "S2 意图一致", "#4fd1c0"),
-            _ring(int(coverage.get("titled_sources") or 0), titled, "头衔已确认", "#f2c46b"),
-        ]
-    )
+    ring_list = [
+        _ring(located, success, "定位成功率", "#6fa8ff"),
+        _ring(agree, compared, "S2 意图一致", "#4fd1c0"),
+    ]
+    # 名册一份都没取到时（离线/缓存重放或抓取失败），分母是 0，画成 0% 会让人以为
+    # "所有引用者都没头衔"。这种情况不画环，改成一行小字说明原因。
+    if titled:
+        ring_list.append(
+            _ring(int(coverage.get("titled_sources") or 0), titled, "头衔已确认", "#f2c46b")
+        )
+    rings = "".join(ring_list)
+    title_note = _title_note(coverage)
     funnel = _funnel(
         [
             ("去重后候选", dedup, " 进入筛查"),
@@ -1255,7 +1282,10 @@ def render_dashboard(
       <span class="pill">OpenAlex · Semantic Scholar · ORCID · Crossref · GitHub</span>
     </div>
   </div>
-  <div class="hero-rings">{rings}</div>
+  <div class="hero-side">
+    <div class="hero-rings">{rings}</div>
+    {title_note}
+  </div>
 </div></header>
 <main>
   {empty_banner}

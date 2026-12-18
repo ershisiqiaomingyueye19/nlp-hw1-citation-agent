@@ -854,6 +854,20 @@ def coverage_table(coverage: dict[str, int]) -> str:
     rows = ["| 环节 | 数量 |", "|---|---|"]
     for key, label in labels.items():
         rows.append(f"| {label} | {coverage.get(key, 0)} |")
+    if not (coverage.get("titled_sources") or coverage.get("titled_name_only")):
+        # 0 不是"引用者都没头衔"，要说清是哪一步没成，免得被读成结论
+        lists = coverage.get("titles_registry_lists")
+        if lists is None:
+            why = "本轮未配置头衔名册"
+        elif int(lists) == 0:
+            why = "名册一份也没取到（抓取失败或本轮未联网/重放缓存）"
+        else:
+            why = f"名册取到 {int(lists)} 份，但没有引用者姓名命中"
+        rows += [
+            "",
+            f"> 注：头衔两项为 0 是因为{why}，不是“施引者都没有 Fellow/院士头衔”。"
+            "身份核验改用 h-index 与同名判定，结论里不写头衔。",
+        ]
     return "\n".join(rows)
 
 
