@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -16,6 +17,9 @@ class Budget:
     limits: dict[str, int] = field(default_factory=dict)
     used: dict[str, int] = field(default_factory=dict)
     started_at: float = field(default_factory=time.monotonic)
+    # 判定阶段会并发扣额度：`used[k] += n` 在多线程下不是原子操作，
+    # 不加锁会少记，导致"额度用尽"晚判、实际请求数超过配置上限。
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         for kind in ("max_searches", "max_downloads", "max_llm_calls"):
@@ -29,7 +33,8 @@ class Budget:
         self.limits = {key: max(1, value // 2) if value else 0 for key, value in self.limits.items()}
 
     def remaining(self, kind: str) -> int:
-        return int(self.limits.get(kind, 10**9)) - self.used.get(kind, 0)
+        with self._lock:
+            return int(self.limits.get(kind, 10**9)) - self.used.get(kind, 0)
 
     def check_wall_clock(self) -> None:
         limit = self.limits.get("max_wall_seconds", 0)
@@ -38,9 +43,12 @@ class Budget:
 
     def spend(self, kind: str, amount: int = 1) -> None:
         self.check_wall_clock()
-        if self.remaining(kind) < amount:
-            raise BudgetExceeded(f"预算耗尽: {kind} (已用 {self.used.get(kind, 0)})")
-        self.used[kind] = self.used.get(kind, 0) + amount
+        # 判定与写盘可能同时扣同一类额度：检查与自增必须在同一把锁里，
+        # 否则两个线程会同时看到"还剩 1"，一起通过检查后把额度用超。
+        with self._lock:
+            if int(self.limits.get(kind, 10**9)) - self.used.get(kind, 0) < amount:
+                raise BudgetExceeded(f"预算耗尽: {kind} (已用 {self.used.get(kind, 0)})")
+            self.used[kind] = self.used.get(kind, 0) + amount
 
     def snapshot(self) -> dict[str, Any]:
         return {

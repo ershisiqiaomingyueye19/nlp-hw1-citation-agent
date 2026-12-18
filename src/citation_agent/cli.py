@@ -16,6 +16,7 @@ import requests
 from .agent.llm import LLMClient
 from .agent.orchestrator import CitationAgent
 from .config import load_config
+from .ingestion.sources import SOURCE_KEYS
 from .judgment.evaluation import (
     evaluate,
     format_summary,
@@ -133,6 +134,16 @@ def _apply_selection_overrides(agent, args: argparse.Namespace) -> None:
             agent.config.data["selection"]["score_floor"] = float(args.repr_cut)
 
 
+def _source_overrides(args: argparse.Namespace) -> dict[str, bool]:
+    """--enable-source / --disable-source → {源名: 开关}，交给 CitationAgent 在建客户端前应用。"""
+    result: dict[str, bool] = {}
+    for name in getattr(args, "disable_source", None) or []:
+        result[name] = False
+    for name in getattr(args, "enable_source", None) or []:
+        result[name] = True
+    return result
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     # 只有联网抓取一种语料来源；--offline 仅用于 --replay 重放既有元数据。
     overrides = _scholar_overrides(args)
@@ -143,12 +154,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
         corpus=args.corpus,
         overrides=overrides,
         cache_mode=args.cache_mode,
+        llm_mode=args.llm_mode,
+        sources=_source_overrides(args),
     )
     # cache-only 模式下连连通性探针都不打：那个探针本身也是四个真实请求。
     # 选了"仅用缓存"还偷偷联网，模式就名不副实了。
     if not args.offline:
         if agent.cache_mode == "cache-only":
             print("缓存口径：仅用缓存，跳过数据源连通性探针（本轮不联网）", file=sys.stderr)
+            print(f"判定口径：{agent.llm_mode}", file=sys.stderr)
         else:
             _probe_sources()
     if args.allow_heuristic:
@@ -173,7 +187,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_collect(args: argparse.Namespace) -> int:
-    agent = CitationAgent(args.config, output_dir=args.out, cache_mode=args.cache_mode)
+    agent = CitationAgent(
+        args.config, output_dir=args.out, cache_mode=args.cache_mode, llm_mode=args.llm_mode,
+        sources=_source_overrides(args),
+    )
     _apply_selection_overrides(agent, args)
     if args.half_budget:
         agent.budget.halve()
@@ -198,10 +215,30 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
             temperature=float(config.get("llm.temperature", 0.0)),
             cache=DiskCache(config.cache_dir, ttl=int(config.get("http.cache_ttl", 86400))),
         )
+    out_dir = Path(args.out or "outputs/eval")
+    external = getattr(args, "external", None) or []
+    if external:
+        # 多外部数据集对照：--external scicite:path/to/dev.jsonl --external aclarc:path/to/test.jsonl
+        from .judgment.evaluation import write_external_evaluations
+
+        results: dict[str, dict] = {}
+        for spec in external:
+            if ":" not in spec:
+                print(f"--external 需要 数据集名:路径，收到 {spec}", file=sys.stderr)
+                return 2
+            name, path_str = spec.split(":", 1)
+            name = name.strip()
+            items = load_external(path_str, name)
+            results[name] = evaluate(items, llm, dataset=name)
+            print(f"\n=== 外部对照: {name} ===")
+            print(format_summary(results[name]))
+        path = write_external_evaluations(results, out_dir)
+        print(f"\n外部分区评测报告: {path}")
+        return 0
     gold = load_external(args.gold, args.mapping) if args.mapping else load_gold(args.gold)
+    dataset_name = args.mapping or ""
     if args.ablations:
         results = run_ablations(gold, llm)
-        out_dir = Path(args.out or "outputs/eval")
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / "ablation_report.json"
         path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -211,8 +248,8 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
             print(f"| {name} | {result['n']} | {result['mode']} | {result['macro_f1']:.4f} |")
         print(f"消融报告: {path}")
         return 0
-    result = evaluate(gold, llm)
-    path = write_evaluation(result, args.out or "outputs/eval")
+    result = evaluate(gold, llm, dataset=dataset_name)
+    path = write_evaluation(result, out_dir)
     print(format_summary(result))
     print(f"评测报告: {path}")
     return 0
@@ -339,6 +376,13 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
                 )
             )
     title = str(cfg.get("report.title", "学者引用影响力调研报告"))
+    # 缓存口径必须跟着重渲染走：读 cache_usage.json，缺失时退回 run_meta 的 cache 段。
+    # 否则 republish 出来的报告会把「本次联网多少次」整段丢掉。
+    cache_usage = None
+    if (run / "cache_usage.json").is_file():
+        cache_usage = json.loads((run / "cache_usage.json").read_text(encoding="utf-8"))
+    elif isinstance(meta.get("cache"), dict):
+        cache_usage = meta["cache"]
     text = render_report(
         template,
         meta={
@@ -352,7 +396,7 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
         coverage=coverage,
         decisions=decisions,
         sources=sources,
-        limitations=runtime_limitations(evidence, coverage),
+        limitations=runtime_limitations(evidence, coverage, cache=cache_usage),
         eval_results=load_eval_reports(cfg, project_root) or None,
         ecosystem=json.loads((run / "ecosystem.json").read_text(encoding="utf-8"))
         if (run / "ecosystem.json").is_file()
@@ -401,6 +445,11 @@ def _evidence_from_csv_row(row: dict[str, str]) -> EvidenceItem:
         quote_verified=flag("quote_verified"),
         judge_method=row.get("judge_method", ""),
         review_status=row.get("review_status", "") or "not_run",
+        quote_complete=flag("quote_complete") if "quote_complete" in row else True,
+        low_confidence=flag("low_confidence"),
+        judge_cached=flag("judge_cached"),
+        judge_model=row.get("judge_model", ""),
+        prompt_version=row.get("prompt_version", ""),
     )
 
 
@@ -442,6 +491,16 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
             "prefer-cache=命中未过期缓存就不联网；"
             "cache-only=一个请求都不发，只用缓存（演示断网用，会写进报告局限）；"
             "off=不读不写缓存，纯联网"
+        ),
+    )
+    parser.add_argument(
+        "--llm-mode",
+        choices=["auto", "cache-only"],
+        default=None,
+        help=(
+            "判定调用的口径，与抓取分开：auto=命中缓存就用、未命中真调模型（默认）；"
+            "cache-only=只用缓存、未命中按未核验降级。"
+            "省搜索配额时用 --cache-mode cache-only --llm-mode auto，才能拿本地全文判出东西"
         ),
     )
 
@@ -572,10 +631,18 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
     else:
         print("LLM: 未配置或缺少字段（需要 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL）")
     print()
-    grobid = os.environ.get("GROBID_URL", "").strip()
+    # 这里必须报"真正生效"的值：yaml 的 fulltext.grobid_url 会覆盖环境变量 GROBID_URL，
+    # 只看 os.environ 会在 yaml 留空时打出"可用"的假绿灯（2026-12-17 实测踩过）。
+    from_env = os.environ.get("GROBID_URL", "").strip()
+    grobid_cfg = load_config(args.config).get("fulltext.grobid_url", "") or ""
+    grobid = str(grobid_cfg).strip()
     if not grobid:
         print("GROBID: 未配置 → 引用定位退化为 approx_location（页码 + 字符区间），报告会注明")
-        print("        想启用：tools\\grobid_start.ps1 -WriteEnv（需先装 Docker），见 docs/api_setup.md")
+        if from_env:
+            print(f"        注意：.env 里有 GROBID_URL={from_env}，但 {args.config} 的 fulltext.grobid_url 为空，")
+            print("        按配置优先级以 yaml 为准，等于没启用；要启用请改 yaml 那一行。")
+        else:
+            print("        想启用：tools\\grobid_start.ps1 -WriteEnv（需先装 Docker），见 docs/api_setup.md")
     else:
         alive = ""
         try:
@@ -583,7 +650,8 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
             alive = "true" if resp.ok and "true" in resp.text.lower() else f"HTTP {resp.status_code}"
         except requests.RequestException as exc:
             alive = type(exc).__name__
-        print(f"GROBID: {grobid} → {alive}" + ("（可用）" if alive == "true" else "（不可用，会按近似定位继续）"))
+        source = "yaml" if grobid != from_env else "env/yaml 一致"
+        print(f"GROBID: {grobid}（来自 {source}）→ {alive}" + ("（可用）" if alive == "true" else "（不可用，会按近似定位继续）"))
     print()
     if missing_required:
         print("仍有必填项缺失: " + "、".join(missing_required), file=sys.stderr)
@@ -691,6 +759,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="没有 LLM 也允许运行（判定退化为关键词基线，报告会标注；仅用于演示）",
     )
+    run_parser.add_argument(
+        "--disable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+        help="本轮关闭某个数据源（可重复）：" + "、".join(SOURCE_KEYS),
+    )
+    run_parser.add_argument(
+        "--enable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+        help="本轮打开某个数据源（可重复），用于临时启用默认关闭的 clarivate",
+    )
     run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
     _add_cache_mode_argument(run_parser)
     _add_scholar_arguments(run_parser)
@@ -704,6 +788,20 @@ def main(argv: list[str] | None = None) -> int:
     collect_parser.add_argument("--stability-threshold", type=float, default=None)
     collect_parser.add_argument("--repr-mode", choices=["band", "score", "rank"], default=None)
     collect_parser.add_argument("--repr-cut", type=float, default=None)
+    collect_parser.add_argument(
+        "--disable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+    )
+    collect_parser.add_argument(
+        "--enable-source",
+        action="append",
+        default=[],
+        choices=list(SOURCE_KEYS),
+        metavar="SOURCE",
+    )
     _add_cache_mode_argument(collect_parser)
     collect_parser.set_defaults(func=_cmd_collect)
 
@@ -745,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
     cache_parser.set_defaults(func=_cmd_cache)
 
     eval_parser = sub.add_parser("evaluate", help="在人工标注集上评测判定质量（macro-F1）")
-    eval_parser.add_argument("--gold", default="examples/eval/gold_labels.jsonl")
+    eval_parser.add_argument("--gold", default="examples/eval/gold_pdf_contexts.jsonl")
     eval_parser.add_argument("--config", default="configs/chenlu.yaml")
     eval_parser.add_argument("--out", default="outputs/eval")
     eval_parser.add_argument("--heuristic", action="store_true", help="强制使用关键词基线，不调用 LLM")
@@ -759,6 +857,16 @@ def main(argv: list[str] | None = None) -> int:
         choices=["scicite", "aclarc"],
         default=None,
         help="外部数据集类别映射（SciCite / ACL-ARC）；不填则按本项目八类 gold 读取",
+    )
+    eval_parser.add_argument(
+        "--external",
+        action="append",
+        default=[],
+        metavar="NAME:PATH",
+        help=(
+            "外部对照数据集，可重复：scicite:path/to/dev.jsonl；"
+            "输出到 eval_external_report.json，与主 gold 分开报告"
+        ),
     )
     eval_parser.set_defaults(func=_cmd_evaluate)
 

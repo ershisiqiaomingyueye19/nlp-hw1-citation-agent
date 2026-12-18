@@ -7,6 +7,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
     <a href="#form-card">开始分析</a>
     <a href="#runs-card">运行记录</a>
     <a href="#artifacts">产出物</a>
+    <a href="/settings.html">运行设置</a>
     <a href="/docs/methodology.md">口径文档</a>
   </span>
 </div></nav>
@@ -43,7 +44,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
 </header>
 
 <div class="stats"><div class="stats-inner">
-  <div class="stat"><b>6</b><span>运行时数据源</span></div>
+  <div class="stat"><b>__SOURCECOUNT__</b><span>本轮启用数据源</span></div>
   <div class="stat"><b>8</b><span>引用性质类别</span></div>
   <div class="stat"><b>__RUNCOUNT__</b><span>已完成运行</span></div>
   <div class="stat"><b>__LASTEVID__</b><span>最近一次正文证据</span></div>
@@ -97,23 +98,26 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
                 <option value="rank">分数前 N 名</option>
                 <option value="band">分数自然断点</option>
               </select>
-              <span class="tip">门槛口径不预设篇数，入选几篇由分数决定</span>
             </div>
             <div class="field">
               <label for="rcut">门槛值 / 篇数</label>
               <input id="rcut" type="number" step="0.01" min="0" max="30" placeholder="6.0（留空=6.0）">
-              <span class="tip" id="rcut-tip">选"分数门槛"填分数；选"前 N 名"填篇数；自然断点不用填</span>
             </div>
             <div class="field">
               <label for="stab">稳定率门槛</label>
               <input id="stab" type="number" min="0" max="1" step="0.02" placeholder="0.66">
-              <span class="tip">扰动后仍满足同一口径的比例；低于它的论文不入选</span>
             </div>
           </div>
+          <p class="repr-note">
+            <span id="rcut-tip">只收分数 ≥ 门槛的论文；门槛越高篇数越少</span>
+            <span>稳定率＝扰动后仍满足同一口径的比例，低于它的论文不入选</span>
+          </p>
         </div>
 
+        <p class="pref-line">__PREF__</p>
+
         <details class="advanced">
-          <summary>高级选项：署名词形、研究主题、高被引门槛、数据抓取方式</summary>
+          <summary>高级选项：署名词形、研究主题、高被引门槛、重点引用者</summary>
           <div class="inner">
             <div class="field">
               <label for="variants">其他署名词形 <span class="opt">逗号分隔</span></label>
@@ -125,20 +129,15 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
               <input id="hindex" type="number" min="0" max="300" placeholder="40">
               <span class="tip">只影响"高被引引用者"标注</span>
             </div>
-            <div class="field">
-              <label for="cmode">数据抓取方式 <span class="opt">默认联网优先</span></label>
-              <select id="cmode">
-                <option value="network" selected>联网优先，失败时才用旧缓存</option>
-                <option value="prefer-cache">缓存优先：有未过期缓存就不联网</option>
-                <option value="off">纯联网：完全不读写缓存</option>
-                <option value="cache-only">仅用缓存：不联网（断网演示用）</option>
-              </select>
-              <span class="tip">默认每次真实抓取；选"仅用缓存"时报告会注明本轮未联网，不能当真实运行提交</span>
-            </div>
             <div class="field wide">
               <label for="focus">研究主题关键词 <span class="opt">逗号分隔，可留空</span></label>
               <input id="focus" placeholder="language, dialogue, SQL, reasoning">
               <span class="tip">只用于同名论文的题目过滤，不参与代表作排序</span>
+            </div>
+            <div class="field wide">
+              <label for="priority">重点引用者（可选） <span class="opt">逗号分隔，可留空</span></label>
+              <input id="priority" placeholder="例：Dan Roth, Pascale Fung">
+              <span class="tip">留空表示不预设名单；填写后其施引论文会在下载前按声望分前置</span>
             </div>
           </div>
         </details>

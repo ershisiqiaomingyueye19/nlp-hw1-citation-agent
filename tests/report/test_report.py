@@ -1,6 +1,8 @@
+from citation_agent.report.render.dashboard import render_dashboard
 from citation_agent.report.render.markdown import (
     _conflict_refs,
     _high_impact_citers,
+    coverage_table,
     evaluation_section,
     runtime_limitations,
 )
@@ -272,6 +274,66 @@ def test_publish_writes_the_documented_deliverable_names(tmp_path):
     assert "report.render.html" not in names
 
 
+def test_publish_reads_cache_usage_written_before_the_report(tmp_path):
+    """「运行时局限」里的缓存数字必须真的是本轮的。
+
+    2026-12-17 发现：cache_usage.json 在报告之后才落盘，publish 读不到，
+    于是报告里只剩一句静态的模板说明，一次数字都没有——等于没有交代。
+    这里锁住"文件在 → 报告里就有数字"这条链路。
+    """
+    import json
+    from pathlib import Path
+
+    from citation_agent.report.publish import write_publications
+    from citation_agent.report.render import markdown as markdown_mod
+    from citation_agent.schemas import ScholarProfile
+
+    template = Path(markdown_mod.__file__).with_name("template.md")
+
+    class _Cfg(dict):
+        def get(self, key, default=None):
+            node = self
+            for part in key.split("."):
+                if not isinstance(node, dict) or part not in node:
+                    return default
+                node = node[part]
+            return node
+
+    (tmp_path / "cache_usage.json").write_text(
+        json.dumps(
+            {
+                "mode": "cache-only",
+                "mode_label": "仅用缓存（不联网）",
+                "llm_mode": "auto",
+                "llm_live_calls": 254,
+                "llm_cache_hits": 22,
+                "http_live_requests": 0,
+                "http_cache_hits": 401,
+                "http_stale_fallbacks": 190,
+                "http_cache_misses": 103,
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    write_publications(
+        profile=ScholarProfile(name="测试学者", affiliation="测试机构", year_from=2015, year_to=2026),
+        representatives=[],
+        evidence=[],
+        sources=[],
+        coverage={},
+        decisions=[],
+        config=_Cfg(),
+        template=template,
+        output_dir=tmp_path,
+        project_root=tmp_path,
+    )
+
+    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "本次联网成功 0 次请求" in text
+    assert "判定调用口径" in text and "254" in text
+
+
 def test_runtime_limitations_declares_cache_mode_and_fallbacks():
     """缓存口径必须写进报告局限：读者要能判断这批数字是不是本次抓的。"""
     text = runtime_limitations(
@@ -299,3 +361,34 @@ def test_runtime_limitations_keeps_network_mode_neutral():
     )
     assert "联网优先" in text and "88" in text
     assert "非默认缓存口径" not in text
+
+
+def _dashboard(coverage: dict) -> str:
+    return render_dashboard(
+        profile={"name": "测试学者", "affiliation": "测试机构"},
+        representatives=[],
+        evidence=[],
+        sources=[],
+        coverage=coverage,
+    )
+
+
+def test_dashboard_drops_title_ring_when_no_registry_loaded():
+    """名册一份没取到时分母是 0，画成 0% 会被读成"引用者都没头衔"，宁可不画。"""
+    html = _dashboard({"titled_sources": 0, "titled_name_only": 0, "titles_registry_lists": 0})
+    assert "头衔已确认" not in html
+    assert "头衔未核验" in html
+    assert "一份也没取到" in html
+
+
+def test_dashboard_draws_title_ring_when_registry_hit():
+    html = _dashboard({"titled_sources": 3, "titled_name_only": 2, "titles_registry_lists": 2})
+    assert "头衔已确认" in html
+    assert "头衔未核验" not in html
+
+
+def test_coverage_table_explains_zero_titles():
+    empty = coverage_table({"titled_sources": 0, "titled_name_only": 0, "titles_registry_lists": 0})
+    assert "不是“施引者都没有 Fellow/院士头衔”" in empty
+    hit = coverage_table({"titled_sources": 3, "titled_name_only": 0, "titles_registry_lists": 2})
+    assert "不是“施引者都没有" not in hit

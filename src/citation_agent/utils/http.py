@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 import requests
@@ -71,6 +71,8 @@ class HttpClient:
         self.stale_hits = 0      # 网络失败或 cache-only 时用过期的上次结果兜底的条数
         self.cache_misses = 0    # cache-only 下确实没有缓存的条数
         self.fallbacks: list[dict[str, Any]] = []  # 兜底明细（脱敏后），供 cache_usage.json
+        # 最近一次取数的来源：调用方据此决定这次要不要扣下载预算、报告里算不算"缓存复用"
+        self.last_was_cached = False
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_base = backoff_base
@@ -85,14 +87,25 @@ class HttpClient:
         self.session.headers.update({"User-Agent": user_agent})
         self._limiters: dict[str, _HostLimiter] = {}
         self._min_interval = min_interval
+        # 并发抓取时 `_throttle` 必须按域名串行：
+        # 两个线程同时读到"离上次已过 1.0s"就会一起放行，实际速率翻倍，
+        # 结果是被站点限流（429）反而更慢。锁只按域名，不同站点仍可并行。
+        self._limiter_lock = threading.Lock()
+        self._host_locks: dict[str, threading.Lock] = {}
+        # 溯源计数会被多个抓取线程同时自增：`+=` 不是原子操作，不锁会少记。
+        # 用 RLock：_record_stale 自己也会再调一次计数（_bump），普通锁会自锁死。
+        self._stat_lock = threading.RLock()
 
     def _throttle(self, url: str) -> None:
         host = urlparse(url).netloc
-        limiter = self._limiters.setdefault(host, _HostLimiter(self._min_interval))
-        wait = limiter.min_interval - (time.monotonic() - limiter.last_called)
-        if wait > 0:
-            time.sleep(wait)
-        limiter.last_called = time.monotonic()
+        with self._limiter_lock:
+            limiter = self._limiters.setdefault(host, _HostLimiter(self._min_interval))
+            host_lock = self._host_locks.setdefault(host, threading.Lock())
+        with host_lock:
+            wait = limiter.min_interval - (time.monotonic() - limiter.last_called)
+            if wait > 0:
+                time.sleep(wait)
+            limiter.last_called = time.monotonic()
 
     def _request(
         self,
@@ -156,9 +169,15 @@ class HttpClient:
     def _cache_key(self, namespace: str, url: str, params: dict[str, Any] | None) -> str:
         return DiskCache.make_key(namespace, url=url, params=params or {})
 
+    def _bump(self, name: str) -> None:
+        """线程安全地自增溯源计数。"""
+        with self._stat_lock:
+            setattr(self, name, getattr(self, name) + 1)
+
     def _record_stale(self, url: str, age: float, reason: str) -> None:
         """记一次"用过期缓存兜底"：计数 + 明细 + 日志，三处都要留痕。"""
-        self.stale_hits += 1
+        with self._stat_lock:
+            self._bump("stale_hits")
         if len(self.fallbacks) < 100:
             self.fallbacks.append(
                 {
@@ -179,14 +198,14 @@ class HttpClient:
         if self.mode in ("prefer-cache", "cache-only"):
             fresh = self.cache.read(key)
             if fresh is not None:
-                self.cache_hits += 1
+                self._bump("cache_hits")
                 return fresh[0]
         if self.mode == "cache-only":
             stale = self.cache.read(key, allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[1], "cache-only 模式")
                 return stale[0]
-            self.cache_misses += 1
+            self._bump("cache_misses")
             raise HttpError(f"cache-only 模式下没有可用缓存: {redact_secrets(url)}")
         return None
 
@@ -235,7 +254,7 @@ class HttpClient:
         except HttpError as exc:
             return self._network_fallback("http", url, params, exc)
         data = response.json()
-        self.live_requests += 1
+        self._bump("live_requests")
         if self.cache is not None and self.mode != "off":
             self.cache.set(self._cache_key("http", url, params), data)
         return data
@@ -265,10 +284,36 @@ class HttpClient:
             return str(stale.get("text", "") if isinstance(stale, dict) else stale)
         response.encoding = response.encoding or "utf-8"
         text = response.text
-        self.live_requests += 1
+        self._bump("live_requests")
         if self.cache is not None and self.mode != "off":
             self.cache.set(self._cache_key("text", url, params), {"text": text})
         return text
+
+    def _bytes_hit(self, url: str) -> tuple[bytes, str] | None:
+        """PDF 字节的缓存读取。返回 None 表示"该真去下载"。
+
+        旧版 get_bytes 一个字节都不读缓存：cache-only 模式下它照样把 160 篇
+        PDF 全部联网下了一遍，模式名与实际行为不符。现在和 JSON 同一套四模式。
+        """
+        if self.cache is None or self.mode == "off":
+            return None
+        key = self._cache_key("pdf", url, None)
+        if self.mode in ("prefer-cache", "cache-only"):
+            hit = self.cache.read_blob(key)
+            if hit is not None:
+                self._bump("cache_hits")
+                self.last_was_cached = True
+                logger.debug("PDF 缓存命中: %s", redact_secrets(url))
+                return hit[0], hit[1]
+        if self.mode == "cache-only":
+            stale = self.cache.read_blob(key, allow_stale=True)
+            if stale is not None:
+                self._record_stale(url, stale[2], "cache-only 模式（PDF）")
+                self.last_was_cached = True
+                return stale[0], stale[1]
+            self._bump("cache_misses")
+            raise HttpError(f"cache-only 模式下没有可用缓存的 PDF: {redact_secrets(url)}")
+        return None
 
     def get_bytes(
         self,
@@ -276,6 +321,7 @@ class HttpClient:
         headers: dict[str, str] | None = None,
         max_bytes: int = 80 * 1024 * 1024,
         deadline: float | None = None,
+        on_live: Callable[[], None] | None = None,
     ) -> tuple[bytes, str]:
         """流式下载并设三道硬闸：体积上限、总耗时上限、停滞检测。
 
@@ -283,7 +329,16 @@ class HttpClient:
         包都赶在超时之前到达）时，单次 read 永远不报错，整轮运行会被这一篇
         PDF 卡死（2026-12-16 实测卡了 25 分钟以上）。所以这里把读取放进守护线程，
         主线程按 deadline 强等：到点直接关连接、按 408 放弃这一跳。
+
+        `on_live` 只在**真的去联网**之前调用一次：下载预算挂在这里，
+        缓存命中的 PDF 不会吃掉额度（旧写法在调用前就 spend，缓存复用也会超额）。
         """
+        self.last_was_cached = False
+        cached = self._bytes_hit(url)
+        if cached is not None:
+            return cached
+        if on_live is not None:
+            on_live()
         started = time.monotonic()
         response = self._request("GET", url, headers=headers, stream=True, deadline=deadline)
         holder: dict[str, Any] = {}
@@ -326,4 +381,18 @@ class HttpClient:
             raise error
         if isinstance(error, BaseException):
             raise error
-        return holder.get("data", b""), holder.get("ctype", "")
+        data = holder.get("data", b"")
+        content_type = holder.get("ctype", "")
+        self._bump("live_requests")
+        # 只把真正的 PDF 载荷写进缓存：落地页 HTML、错误页存进去只会污染下一轮
+        if (
+            data
+            and self.cache is not None
+            and self.mode != "off"
+            and ("pdf" in content_type.lower() or data[:5] == b"%PDF-")
+        ):
+            try:
+                self.cache.set_blob(self._cache_key("pdf", url, None), data, content_type)
+            except OSError:
+                logger.debug("PDF 缓存写入失败（不影响本次运行）")
+        return data, content_type

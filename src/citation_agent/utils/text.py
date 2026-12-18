@@ -134,6 +134,71 @@ def snap_to_sentence(quote: str, sentence: str, *, min_coverage: float = 0.4) ->
     return None
 
 
+def _sentence_end_index(window: str) -> int | None:
+    """在窗口里找第一个真正的句末标点（跳过缩写、小数与 dotted acronym）。"""
+    for match in re.finditer(r"[.!?。！？]", window):
+        index = match.start()
+        char = match.group(0)
+        if char == ".":
+            before = window[index - 1] if index > 0 else ""
+            after = window[index + 1] if index + 1 < len(window) else ""
+            # 1.5 / v1.0 / U.S.A 这类不是句末
+            if before.isdigit() and after.isdigit():
+                continue
+            prefix = window[: index + 1]
+            if any(prefix.casefold().endswith(abbr.casefold()) for abbr in _ABBREV):
+                continue
+            # 句点后紧跟小写字母通常是缩写/网址，不切
+            next_nonspace = after
+            if next_nonspace and not (next_nonspace.isspace() or next_nonspace in "\"'”’)]"):
+                continue
+        # 把紧跟句末的引号/括号一并带回
+        end = index + 1
+        while end < len(window) and window[end] in "\"'”’)]":
+            end += 1
+        return end
+    return None
+
+
+def extend_quote_to_sentence(
+    quote: str,
+    source_text: str,
+    *,
+    max_extra: int = 200,
+) -> str | None:
+    """把跨页/跨表格而被截断的短引，按全文向后补到下一个句末。
+
+    snap_to_sentence 只能还原触发句；如果解析器把一句话切成了页边界/表格行
+    两段，触发句本身就不完整（实测 E090 “... as the downstream”），这时需要
+    在全文里向后延展到真正的句末。返回的仍是原文连续片段，可回查。
+    """
+    q = normalize_ws(quote)
+    body = normalize_ws(source_text)
+    if not q or not body or ends_sentence(q):
+        return None
+    position = body.casefold().find(q.casefold())
+    if position < 0:
+        return None
+    tail_start = position + len(q)
+    window = body[tail_start : tail_start + max_extra + 80]
+    if not window:
+        return None
+    end_in_window = _sentence_end_index(window)
+    if end_in_window is None:
+        return None
+    if end_in_window > max_extra + 20:  # 离得太远：可能是另一句，宁可标截断
+        return None
+    added = window[:end_in_window]
+    if not added.strip() or re.search(r"\breferences\b", added, re.IGNORECASE):
+        return None
+    candidate = body[position : tail_start + end_in_window]
+    if not ends_sentence(candidate):
+        return None
+    if not verify_quote(candidate, source_text):
+        return None
+    return candidate
+
+
 def trim_to_verbatim(quote: str, source_text: str, min_chars: int = 40) -> str | None:
     """把过长的短引从尾部逐词裁掉，直到能在原文里回查成功。
 

@@ -12,6 +12,7 @@ from ..utils.text import verify_quote
 OBJECTS = ("method", "data", "result", "none")
 FUNCTIONS = ("use", "extend", "compare", "background")
 STANCES = ("positive", "neutral", "negative", "unclear")
+CITED_OBJECTS = ("method", "data", "result", "setup", "background", "none", "other", "")
 
 POSITIVE_CATEGORIES = {"method_adopt", "method_extend", "result_positive"}
 CATEGORIES = (
@@ -183,6 +184,7 @@ def heuristic_classify(bundle: ContextBundle) -> Judgment:
             quote=bundle.point.sentence,
             reason="关键词基线：句子仅指向别处，未提供可判定内容",
             source="heuristic",
+            extra={"cited_object": "", "quote_complete": True, "classify_cached": False},
         )
 
     obj = "none"
@@ -216,6 +218,7 @@ def heuristic_classify(bundle: ContextBundle) -> Judgment:
         quote=bundle.point.sentence,
         reason="关键词基线判定（未使用 LLM）",
         source="heuristic",
+        extra={"cited_object": "", "quote_complete": True, "classify_cached": False},
     )
 
 
@@ -264,7 +267,13 @@ def _llm_judgment(
     from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
 
     system = _fallback_classify_system() if relaxed_quote else CLASSIFY_SYSTEM
-    payload = llm.chat_json(system, classify_user_prompt(bundle))
+    # 并发判定时 last_cache_hit 会被别的线程覆盖，优先用 chat_json_meta 的返回值标记 provenance
+    chat_meta = getattr(llm, "chat_json_meta", None)
+    if callable(chat_meta):
+        payload, classify_cached = chat_meta(system, classify_user_prompt(bundle))
+    else:
+        payload = llm.chat_json(system, classify_user_prompt(bundle))
+        classify_cached = bool(getattr(llm, "last_cache_hit", False))
     labels = _validate_labels(payload)
     quote = str(payload.get("quote", "")).strip()
     if labels is None or not quote:
@@ -279,6 +288,16 @@ def _llm_judgment(
         verified = verify_quote(quote, verify_text)
         if not verified:
             return None
+    cited_object = str(payload.get("cited_object", "") or "").strip().lower()
+    if cited_object not in CITED_OBJECTS:
+        cited_object = "other"
+    raw_complete = payload.get("quote_complete", True)
+    if isinstance(raw_complete, str):
+        quote_complete = raw_complete.strip().lower() not in {"false", "0", "no", "否"}
+    else:
+        quote_complete = bool(raw_complete)
+    if "..." in quote or "…" in quote:
+        quote_complete = False
     return Judgment(
         labels=labels,
         category=export_category(labels),
@@ -286,11 +305,16 @@ def _llm_judgment(
         reason=str(payload.get("reason", "")),
         source="llm_fallback" if relaxed_quote else "llm",
         quote_verified=verified,
+        extra={
+            "cited_object": cited_object,
+            "quote_complete": quote_complete,
+            "classify_cached": classify_cached,
+        },
     )
 
 
 def _majority(votes: list[Judgment]) -> Judgment | None:
-    """多数投票；票数并列记 unclear，避免硬选一个。"""
+    """多数投票；票数并列记 unclear，避免硬选一个；有分歧标 low_confidence。"""
     counts = Counter(vote.category for vote in votes)
     if not counts:
         return None
@@ -301,12 +325,60 @@ def _majority(votes: list[Judgment]) -> Judgment | None:
             labels={"object": "none", "function": "background", "stance": "unclear"},
             category="unclear",
             quote=votes[0].quote,
-            reason=f"多次采样投票并列: {counts}",
+            reason=f"多次采样投票并列: {dict(counts)}",
             source="llm",
             quote_verified=votes[0].quote_verified,
+            extra={
+                **votes[0].extra,
+                "low_confidence": True,
+                "vote_counts": dict(counts),
+                "classify_cached": all(
+                    bool(v.extra.get("classify_cached")) for v in votes
+                ),
+            },
         )
     winner = winners[0]
-    return next(vote for vote in votes if vote.category == winner)
+    chosen = next(vote for vote in votes if vote.category == winner)
+    if len(counts) > 1:
+        chosen.extra = {
+            **chosen.extra,
+            "low_confidence": True,
+            "vote_counts": dict(counts),
+        }
+    return chosen
+
+
+def _sample_judgments(
+    bundle: ContextBundle,
+    llm: Any,
+    verify_text: str | None,
+    count: int,
+) -> tuple[list[Judgment], Judgment | None]:
+    """采样 count 次；单次 LLM 异常立即返回 heuristic 兜底（与旧行为一致）。"""
+    from ..ingestion.budget import BudgetExceeded
+
+    votes: list[Judgment] = []
+    for _ in range(max(1, count)):
+        for _attempt in range(2):
+            try:
+                judgment = _llm_judgment(bundle, llm, verify_text)
+            except BudgetExceeded:
+                raise
+            except Exception as exc:  # LLM 不可用时降级为 heuristic，而不是让整条流水线崩溃
+                fallback = heuristic_classify(bundle)
+                if verify_text is not None:
+                    fallback.quote_verified = verify_quote(fallback.quote, verify_text)
+                fallback.reason += f"；LLM 调用失败({type(exc).__name__})，已降级"
+                fallback.extra = {
+                    **fallback.extra,
+                    "classify_cached": False,
+                    "low_confidence": True,
+                }
+                return votes, fallback
+            if judgment is not None:
+                votes.append(judgment)
+                break
+    return votes, None
 
 
 def classify(
@@ -315,10 +387,13 @@ def classify(
     verify_text: str | None = None,
     *,
     vote_samples: int = 1,
+    positive_vote_samples: int = 1,
 ) -> Judgment:
     """优先 LLM 判定；短引必须能在原文中找到，否则判 unclear（重试一次）。
 
     vote_samples > 1 时对同一语境多次采样并多数投票，票数并列记 unclear。
+    positive_vote_samples > 1 时，首票为正向类别的条目自动追加采样并多数投票，
+    避免对全部背景证据都多花调用，同时降低正向证据的判强风险。
     预算耗尽（BudgetExceeded）必须向上抛，由编排层收口，不能静默降级。
     """
     if llm is None or not getattr(llm, "available", False):
@@ -333,49 +408,56 @@ def classify(
 
     from ..ingestion.budget import BudgetExceeded
 
-    votes: list[Judgment] = []
-    for _ in range(max(1, vote_samples)):
-        for _attempt in range(2):
-            try:
-                judgment = _llm_judgment(bundle, llm, verify_text)
-            except BudgetExceeded:
-                raise
-            except Exception as exc:  # LLM 不可用时降级为 heuristic，而不是让整条流水线崩溃
-                fallback = heuristic_classify(bundle)
-                if verify_text is not None:
-                    fallback.quote_verified = verify_quote(fallback.quote, verify_text)
-                fallback.reason += f"；LLM 调用失败({type(exc).__name__})，已降级"
-                return fallback
-            if judgment is not None:
-                votes.append(judgment)
-                break
-        if vote_samples <= 1 and votes:
-            return votes[0]
+    requested = max(1, int(vote_samples or 1))
+    votes, fallback = _sample_judgments(bundle, llm, verify_text, requested)
+    if fallback is not None:
+        return fallback
 
-    if votes:
+    if not votes:
+        # 第三次降级：放宽 quote 要求，只校验三维标签
+        try:
+            relaxed = _llm_judgment(bundle, llm, verify_text, relaxed_quote=True)
+            if relaxed is not None:
+                return relaxed
+        except BudgetExceeded:
+            raise
+        except Exception:
+            pass
+        return Judgment(
+            labels={"object": "none", "function": "background", "stance": "unclear"},
+            category="unclear",
+            quote=bundle.point.sentence,
+            reason="LLM 输出不合法或短引无法回原文，降级为 unclear",
+            source="llm",
+            # 退回来的短引就是语境原句，仍可回查；标 False 会让报告层把整条证据剔除，
+            # 反而丢掉一个真实存在的支持单元（run22 的 E43 就是这样没的）。
+            quote_verified=(
+                verify_quote(bundle.point.sentence, verify_text)
+                if verify_text is not None
+                else False
+            ),
+            extra={"cited_object": "", "quote_complete": True, "classify_cached": False},
+        )
+
+    if len(votes) < requested:
+        votes[0].extra = {**votes[0].extra, "low_confidence": True}
+
+    # 正向条目追加多票：只有首票已经是正向类别才加采样，背景类不付额外调用成本。
+    if (
+        requested == 1
+        and positive_vote_samples > 1
+        and votes[0].category in POSITIVE_CATEGORIES
+    ):
+        extra_votes, fallback2 = _sample_judgments(
+            bundle, llm, verify_text, positive_vote_samples - 1
+        )
+        if fallback2 is not None:
+            votes[0].extra = {**votes[0].extra, "low_confidence": True}
+        else:
+            votes.extend(extra_votes)
+            if len(votes) < positive_vote_samples:
+                votes[0].extra = {**votes[0].extra, "low_confidence": True}
+
+    if len(votes) > 1:
         return _majority(votes) or votes[0]
-
-    # 第三次降级：放宽 quote 要求，只校验三维标签
-    try:
-        relaxed = _llm_judgment(bundle, llm, verify_text, relaxed_quote=True)
-        if relaxed is not None:
-            return relaxed
-    except BudgetExceeded:
-        raise
-    except Exception:
-        pass
-
-    return Judgment(
-        labels={"object": "none", "function": "background", "stance": "unclear"},
-        category="unclear",
-        quote=bundle.point.sentence,
-        reason="LLM 输出不合法或短引无法回原文，降级为 unclear",
-        source="llm",
-        # 退回来的短引就是语境原句，仍可回查；标 False 会让报告层把整条证据剔除，
-        # 反而丢掉一个真实存在的支持单元（run22 的 E43 就是这样没的）。
-        quote_verified=(
-            verify_quote(bundle.point.sentence, verify_text)
-            if verify_text is not None
-            else False
-        ),
-    )
+    return votes[0]

@@ -19,18 +19,23 @@ from .discovery import discover, enrich, match_missing_counts
 from .incoming import compare_recall
 from .representative import cut_text, fill_features, select_across_sources
 from .snapshots import save_json
+from .sources import is_enabled, source_policy
 from .versions import merge_papers
 
 
-def prepare(client, profile, config, record):
+def prepare(client, profile, config, record, clarivate=None):
     options = config.get("collection", {})
+    # 源开关在调用前解析一次并随 options 下传：discover/enrich/collect 都读同一份，
+    # 避免"候选用了 6 个源、施引只用了 2 个"这种配置与行为不一致的错觉。
+    policy = source_policy(config)
+    options = {**options, "_sources": policy}
     start = options.get("citation_year_from", profile.year_from)
     end = options.get("citation_year_to", profile.year_to)
     if profile.year_from > profile.year_to or start > end:
         raise ValueError("起始年份不得晚于截止年份")
     if not 1 <= options.get("page_size", 100) <= 100 or options.get("max_pages", 20) < 1:
         raise ValueError("每页条数应在 1–100 之间，最大页数至少为 1")
-    rows, listed = discover(client, profile, options, record)
+    rows, listed = discover(client, profile, options, record, policy, clarivate=clarivate)
 
     names = author_names(profile)
     # 合作者集合由本次抓到的记录派生，不读配置里的人工名单；派生不出时留空，
@@ -62,12 +67,13 @@ def prepare(client, profile, config, record):
 
     preliminary = classify(rows)
     candidates = [d.paper for d in preliminary if d.state == "confirmed" or d.score > 2.5]
-    extra = enrich(client, candidates, options)
+    extra = enrich(client, candidates, options, policy)
     rows.extend(p for p in extra if profile.year_from <= p.year <= profile.year_to)
     decisions = classify(rows)
-    check_pending(client, profile, decisions, options.get("crossref_checks", 10), record)
+    checks = options.get("crossref_checks", 10) if is_enabled(policy, "crossref") else 0
+    check_pending(client, profile, decisions, checks, record)
     confirmed = [d.paper for d in decisions if d.state == "confirmed"]
-    match_missing_counts(client, confirmed, profile, options.get("title_lookups", 10), record)
+    match_missing_counts(client, confirmed, profile, options.get("title_lookups", 10), record, policy)
     # 上面两步可能给论文补进新的 authorship 明细，署名信息要在排序前统一重算一次。
     bind_author_credit(profile, confirmed)
     reps, audit = select_across_sources(confirmed, config)
@@ -112,7 +118,8 @@ def _review_sheet(out, decisions):
 
 def write_collection(out, profile, config, client, decisions, reps, audit, pairs, coverage, record):
     options = config.get("collection", {})
-    recall = compare_recall(client, pairs, options, profile)
+    policy = source_policy(config)
+    recall = compare_recall(client, pairs, options, profile, policy)
     if client.stopped:
         record(
             trigger="采集预算耗尽",
@@ -165,6 +172,7 @@ def write_collection(out, profile, config, client, decisions, reps, audit, pairs
         "budget_stop": client.stopped,
         "network_calls": client.network_calls,
         "replay": client.replay,
+        "sources": policy,
         "budget": client.budget.snapshot(),
     }
     save_json(

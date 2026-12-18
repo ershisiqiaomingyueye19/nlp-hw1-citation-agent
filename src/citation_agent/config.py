@@ -32,6 +32,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "cache_dir": ".cache/citation_agent",
         "data_dir": "data",
     },
+    # 采集层原始响应（检索结果）的跨轮共享库：本轮抓到的响应同时写一份到这里。
+    # 目录化存放，清理、打包、搬迁都是普通文件操作。
+    "snapshots_dir": "data/snapshots",
     "http": {
         "timeout": 30,
         "max_retries": 4,
@@ -52,6 +55,26 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_downloads": 80,
         "max_llm_calls": 500,
         "max_wall_seconds": 1800,
+    },
+    # 数据源开关：关掉的源一次请求都不发（不是查完再丢）。键与 ingestion/sources.py 的
+    # SOURCES 一一对应；Clarivate 需要机构订阅密钥，默认关。
+    "sources": {
+        "openalex": {"enabled": True},
+        "semantic_scholar": {"enabled": True},
+        "crossref": {"enabled": True},
+        "orcid": {"enabled": True},
+        "dblp": {"enabled": True},
+        "opencitations": {"enabled": True},
+        "clarivate": {"enabled": False},
+    },
+    # Clarivate / Web of Science（可选补充源；未联调，默认不投运）
+    "clarivate": {
+        "base_url": "https://api.clarivate.com/apis/wos-starter/v1",
+        "api_key": env_value("CLARIVATE_API_KEY"),
+        "page_limit": 50,
+        # 施引检索沿用 WoS 高级检索字段写法；换订阅端点若语法不同，只改模板不改代码
+        "citing_query": "CITING:({uid})",
+        "citing_query_doi": "CITING:(DOI:{doi})",
     },
     "selection": {
         "cutoff": "score",
@@ -82,6 +105,23 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "window_ladder": [1, 3, "paragraph"],
         "max_consecutive_no_new": 10,
         "no_fulltext_ratio_stop": 0.8,
+        # 正向类别追加多票采样，降低判强风险；背景类不付额外调用成本。
+        "positive_vote_samples": 3,
+        # 短引未覆盖完整句/含省略号时，正向类别降级为 unclear。
+        "require_quote_complete": True,
+        # 判定并发：LLM 调用是整轮的主要等待（典型 5–10s/次），串行会把墙钟全吃掉。
+        # 结果按来源顺序回收，编号与内容不随并发度变化。
+        "max_workers": 6,
+        "parallel_window": 6,
+    },
+    "retrieval": {
+        # 下载前列出高声望引用者（头衔名册/高 h-index/priority_citers）的开关与配额
+        "prestige_enabled": True,
+        "high_prestige_quota": 8,
+        # 按 author id 取作者计量的最大次数（身份预算有独立上限）
+        "author_lookup_max": 60,
+        # 取全文并发：只重叠"等待"，请求速率仍由按域名的限速器控制
+        "max_workers": 3,
     },
     "fulltext": {
         "grobid_url": env_value("GROBID_URL"),
@@ -105,6 +145,22 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "api_key": env_value("LLM_API_KEY"),
         "timeout": 60,
         "temperature": 0.0,
+        # 判定调用的缓存口径，与 HTTP 抓取口径分开：
+        #   auto        默认。命中缓存就用，没命中就真调模型
+        #   cache-only  只用缓存，没命中按"未核验"降级（完全断网演示用）
+        # 分开的理由：搜索接口有配额、模型接口没有。为了省搜索配额而把判定也锁死，
+        # 会让"用本地已下载的全文复跑"跑出 0 条证据（2026-12-17 实测踩过）。
+        "mode": env_value("LLM_MODE", "auto"),
+        # 客户端限速（只影响调度，不影响任何一次判定的输入输出）：
+        # 实测该端点持续只能吃 ~12–13 次/分钟：3 路齐发立刻 429，2 路齐发短突发也会撞，
+        # 撞完收敛下来的稳态都还是 12–13 次/分钟。说明是"按分钟计的配额"，堆线程无用。
+        # 所以直接按配额发：默认 11 次/分钟（5.45s 一次），从第一发就不去撞墙；
+        # 连续成功可把在飞从 2 抬到 3（延迟重叠），遇 429 全体冷却并把撞墙那档记成天花板。
+        "max_requests_per_minute": 11,
+        "max_inflight": 2,
+        "min_interval": 0.5,
+        "max_inflight_ceiling": 3,
+        "cooldown_cap": 20.0,
     },
     "report": {
         "template": "src/citation_agent/report/render/template.md",

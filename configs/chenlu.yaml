@@ -17,12 +17,27 @@ scholar:
   # 只作同名消歧的弱证据。人工先验会直接决定代表作确认，属于作业不允许的硬编码。
   collaborators: []
 
+# 数据源开关（网页设置页与 CLI --enable-source/--disable-source 也能改，这里写默认值）。
+# 关掉的源一次请求都不发：候选池、施引枚举、按 DOI 补计数、身份核验该源的分支全部跳过，
+# 并在决策日志与 run_meta.sources 里写明"本轮没启用哪些源"。
+sources:
+  openalex: {enabled: true}
+  semantic_scholar: {enabled: true}
+  crossref: {enabled: true}
+  orcid: {enabled: true}
+  dblp: {enabled: true}
+  opencitations: {enabled: true}
+  # Clarivate Web of Science：需要机构订阅密钥（.env 的 CLARIVATE_API_KEY）。
+  # 代码已接入但尚未联调，按用户要求暂不投运，所以保持 false。
+  # 打开后没有密钥只会记一条"缺密钥、跳过"，不会伪造成功。
+  clarivate: {enabled: false}
+
 budget:
   max_searches: 200
   max_downloads: 160
   max_identity_calls: 1200
   max_llm_calls: 2000
-  max_wall_seconds: 2700
+  max_wall_seconds: 4200
 
 http:
   max_retries: 3
@@ -45,9 +60,20 @@ llm:
   model: deepseek-chat
   timeout: 120
   temperature: 0.0
+  # 客户端限速（只管"什么时候发"，不改任何一次判定的输入输出）：
+  # 实测该端点持续只能吃约 12–13 次/分钟——3 路齐发立刻 429；2 路齐发短突发也会撞，
+  # 撞完不管怎么降档，稳态都还是 12–13 次/分钟。说明配额是按分钟计的，堆线程没用。
+  # 所以直接按配额发：max_requests_per_minute=11（约 5.45s 一次），从第一发就不撞墙。
+  # max_inflight 是在飞上限（只用来重叠等待，2 就够），连续 20 次成功后最多抬到
+  # max_inflight_ceiling；真撞了 429 就全体共享冷却（cooldown_cap 秒封顶）并降档。
+  max_requests_per_minute: 11
+  max_inflight: 2
+  max_inflight_ceiling: 3
+  cooldown_cap: 20.0
+  # 只想手动设起跑间隔时用 min_interval（秒），给了上面每分钟上限就以它折算的间隔为准。
+  min_interval: 0.5
 
-collection:
-  # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
+collection:  # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
   # 留空时程序完全靠学者标识（姓名、ORCID、机构）自主检索；填了也只当消歧线索，
   # 会写进决策日志，且不影响代表作排序。
   anchor_doi: ""
@@ -108,12 +134,42 @@ judgment:
   max_points_per_source: 2
   no_fulltext_ratio_stop: 0.8
   vote_samples: 1  # 边界样本可调为 3；LLM 调用成本按倍数增加
+  # 首票判为正向（method_adopt / method_extend / result_positive）时追加采样并多数投票，
+  # 背景类不追加，避免全局 3 倍调用成本。
+  positive_vote_samples: 3
+  # 短引未覆盖完整句或含省略号时，正向类别降级为 unclear，防止半句支撑强势结论。
+  require_quote_complete: true
+  # 判定并发：串行时一轮 42 分钟里约 39 分钟只是在等模型回包（deepseek-chat 约 5–10s/次）。
+  # 这里 6 路只是"判定线程数"，真正的出口速率由下面 llm 段的客户端限速器管：
+  # 该端点实测持续只吃 ~12–13 次/分钟（3 路齐发立刻 429），所以线程多不等于请求多。
+  # 证据仍按来源顺序回收、编号与内容不变。
+  # parallel_window 是"同时在飞的来源数"，超出就先收队首，避免内存里堆满未落盘证据。
+  max_workers: 6
+  parallel_window: 6
+
+# 高声望引用者预筛：下载预算有限（160 篇），取全文前先用本地头衔名册 + 作者 ID 计量重排。
+# priority_citers 为可选的优先引用者姓名列表（scholar.priority_citers），留空表示不预设名单。
+retrieval:
+  prestige_enabled: true
+  high_prestige_quota: 8        # 每篇代表作最多少条高声望来源被稳定前置
+  author_lookup_max: 60         # 按 author id 查 OpenAlex/S2 计量的最大次数（计 max_identity_calls）
+  # 取全文并发：下载、GROBID 解析、定位、身份核验都在这条线上。
+  # 并发只把"等网络/等解析"重叠起来——请求速率仍由 HttpClient 的按域名限速器控制
+  # （S2 匿名池 1 RPS、OpenAlex 礼貌池同理），不会因为并发把站点打出 429。
+  # GROBID 在本机跑 4 线程解析不会拖垮机器；调到 1 即退回逐篇串行。
+  max_workers: 3
 
 identity:
   # 头衔名单不随仓库分发：给 URL 时程序运行时下载并缓存；留空则只用动态声望(h-index)核验。
-  # 这里配两份公开名册，覆盖作业点名的“Fellow / 图灵奖”：
+  # 这里配两份公开名册，覆盖作业点名的“诺奖/图灵奖/院士/Fellow”：
   # 1) ACL Wiki 的 Fellows 页（按年份列姓名，无机构 → 只能 name_only）；
-  # 2) Wikidata 奖项目录（ACL/AAAI/ACM Fellow + 图灵奖，带 employer，可与首页机构核对）。
+  # 2) Wikidata 奖项目录（带 employer，可与首页机构核对）。
+  # QID 均经 Wikidata wbsearchentities 核对（2026-12-17）：
+  #   Q59765913 ACL Fellow, Q18748042 AAAI Fellow, Q18748039 ACM Fellow,
+  #   Q185667 Turing Award, Q111734 IEEE Fellow, Q5442484 AAAS Fellow,
+  #   Q9384263 Academician of CAS, Q10873733 Member of CAE,
+  #   Q38104/Q44585/Q80061/Q37922/Q47170/Q35637 诺贝尔物理学/化学/生理学或医学/文学/经济学/和平奖,
+  #   Q84606034 NAE Member, Q63315195 NAS Member.
   # 名单抓取失败不阻塞主流程，决策日志会记“哪份失败、为什么”。
   titles_registry: ""
   titles_registry_urls:
@@ -121,7 +177,9 @@ identity:
       parser: acl_fellow_html
     - url: https://query.wikidata.org/sparql
       parser: wikidata_awards
-      awards: [Q59765913, Q18748042, Q18748039, Q185667]   # ACL/AAAI/ACM Fellow + Turing
+      awards: [Q59765913, Q18748042, Q18748039, Q185667, Q111734, Q5442484,
+               Q9384263, Q10873733, Q38104, Q44585, Q80061, Q37922, Q47170, Q35637,
+               Q84606034, Q63315195]
   titles_registry_ttl: 604800
   # 机构别名（消歧线索，不是判定答案）：中文机构名 ↔ 接口与 PDF 里常见的英文名/缩写。
   # 放在这里而不是代码里：换学者只改这一行，代码中不出现任何机构名。
@@ -145,11 +203,12 @@ ecosystem:
 # B 线：全文获取与结构化解析
 fulltext:
   # GROBID 服务地址。留空 = 直连 PyMuPDF 纯文本兜底（无 ref 锚点，位置一律标近似）。
-  # 当前值留空是显式决定：本机没起 GROBID，正式运行因此只用 PyMuPDF 纯文本，
-  # 43/79 条证据的位置只能标近似（页码 + 字符区间），报告里按 approx_location 计数。
-  # 要启用 TEI 结构化解析：docker run -p 8070:8070 lfoppiano/grobid:0.8.1，
-  # 然后把下面一行改回 "http://localhost:8070"，代码不用动。
-  grobid_url: ""
+  # 2026-12-17 起本机已起 GROBID（WSL2 的 Ubuntu-24.04 里跑 lfoppiano/grobid:0.8.1，
+  # 容器映射到 127.0.0.1:8070），所以这里填上地址：引用位置改用 TEI 的 <ref target=#b..>
+  # 锚点，页内定位比纯文本近似更硬。tools\grobid_smoke.py 四项自检已过（段落 15、锚点 8）。
+  # 想退回纯文本兜底，把这一行改回 "" 即可，代码不用动；服务没起来时也会记
+  # grobid_unavailable 并自动退回 PDF 解析，不会卡住整轮。
+  grobid_url: "http://127.0.0.1:8070"
   grobid_timeout: 120   # GROBID 解析单篇 PDF 较慢，别调到 30s 以下
   grobid_retries: 1
   download_dir: data/fulltext

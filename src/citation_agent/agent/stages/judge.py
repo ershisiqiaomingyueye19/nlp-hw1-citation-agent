@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from ...fulltext.anchor import _looks_like_table
 from ...fulltext.context import build_context
 from ...ingestion.budget import BudgetExceeded
-from ...judgment.classifier import classify
+from ...judgment.classifier import POSITIVE_CATEGORIES, classify
 from ...judgment.identity import (
     ExternalAuthor,
     IdentityResult,
@@ -19,7 +20,14 @@ from ...judgment.identity import (
 from ...judgment.identity import _norm as _norm_name
 from ...judgment.review import apply_review
 from ...schemas import CitationPoint, CitationSource, EvidenceItem, PaperRecord, new_evidence_id
-from ...utils.text import ends_sentence, snap_to_sentence, trim_to_verbatim
+from ...utils.text import (
+    ends_sentence,
+    extend_quote_to_sentence,
+    snap_to_sentence,
+    trim_to_verbatim,
+    verify_quote,
+)
+from ..prompts import PROMPT_VERSION
 
 _RELATION_RANK = {
     "individual_positive": 3,
@@ -267,6 +275,53 @@ def _quote_touches_trigger(quote: str, point: Any, target: Any) -> bool:
     return bool(surname and year and surname in body and year in body)
 
 
+def _target_markers(point: Any, document: Any) -> list[str]:
+    """这条引用点上指向目标的 callout 原文（如 `(Cao et al., 2021)`、`[69]`）。"""
+    for sentence in getattr(document, "sentences", []) or []:
+        if getattr(sentence, "sentence_id", None) != getattr(point, "sentence_id", None):
+            continue
+        return [
+            str(ref.marker)
+            for ref in getattr(sentence, "refs", []) or []
+            if getattr(ref, "target_ref_id", "") == getattr(point, "target_ref_id", "")
+        ]
+    return []
+
+
+def _table_numbers(text: str) -> int:
+    """句子里"不像年份的数值"个数。表格行会带一串 48.9 / 29.7 / 45.9 这样的分数。"""
+    import re
+
+    numbers = re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?![\w.])", text or "")
+    return sum(1 for n in numbers if not re.fullmatch(r"(?:19|20)\d{2}", n))
+
+
+def _quote_names_target(quote: str, point: Any, target: Any, document: Any) -> bool:
+    """短引里有没有能指回目标论文的线索：引用标记、标题实词、或"作者+年份"。"""
+    import re
+
+    def flat(text: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+    body = flat(quote)
+    if not body:
+        return False
+    for marker in _target_markers(point, document):
+        if flat(marker) and flat(marker) in body:
+            return True
+    title_words = [
+        w
+        for w in re.findall(r"[a-z0-9]+", (getattr(target, "title", "") or "").lower())
+        if len(w) > 3 and w not in {"with", "from", "using", "over", "into", "model"}
+    ]
+    if title_words and sum(1 for w in title_words if w in body) / len(title_words) >= 0.6:
+        return True
+    authors = getattr(target, "authors", []) or []
+    surname = (authors[0] or "").split()[-1].lower() if authors else ""
+    year = str(getattr(target, "year", "") or "")
+    return bool(surname and year and surname in body and year in body)
+
+
 def stage_judge_point(
     source: CitationSource,
     target: PaperRecord,
@@ -296,9 +351,21 @@ def stage_judge_point(
     identity_result：由调用方按 source 缓存的身份核验结果，避免每条证据两次 HTTP。
     """
     vote_samples = int(config.get("judgment.vote_samples", 1)) if config else 1
+    positive_vote_samples = (
+        int(config.get("judgment.positive_vote_samples", vote_samples) or vote_samples)
+        if config
+        else vote_samples
+    )
+    require_quote_complete = bool(config.get("judgment.require_quote_complete", True)) if config else True
     level: int | str = config.get("judgment.default_window", 1) if config else 1
     bundle = build_context(document, point, level)
-    judgment = classify(bundle, llm, verify_text=document_text, vote_samples=vote_samples)
+    judgment = classify(
+        bundle,
+        llm,
+        verify_text=document_text,
+        vote_samples=vote_samples,
+        positive_vote_samples=positive_vote_samples,
+    )
 
     while judgment.category == "unclear":
         next_level = policy.next_window(level) if policy else None
@@ -315,7 +382,13 @@ def stage_judge_point(
             )
         level = next_level
         bundle = build_context(document, point, level)
-        judgment = classify(bundle, llm, verify_text=document_text, vote_samples=vote_samples)
+        judgment = classify(
+            bundle,
+            llm,
+            verify_text=document_text,
+            vote_samples=vote_samples,
+            positive_vote_samples=positive_vote_samples,
+        )
 
     judgment = apply_review(
         judgment,
@@ -353,11 +426,85 @@ def stage_judge_point(
     # 短引句界对齐：模型只摘"支撑它的半句"时，证据表里就是从句中开始、
     # 在引用标记处断掉的片段（主语被切掉）。落在触发句里就还原成整句，
     # 仍是逐字原文，只是不再缺头少尾。
+    quote_complete_flag = bool(judgment.extra.get("quote_complete", True))
     if judgment.quote and not ends_sentence(judgment.quote):
         snapped = snap_to_sentence(judgment.quote, point.sentence)
         if snapped:
             judgment.quote = snapped
             judgment.reason = f"{judgment.reason}（短引按句界补全）"
+            quote_complete_flag = True
+        elif document_text:
+            # 触发句本身可能被页边界/表格切断（E090）：在全文里向后补到句末
+            extended = extend_quote_to_sentence(judgment.quote, document_text, max_extra=200)
+            if extended:
+                judgment.quote = extended
+                judgment.quote_verified = verify_quote(extended, document_text) or judgment.quote_verified
+                judgment.reason = f"{judgment.reason}（短引按全文句末补全）"
+                quote_complete_flag = True
+
+    # 正向短引必须点名目标：同一句里常并排引两三篇（"… (Cao et al., 2021), we employ
+    # RAT-SQL (Wang et al., 2020) …"），模型只摘后半句时，证据表里就出现一条
+    # "讲 RAT-SQL 的 LGESQL 正面证据"——位置对、引文不对，回查时读者没法确认
+    # 这句话到底在夸谁。这类短引扩回触发整句（触发句里带着指向目标的 callout），
+    # 整句本身就是逐字原文，不引入任何新内容。
+    # 但触发句本身是表格行时不能扩：PDF 的表格会和正文粘在一段里
+    # （"GAZP + BERT (Zhong et al., 2020) 48.9 29.7 45.9  (Cao et al., 2021), we employ
+    # RAT-SQL …"），扩出来的是"表格数值 + 半句话"，反而更容易被读成对目标的评价。
+    if judgment.quote and judgment.category in POSITIVE_CATEGORIES:
+        if _looks_like_table(point.sentence or "") or _table_numbers(point.sentence or "") >= 3:
+            before = judgment.category
+            judgment.labels = {"object": "none", "function": "background", "stance": "unclear"}
+            judgment.category = "unclear"
+            judgment.reason = f"{judgment.reason}；触发句混入表格数值，正向类别 {before} 降级为 unclear"
+            if record_fn is not None:
+                record_fn(
+                    trigger="触发句混入表格数值",
+                    observation=f"{source.source_id}：{(point.sentence or '')[:70]}",
+                    action="不把表格行当引用语境，正向判定降级为 unclear",
+                    before=before,
+                    after="unclear（保留在证据表备查）",
+                    phase="judge",
+                )
+        elif not _quote_names_target(judgment.quote, point, target, document):
+            sentence = (point.sentence or "").strip()
+            if sentence and sentence != judgment.quote and verify_quote(sentence, document_text):
+                before_quote = judgment.quote
+                judgment.quote = sentence
+                judgment.quote_verified = True
+                judgment.reason = f"{judgment.reason}（短引未点名目标，扩回触发整句）"
+                if record_fn is not None:
+                    record_fn(
+                        trigger="正向短引未点名目标",
+                        observation=f"{source.source_id}：{before_quote[:70]}",
+                        action="短引扩回触发整句（含指向目标论文的引用标记），整句逐字回查通过",
+                        before="只摘支撑半句",
+                        after="引用语境的完整原句",
+                        phase="judge",
+                    )
+
+    quote_complete = bool(
+        quote_complete_flag
+        and judgment.quote
+        and ends_sentence(judgment.quote)
+        and "..." not in judgment.quote
+        and "…" not in judgment.quote
+    )
+    if not quote_complete:
+        judgment.reason = f"{judgment.reason}（短引未覆盖完整句）"
+        if require_quote_complete and judgment.category in POSITIVE_CATEGORIES:
+            before = judgment.category
+            judgment.labels = {"object": "none", "function": "background", "stance": "unclear"}
+            judgment.category = "unclear"
+            judgment.reason = f"{judgment.reason}；短引不完整，正向类别 {before} 降级为 unclear"
+            if record_fn is not None:
+                record_fn(
+                    trigger="短引不完整",
+                    observation=f"{source.source_id} 的 {before} 证据短引未到句末或含省略号：{judgment.quote[:80]}",
+                    action="正向证据降级为 unclear，避免拿半句支撑强势结论",
+                    before=before,
+                    after="unclear",
+                    phase="judge",
+                )
 
     # 身份核验：单次调用（缺陷 3 修复）
     if identity_result is None:
@@ -375,6 +522,16 @@ def stage_judge_point(
             record_fn=record_fn,
             affiliation_overrides=affiliation_overrides,
         )
+
+    review_status = str(judgment.extra.get("review_status", "not_run"))
+    classify_cached = bool(judgment.extra.get("classify_cached", False))
+    judge_cached = classify_cached
+    if review_status in {"passed", "rejected"}:
+        judge_cached = classify_cached and bool(judgment.extra.get("review_cached", False))
+    low_confidence = bool(
+        judgment.extra.get("low_confidence", False)
+        or judgment.extra.get("review_quote_complete") is False
+    )
 
     return EvidenceItem(
         evidence_id=new_evidence_id(evidence_index),
@@ -403,8 +560,14 @@ def stage_judge_point(
         quote_verified=judgment.quote_verified,
         note=f"{judgment.source}: {judgment.reason}",
         judge_method=judgment.source,
-        review_status=str(judgment.extra.get("review_status", "not_run")),
+        review_status=review_status,
         # 把 S2 的意图标签随证据带走：聚合阶段据此算“与第三方标签的一致性”，
         # 不用再回头请求网络。
         s2_intents=list(source.s2_intents),
+        quote_complete=quote_complete,
+        low_confidence=low_confidence,
+        judge_cached=judge_cached,
+        judge_model=str(getattr(llm, "model", "") or ""),
+        prompt_version=PROMPT_VERSION,
+        judge_extra=dict(judgment.extra),
     )

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 
+from . import settings as ui_settings
 from . import state
 
 # ---------------------------------------------------------------- 学者与配置
@@ -30,6 +31,7 @@ def _yaml_defaults() -> dict:
         "year_to": scholar.get("year_to"),
         "name_variants": scholar.get("name_variants", []),
         "focus_terms": (data.get("collection", {}) or {}).get("focus_terms", []),
+        "priority_citers": scholar.get("priority_citers", []),
         "highly_cited_h_index": (data.get("identity", {}) or {}).get("highly_cited_h_index", 40),
     }
 
@@ -92,7 +94,13 @@ def _write_scholar_config(payload: dict, slug: str) -> Path:
     orcid = (payload.get("orcid") or "").strip()
     scholar["orcid"] = orcid
     scholar["collaborators"] = []
-    scholar["priority_citers"] = []
+    # 可选的重点引用者接口：留空表示不预设名单；填了会参与下载前的声望排序。
+    raw_priority = payload.get("priority_citers") or []
+    if isinstance(raw_priority, str):
+        raw_priority = list(re.split(r"[,，\n;；]+", raw_priority))
+    scholar["priority_citers"] = [
+        str(name).strip() for name in raw_priority if str(name).strip()
+    ]
     if not is_default:
         scholar["whitelist_titles"] = []
 
@@ -190,10 +198,16 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
             args += ["--repr-cut", str(float(payload["repr_cut"]))]
     if payload.get("stability_threshold") not in (None, ""):
         args += ["--stability-threshold", str(float(payload["stability_threshold"]))]
-    cache_mode = str(payload.get("cache_mode") or "").strip()
+    settings = ui_settings.load_settings()
+    cache_mode = str(payload.get("cache_mode") or "").strip() or settings["cache_mode"]
     if cache_mode and cache_mode != "network":
         # network 是默认值，不传参数即可；其余模式显式写进命令行，日志里能看到
         args += ["--cache-mode", cache_mode]
+    llm_mode = str(payload.get("llm_mode") or "").strip() or settings["llm_mode"]
+    if llm_mode and llm_mode != "auto":
+        args += ["--llm-mode", llm_mode]
+    # 设置页的数据源开关：只有与默认不同的项才写进命令行，日志里能看出这一轮差在哪
+    args += ui_settings.command_overrides(settings)
     return args, config, out
 
 
@@ -257,4 +271,7 @@ def _validate_payload(payload: dict) -> str:
     cache_mode = payload.get("cache_mode")
     if cache_mode not in (None, "", "network", "prefer-cache", "cache-only", "off"):
         return "数据抓取方式只有四种：network / prefer-cache / cache-only / off"
+    llm_mode = payload.get("llm_mode")
+    if llm_mode not in (None, "", "auto", "cache-only"):
+        return "判定调用口径只有两种：auto / cache-only"
     return ""

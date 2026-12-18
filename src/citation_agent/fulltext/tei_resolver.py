@@ -29,7 +29,7 @@ import requests
 from ..ingestion.budget import Budget
 from ..schemas import CitationSource
 from ..utils.http import HttpClient, HttpError
-from .grobid import GrobidClient, tei_has_biblio_anchors
+from .grobid import GrobidClient, looks_like_tei, tei_has_biblio_anchors
 from .parser import is_pdf_payload
 from .resolver import FetchAttempt, FulltextResolver, FulltextResult, candidate_locations
 from .venue import venue_candidates
@@ -136,6 +136,15 @@ class TeiResolver(FulltextResolver):
             self._record_trace(source, result, fixture=True)
             return result
 
+        # 本地已有这篇 PDF（上一轮下过）就不再联网：先复用，再就地升级 TEI。
+        # 旧写法直接进 _fetch_ordered，把这层复用整个绕过去了，
+        # 结果"缓存复用 0 次、每轮重下 127 篇"，缓存口径形同虚设。
+        reuse = self.reuse_local(source)
+        if reuse is not None:
+            result = self._upgrade_to_tei(reuse, source)
+            self._record_trace(source, result, fixture=False)
+            return result
+
         result = self._fetch_ordered(source, self.ordered_candidates(source))
         if result.status == "fulltext":
             result = self._upgrade_to_tei(result, source)
@@ -200,9 +209,11 @@ class TeiResolver(FulltextResolver):
                     break
                 deadline = min(deadline, max(5.0, left))
             try:
-                self.budget.spend("max_downloads")
                 content, _content_type = self.http.get_bytes(
-                    url, max_bytes=max_mb * 1024 * 1024, deadline=deadline
+                    url,
+                    max_bytes=max_mb * 1024 * 1024,
+                    deadline=deadline,
+                    on_live=lambda: self.budget.spend("max_downloads"),
                 )
             except HttpError as exc:
                 reason = "paywall" if exc.status in (401, 402, 403) else "network"
@@ -253,6 +264,34 @@ class TeiResolver(FulltextResolver):
         if not self.grobid_enabled:
             return result
 
+        tei_path = path.with_suffix(".xml")
+        # 上一轮已经解析好的 TEI 直接复用：GROBID 是在本机 CPU 上跑的，
+        # 一篇 10–60 秒，125 篇就是四十多分钟。重跑时再解析一遍纯属浪费。
+        if tei_path.exists() and tei_path.stat().st_size > 0:
+            try:
+                existing = tei_path.read_text(encoding="utf-8")
+            except OSError:
+                existing = ""
+            if looks_like_tei(existing) and tei_path.stat().st_mtime >= path.stat().st_mtime:
+                anchored = tei_has_biblio_anchors(existing)
+                result.attempts.append(
+                    FetchAttempt(
+                        "tei_cache",
+                        str(tei_path),
+                        "success",
+                        "biblio_anchors" if anchored else "no_biblio_anchors",
+                    )
+                )
+                if not anchored:
+                    result.reason_codes = list(result.reason_codes) + ["no_biblio_anchors"]
+                return FulltextResult(
+                    source_id=result.source_id,
+                    status="fulltext",
+                    attempts=result.attempts,
+                    path=str(tei_path),
+                    reason_codes=result.reason_codes,
+                )
+
         tei = self.grobid.pdf_to_tei(path)
         if tei is None:
             result.attempts.append(
@@ -261,7 +300,6 @@ class TeiResolver(FulltextResolver):
             result.reason_codes = list(result.reason_codes) + ["grobid_unavailable"]
             return result
 
-        tei_path = path.with_suffix(".xml")
         tei_path.write_text(tei, encoding="utf-8")
         anchored = tei_has_biblio_anchors(tei)
         result.attempts.append(

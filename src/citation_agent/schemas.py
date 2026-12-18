@@ -152,6 +152,11 @@ class CitationSource:
     s2_contexts: list[str] = field(default_factory=list)
     s2_intents: list[str] = field(default_factory=list)
     s2_influential: bool = False
+    # 下载预算有限：引用者声望在取全文前由 ingestion/prestige.py 派生，
+    # 供 incoming._priority 与编排层的高价值配额使用（不随旧产物强求）。
+    prestige_score: float = 0.0
+    prestige_basis: list[str] = field(default_factory=list)
+    author_prestige: dict[str, Any] = field(default_factory=dict)
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("source_id", "title", "year")
 
@@ -225,6 +230,14 @@ class EvidenceItem:
     citation_count: int = 1  # 该支持单元内命中的引用处数
     support_category: str = ""  # 支持单元级最终类别（取最强证据）
     s2_intents: list[str] = field(default_factory=list)  # 施引论文的 S2 意图标签，用于交叉核验
+    # 判定质量与溯源：短引是否完整句、是否多票不一致/低置信、判定是否来自 LLM 缓存。
+    # 旧产物缺这些字段时按默认值读取，不破坏兼容。
+    quote_complete: bool = True
+    low_confidence: bool = False
+    judge_cached: bool = False
+    judge_model: str = ""
+    prompt_version: str = ""
+    judge_extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

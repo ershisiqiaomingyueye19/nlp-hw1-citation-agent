@@ -25,13 +25,26 @@ from ..utils.http import HttpClient
 ACL_FELLOWS_URL = "https://aclweb.org/aclwiki/ACL_Fellows"
 WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"
 
-# 作业点名的三类“知名学者” + 两个学会 Fellow。Q-id 由 Wikidata 的
-# wbsearchentities 查得，写在这里是为了让 SPARQL 只需要一次往返。
+# 作业点名的“诺奖/图灵奖/院士/Fellow”等公开奖项。Q-id 由 Wikidata 的
+# wbsearchentities 核对（2026-12-17），写在这里是为了让 SPARQL 只需要一次往返；
+# 配置里的 awards 可覆盖/追加，不要求每次改代码。
 DEFAULT_AWARD_QIDS: dict[str, str] = {
     "Q59765913": "ACL Fellow",
     "Q18748042": "AAAI Fellow",
     "Q18748039": "ACM Fellow",
     "Q185667": "Turing Award",
+    "Q111734": "IEEE Fellow",
+    "Q5442484": "AAAS Fellow",
+    "Q9384263": "Academician of the Chinese Academy of Sciences",
+    "Q10873733": "Member of the Chinese Academy of Engineering",
+    "Q38104": "Nobel Prize in Physics",
+    "Q44585": "Nobel Prize in Chemistry",
+    "Q80061": "Nobel Prize in Physiology or Medicine",
+    "Q37922": "Nobel Prize in Literature",
+    "Q47170": "Nobel Memorial Prize in Economic Sciences",
+    "Q35637": "Nobel Peace Prize",
+    "Q84606034": "Member of the National Academy of Engineering",
+    "Q63315195": "Member of the National Academy of Sciences",
 }
 
 _PERSON_LINE = re.compile(r"^[A-Z][A-Za-z.\-']+(?:\s+[A-Z][A-Za-z.\-']+){1,3}$")
@@ -125,6 +138,7 @@ def parse_wikidata_rows(payload: Any, url: str = WIKIDATA_SPARQL_URL) -> list[di
         award = str(((row.get("awardLabel") or {}).get("value")) or "").strip()
         employer = str(((row.get("employerLabel") or {}).get("value")) or "").strip()
         year = _year_of(str(((row.get("date") or {}).get("value")) or ""))
+        person_qid = str(((row.get("person") or {}).get("value")) or "").rsplit("/", 1)[-1]
         key = (name, employer)
         if key in records:
             continue
@@ -133,6 +147,7 @@ def parse_wikidata_rows(payload: Any, url: str = WIKIDATA_SPARQL_URL) -> list[di
             "title": award,
             "source": "Wikidata 奖项目录",
             "url": url,
+            "person_qid": person_qid,
             "year": year,
             "affiliation_at_election": employer,
         }

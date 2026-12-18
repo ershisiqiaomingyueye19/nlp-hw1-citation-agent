@@ -196,6 +196,73 @@ def test_get_text_shares_the_same_policy(server, tmp_path):
     assert len(list((tmp_path / "text").glob("*.json"))) == 1, "名单页缓存在 text/ 命名空间"
 
 
+# ---------------------------------------------------------------- PDF 字节
+# 2026-12-17 的 cache-only 复跑里，get_bytes 一个字节都不读缓存：标着"不联网"
+# 却把 160 篇 PDF 全下了一遍。下面三条盯住"PDF 也走同一套四模式"和
+# "下载预算只在真联网时扣"。
+
+
+class _PdfHandler(BaseHTTPRequestHandler):
+    calls = 0
+    payload = b"%PDF-1.4 fake body for cache test"
+
+    def do_GET(self):  # noqa: N802 - 标准库接口
+        type(self).calls += 1
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(type(self).payload)))
+        self.end_headers()
+        self.wfile.write(type(self).payload)
+
+    def log_message(self, *args):  # noqa: ARG002 - 静默
+        return
+
+
+@pytest.fixture()
+def pdf_server():
+    _PdfHandler.calls = 0
+    httpd = HTTPServer(("127.0.0.1", 0), _PdfHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{httpd.server_port}/paper.pdf"
+    httpd.shutdown()
+
+
+def test_pdf_bytes_are_cached_and_reused_offline(pdf_server, tmp_path, monkeypatch):
+    live = _client(tmp_path, "network")
+    spent: list[int] = []
+    got, ctype = live.get_bytes(pdf_server, on_live=lambda: spent.append(1))
+    assert got.startswith(b"%PDF-") and "pdf" in ctype
+    assert spent == [1], "真下载才扣下载预算"
+
+    _no_network(monkeypatch)
+    offline = _client(tmp_path, "cache-only")
+    cached, ctype2 = offline.get_bytes(pdf_server, on_live=lambda: spent.append(1))
+    assert cached == got and "pdf" in ctype2
+    assert offline.last_was_cached is True
+    assert offline.cache_hits == 1
+    assert spent == [1], "命中缓存不能再扣下载预算"
+    assert _PdfHandler.calls == 1
+
+
+def test_cache_only_pdf_miss_raises_instead_of_downloading(pdf_server, tmp_path, monkeypatch):
+    client = _client(tmp_path, "cache-only")
+    _no_network(monkeypatch)
+    with pytest.raises(HttpError) as exc:
+        client.get_bytes(pdf_server)
+    assert "PDF" in str(exc.value)
+    assert client.cache_misses == 1
+
+
+def test_off_mode_never_writes_pdf_cache(pdf_server, tmp_path):
+    client = _client(tmp_path, "off")
+    client.get_bytes(pdf_server)
+    pdf_dir = tmp_path / "pdf"
+    assert not (pdf_dir.exists() and any(pdf_dir.glob("*.bin"))), "off 模式不写 PDF 缓存"
+    client.get_bytes(pdf_server)
+    assert _PdfHandler.calls == 2, "off 模式每次都真下载"
+
+
 # ---------------------------------------------------------------- 文件化治理
 
 

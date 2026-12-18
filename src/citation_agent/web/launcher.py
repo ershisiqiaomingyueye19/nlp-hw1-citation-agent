@@ -11,7 +11,9 @@ import html
 import json
 from datetime import datetime
 
+from ..ingestion.sources import SOURCE_LABELS
 from .launcher_body import BODY
+from .settings import CACHE_LABEL, LLM_LABEL, load_settings
 
 CSS = r""":root{
   --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --line-soft:#eaeef2;
@@ -136,13 +138,22 @@ input::placeholder{color:#a3aebd}
 input:hover{border-color:#afb8c1}
 input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(9,105,218,.15)}
 input.invalid{border-color:var(--danger);box-shadow:0 0 0 3px rgba(207,34,46,.12)}
+/* 下拉框之前没写样式，用的是浏览器默认外观：和同一行的输入框不等高，字贴边 */
+select{width:100%;padding:8px 30px 8px 11px;border:1px solid var(--line);border-radius:8px;
+  font-size:13.5px;color:var(--ink);background:#fff;font-family:inherit;cursor:pointer;
+  transition:border-color .15s,box-shadow .15s}
+select:hover{border-color:#afb8c1}
+select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(9,105,218,.15)}
 .field .tip{font-size:11.5px;color:#8b949e}
 /* 代表作选法提到首屏：三项一起放在浅底卡片里，不再藏进"高级选项"折叠区 */
 .pick-group{border:1px solid var(--line-soft);border-radius:10px;background:#f8fafc;padding:12px 14px 14px;gap:0}
 .pick-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:11px;flex-wrap:wrap}
 .pick-head h3{margin:0;font-size:13px;font-weight:650;color:var(--ink)}
 .pick-head p{margin:0;font-size:11.5px;color:#8b949e}
-.pick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px}
+.pick-grid{display:grid;grid-template-columns:1.15fr .85fr .85fr;gap:12px 14px;align-items:end}
+/* 三项提示合并成底部两行：原来每条贴着输入框时长短不一会把这一块撑成锯齿状 */
+.repr-note{display:flex;flex-wrap:wrap;gap:2px 18px;margin:11px 0 0;font-size:11.5px;color:#8b949e;line-height:1.6}
+.repr-note span::before{content:"·";margin-right:6px;color:#c3ccd7}
 .pick-grid .field{gap:5px}
 details.advanced{grid-column:1/-1;border-top:1px solid var(--line-soft);padding-top:13px}details.advanced summary{cursor:pointer;font-size:12.8px;color:var(--brand);font-weight:600;outline:none}
 details.advanced .inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 16px;margin-top:13px}
@@ -310,6 +321,15 @@ input,.btn{border-radius:10px}
 .btn-link{background:var(--brand-soft);color:var(--brand);border-color:#C7D2FE}
 .btn-link:hover{background:#E0E7FF}
 .runs th{background:#F8FAFC}
+
+/* 数据源提示行：放在表单里"高级选项"之上，让"这一轮用哪些源"在提交前可见 */
+/* 取数设置只留一行摘要 + 一个入口：真正的开关都在设置页，这里不再重复放同样的控件 */
+.pref-line{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;
+  margin:2px 0 0;padding-top:13px;border-top:1px dashed var(--line);
+  font-size:12.3px;color:var(--muted)}
+.pref-line b{font-weight:500;color:#475467}
+.pref-line em{font-style:normal;color:#94A3B8;font-size:11.8px}
+.pref-line a{margin-left:auto;font-size:12.2px;white-space:nowrap}
 """
 
 JS = """
@@ -364,6 +384,7 @@ function fillDefault(){
   $('year_from').value = d.year_from || '';
   $('year_to').value = d.year_to || '';
   $('focus').value = (d.focus_terms || []).join(', ');
+  if($('priority')){ $('priority').value = (d.priority_citers || []).join(', '); }
   $('variants').value = (d.name_variants || []).join(', ');
   $('hindex').value = d.highly_cited_h_index || 40;
   ['name','homepage','orcid','year_from','year_to'].forEach(x => markInvalid(x, false));
@@ -380,12 +401,13 @@ function collect(){
     year_from: num('year_from'),
     year_to: num('year_to'),
     focus_terms: $('focus').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
+    priority_citers: ($('priority') ? $('priority').value : '').split(/[,，;；\n]/).map(s => s.trim()).filter(Boolean),
     name_variants: $('variants').value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean),
     highly_cited_h_index: num('hindex'),
     stability_threshold: num('stab'),
   repr_mode: ($('rmode') || {}).value || 'score',
   repr_cut: num('rcut'),
-  cache_mode: ($('cmode') || {}).value || 'network',
+  // 取数口径与判定口径由设置页统一管理，表单不再传；后端按 data/ui_settings.json 补
   };
 }
 
@@ -514,12 +536,11 @@ async function refreshRuns(){
 $('start').addEventListener('click', start);
 $('fill').addEventListener('click', fillDefault);
 $('clear').addEventListener('click', () => {
-  ['name','affiliation','homepage','orcid','year_from','year_to','focus','variants','stab','rcut'].forEach(x => { $(x).value = ''; markInvalid(x, false); });
+  ['name','affiliation','homepage','orcid','year_from','year_to','focus','priority','variants','stab','rcut'].forEach(x => { $(x).value = ''; markInvalid(x, false); });
   $('hindex').value = 40;
   $('stab').value = 0.66;
   $('rcut').value = '';
   $('rmode').value = 'score';
-  if($('cmode')){ $('cmode').value = 'network'; }
   syncCut();
   setHint('已清空。填姓名 + 机构即可开跑；有主页或 ORCID 会更准。', '');
 });
@@ -599,6 +620,15 @@ def _when(value) -> str:
 def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = None) -> str:
     """启动台 HTML。`default_scholar` 只作为"一键填入"的提示，不预先发起任何抓取。"""
     env = env or {}
+    settings = load_settings()
+    on = [SOURCE_LABELS[k] for k, v in settings["sources"].items() if v]
+    pref_html = (
+        "<b>本机取数设置</b>"
+        f'<span>{html.escape(CACHE_LABEL.get(settings["cache_mode"], "—"))}</span><em>·</em>'
+        f'<span>判定 {html.escape(LLM_LABEL.get(settings["llm_mode"], "—"))}</span><em>·</em>'
+        f"<span>数据源 {len(on)}/{len(SOURCE_LABELS)}</span>"
+        '<a href="/settings.html">修改设置 →</a>'
+    )
     default_json = json.dumps(default_scholar, ensure_ascii=False).replace("</", "<\\/")
     llm_state = (
         '<span class="badge ok"><span class="dot"></span>LLM 已配置</span>'
@@ -628,6 +658,8 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
         .replace("__RUNCOUNT__", str(count))
         .replace("__LASTEVID__", str(last_evidence))
         .replace("__EXAMPLE__", example)
+        .replace("__PREF__", pref_html)
+        .replace("__SOURCECOUNT__", str(len(on)))
         .replace("__DEFAULT__", default_json)
         .replace("__JS__", JS)
     )

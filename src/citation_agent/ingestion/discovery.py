@@ -12,6 +12,7 @@ from .clients import OPENALEX_BASE as OA
 from .clients import S2_BASE as S2
 from .clients import OpenAlexClient, SemanticScholarClient, normalize_doi, oa_params
 from .snapshots import SnapshotClient
+from .sources import SOURCE_LABELS, is_enabled, policy_from_options
 
 OA_FIELDS = "id,title,publication_year,authorships,doi,ids,primary_location,locations,cited_by_count,type"
 S2_FIELDS = "title,year,authors,externalIds,venue,citationCount,url,openAccessPdf"
@@ -359,11 +360,15 @@ def _unused_resolve_s2_author(client, profile: ScholarProfile, known_titles: set
         return best[1]
     return ""
 
-def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
+def discover(client: SnapshotClient, profile: ScholarProfile, options, record, policy=None, clarivate=None):
     names = {norm(n) for n in [profile.name, *profile.name_variants] if n}
     dates = date_filter(profile.year_from, profile.year_to)
     records = []
     checked: set[str] = set()
+    # 数据源开关：关掉的源在这一步就绕开，一次请求都不发（不是"发了再丢结果"）
+    policy = policy or policy_from_options(options)
+    use_oa = is_enabled(policy, "openalex")
+    use_s2 = is_enabled(policy, "semantic_scholar")
     homepage = (client.get(profile.homepage, plain=True) if profile.homepage else None) or ""
     titles = re.findall(
         r"<li>\s*<p>\s*<b>(.*?)</b>",
@@ -392,10 +397,19 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
                 keep(p)
 
     # 作者档案（ORCID 反查 / 姓名+机构）→ 作品列表；这一步不预设任何具体论文
-    author_ids = resolve_author_ids(client, profile, record)
+    author_ids = resolve_author_ids(client, profile, record) if use_oa else []
+    if not use_oa:
+        record(
+            trigger="用户关闭了 OpenAlex",
+            observation="跳过作者档案定位与姓名+机构检索",
+            action="改用其余启用的源（S2/ORCID/Crossref/DBLP）取作品列表",
+            before="OpenAlex 作者档案作品列表",
+            after="剩余来源候选池",
+            phase="resolve",
+        )
     if author_ids:
         by_author(author_ids, "作者档案", True)
-    elif profile.affiliation:
+    elif profile.affiliation and use_oa:
         # 作者档案对不上机构（常见姓名的同名者太多）时，按"原始署名 + 机构"直接检索论文，
         # 逐篇再看这篇的作者里有没有目标姓名 + 目标机构，避免整份档案误用。
         inst_ids, inst_names = _resolve_institutions(client, profile.affiliation)
@@ -436,7 +450,7 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
             )
 
     # S2 侧：从已收集论文的作者列表反查作者 ID 再扩展（OpenAlex 作者档案常缺代表作）
-    s2_id = bootstrap_s2_author(client, profile, records, names, record)
+    s2_id = bootstrap_s2_author(client, profile, records, names, record) if use_s2 else ""
     if s2_id:
         for row in client.pages(
             "S2",
@@ -451,6 +465,16 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
 
     # 可选：用户主动给的锚点 DOI 只当"消歧线索"（会被写进决策日志），不给也能跑
     anchor = normalize_doi(options.get("anchor_doi"))
+    if anchor and not use_oa:
+        record(
+            trigger="锚点论文线索未被使用",
+            observation=f"配置给了锚点 DOI {anchor}，但 OpenAlex 已被关闭",
+            action="跳过锚点线索，候选仍由启用中的来源提供",
+            before="锚点 + 作者档案",
+            after="剩余来源候选池",
+            phase="resolve",
+        )
+        anchor = ""
     if anchor:
         seed_raw = client.get(OA + "/works/https://doi.org/" + anchor, oa_params())
         seed = OpenAlexClient._to_paper(seed_raw or {})
@@ -473,6 +497,9 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
             by_author([hint_people[0]["id"]], "锚点线索")
 
     # 兜底：作者档案受限（DBLP 202 / OpenAlex 429）时，用 ORCID 与 Crossref 的作品列表继续
+    use_dblp = is_enabled(policy, "dblp")
+    use_orcid = is_enabled(policy, "orcid")
+    use_crossref = is_enabled(policy, "crossref")
     need_fallback = (
         not records
         or len(records) < 3
@@ -481,12 +508,12 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
     if need_fallback:
         before = len(records)
         pid = options.get("dblp_pid")
-        if pid and profile.orcid:
+        if pid and profile.orcid and use_dblp:
             page = client.get(f"https://dblp.org/pid/{pid}.html", plain=True) or ""
             if profile.orcid in page:
                 titles = re.findall(r'<span class="title"[^>]*>(.*?)</span>', page, re.DOTALL)
                 listed.update(norm(html.unescape(re.sub("<[^>]+>", "", t))) for t in titles)
-        if profile.orcid:
+        if profile.orcid and use_orcid:
             root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True))
             listed.update(
                 norm(t.text) for t in root.findall(".//{*}work-summary/{*}title/{*}title") if t.text
@@ -500,9 +527,11 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
             phase="resolve",
         )
 
-    if profile.orcid:
+    if profile.orcid and (use_orcid or use_crossref):
         before = len(records)
-        pool = _orcid_pool(client, profile) + _crossref_pool(client, profile)
+        pool = (_orcid_pool(client, profile) if use_orcid else []) + (
+            _crossref_pool(client, profile) if use_crossref else []
+        )
         records.extend(pool)
         if pool:
             record(
@@ -514,26 +543,72 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record):
                 phase="resolve",
             )
 
+    # Clarivate（WoS）候选池：只有在启用且确有订阅密钥时才会走到这里。
+    # 按作者姓名检索（AU=），结果仍要过后续的姓名/机构/题名消歧，不因"来自 WoS"就直接采信。
+    if clarivate is not None and is_enabled(policy, "clarivate") and getattr(clarivate, "available", False):
+        before = len(records)
+        try:
+            hits = clarivate.author_documents(profile.name)
+        except Exception as exc:  # 网络/授权失败不应拖垮整轮，其余源照常
+            hits = []
+            record(
+                trigger="WoS 检索失败",
+                observation=f"{type(exc).__name__}: {str(exc)[:120]}",
+                action="跳过 WoS 候选，其余来源继续；不把它记成“查过且为空”",
+                before="全部启用来源",
+                after="除 WoS 外的来源",
+                phase="resolve",
+            )
+        for paper in hits:
+            if profile.year_from <= paper.year <= profile.year_to and paper.title:
+                keep(paper)
+        if hits:
+            record(
+                trigger="WoS 候选补充",
+                observation=f"AU=({profile.name}) 命中 {len(hits)} 条，候选 {before} → {len(records)} 条",
+                action="仅并入候选池，逐篇按姓名+机构+题名消歧，代表作仍由打分排序决定",
+                before=f"{before} 条",
+                after=f"{len(records)} 条",
+                phase="resolve",
+            )
+
     for title in profile.whitelist_titles:
         if any(norm(title) == norm(p.title) for p in records):
             continue
-        result = client.get(OA + "/works", oa_params({"search": title, "per_page": 5, "select": OA_FIELDS})) or {}
-        for row in result.get("results", []):
-            if norm(row.get("title")) == norm(title):
-                keep(OpenAlexClient._to_paper(row))
-        result = client.get(S2 + "/paper/search/match", {"query": title, "fields": S2_FIELDS}) or {}
-        for row in result.get("data", []):
-            if norm(row.get("title")) == norm(title):
-                keep(SemanticScholarClient._to_paper(row))
+        if use_oa:
+            result = client.get(OA + "/works", oa_params({"search": title, "per_page": 5, "select": OA_FIELDS})) or {}
+            for row in result.get("results", []):
+                if norm(row.get("title")) == norm(title):
+                    keep(OpenAlexClient._to_paper(row))
+        if use_s2:
+            result = client.get(S2 + "/paper/search/match", {"query": title, "fields": S2_FIELDS}) or {}
+            for row in result.get("data", []):
+                if norm(row.get("title")) == norm(title):
+                    keep(SemanticScholarClient._to_paper(row))
+    skipped = [SOURCE_LABELS[k] for k, on in policy.items() if not on]
+    if skipped:
+        record(
+            trigger="按设置跳过部分数据源",
+            observation="本轮未启用：" + "、".join(skipped),
+            action="这些源不参与候选、施引与计数补查；证据只来自启用中的源",
+            before="默认全部源",
+            after="本轮实际启用：" + "、".join(SOURCE_LABELS[k] for k, on in policy.items() if on),
+            phase="resolve",
+        )
     return records, listed
 
 
-def enrich(client, papers, options):
+def enrich(client, papers, options, policy=None):
     """分批补齐 DOI 对应的两库 ID 和计数，避免对每个同名人逐条请求。"""
     # 只补充同名且具有至少一种归属线索的记录。
+    policy = policy or policy_from_options(options)
     extra = []
     by_doi = {p.doi: p for p in papers if p.doi}
-    for source in ("OA", "S2"):
+    enabled = [
+        source for source, name in (("OA", "openalex"), ("S2", "semantic_scholar"))
+        if is_enabled(policy, name)
+    ]
+    for source in enabled:
         missing = [d for d, p in by_doi.items() if source not in p.citation_counts]
         for i in range(0, len(missing), 40):
             chunk = missing[i : i + 40]
@@ -564,18 +639,18 @@ def enrich(client, papers, options):
     have = {doi: set(p.citation_counts) for doi, p in by_doi.items()}
     for result in extra:
         have[result.doi].update(result.citation_counts)
-    need = [p for p in by_doi.values() if {"OA", "S2"} - have[p.doi]]
+    need = [p for p in by_doi.values() if any(src not in have[p.doi] for src in enabled)]
     limit = int(options.get("single_lookups", 40))
     for p in sorted(need, key=lambda x: (x.year, x.title))[:limit]:
         if client.stopped:
             break
-        if "OA" not in have[p.doi]:
+        if "OA" in enabled and "OA" not in have[p.doi]:
             data = client.get(f"{OA}/works/https://doi.org/{p.doi}", oa_params({"select": OA_FIELDS}))
             if data:
                 result = OpenAlexClient._to_paper(data)
                 if result.doi == p.doi and result.paper_id and result.title:
                     extra.append(result)
-        if "S2" not in have[p.doi] and not client.stopped:
+        if "S2" in enabled and "S2" not in have[p.doi] and not client.stopped:
             data = client.get(S2 + "/paper/DOI:" + p.doi, {"fields": S2_FIELDS})
             if data:
                 result = SemanticScholarClient._to_paper(data)
@@ -584,19 +659,26 @@ def enrich(client, papers, options):
     return extra
 
 
-def match_missing_counts(client, papers, profile, limit, record):
+def match_missing_counts(client, papers, profile, limit, record, policy=None):
     """两库可能采用不同版本的 DOI。补查仅接受能归并回原论文的同题、同作者记录。"""
     from .versions import merge_papers
 
+    policy = policy or policy_from_options({})
+    use_oa = is_enabled(policy, "openalex")
+    use_s2 = is_enabled(policy, "semantic_scholar")
     missing = [p for p in papers if len(p.citation_counts) == 1]
     added = 0
     for paper in sorted(missing, key=lambda p: -p.citation_count)[:limit]:
         if client.stopped:
             break
         if "S2" not in paper.citation_counts:
+            if not use_s2:
+                continue
             data = client.get(S2 + "/paper/search/match", {"query": paper.title, "fields": S2_FIELDS}) or {}
             choices = [SemanticScholarClient._to_paper(r) for r in data.get("data", [])]
         else:
+            if not use_oa:
+                continue
             data = (
                 client.get(OA + "/works", oa_params({"search": paper.title, "per_page": 5, "select": OA_FIELDS})) or {}
             )

@@ -1,0 +1,119 @@
+"""网页设置：数据源开关与取数口径的持久化。
+
+为什么单独一份 JSON 而不是改 yaml：`configs/*.yaml` 是"这次跑哪个学者"的正式配置，
+会被提交、会被报告引用；设置页存的是"这台机器默认用哪些源、默认怎么取数"，
+属于本地偏好，不该跟着仓库走，也不该在换学者时被覆盖。
+
+存放位置：`data/ui_settings.json`——普通文件，清理、备份、看内容都跟别的一样，
+不进 git（`data/` 下的缓存与全文本来也不进）。
+
+取值口径：
+1. 设置页没写→用各源自己的默认（Clarivate 默认关）；
+2. 设置页写了→以设置页为准；
+3. 单次运行的命令行 `--enable-source/--disable-source` 仍可再覆盖（命令行 > 设置页）。
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from ..ingestion.sources import SOURCE_KEYS, default_policy, key_present
+from . import state
+
+CACHE_MODES = ("network", "prefer-cache", "cache-only", "off")
+LLM_MODES = ("auto", "cache-only")
+
+# 面板与设置页共用同一套叫法，避免两处文案各说各的
+CACHE_LABEL = {
+    "network": "联网优先",
+    "prefer-cache": "缓存优先",
+    "cache-only": "仅用缓存",
+    "off": "纯联网",
+}
+LLM_LABEL = {"auto": "命中缓存就用", "cache-only": "只用缓存"}
+
+
+def settings_path():
+    return state.DATA_ROOT / "ui_settings.json"
+
+
+def default_settings() -> dict[str, Any]:
+    return {
+        "sources": default_policy(),
+        # 默认口径：联网优先，失败才用缓存兜底；判定命中缓存就用。
+        "cache_mode": "network",
+        "llm_mode": "auto",
+    }
+
+
+def load_settings() -> dict[str, Any]:
+    """读设置；文件缺失/损坏时退回默认值，不因为一个坏文件让页面打不开。"""
+    data = default_settings()
+    path = settings_path()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return data
+    if not isinstance(raw, dict):
+        return data
+    sources = raw.get("sources")
+    if isinstance(sources, dict):
+        for key in SOURCE_KEYS:
+            if key in sources:
+                data["sources"][key] = bool(sources[key])
+    if raw.get("cache_mode") in CACHE_MODES:
+        data["cache_mode"] = raw["cache_mode"]
+    if raw.get("llm_mode") in LLM_MODES:
+        data["llm_mode"] = raw["llm_mode"]
+    return data
+
+
+def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    """校验后落盘，返回实际生效的设置。非法值不静默接受，直接报错。"""
+    current = load_settings()
+    sources = payload.get("sources")
+    if isinstance(sources, dict):
+        for key, value in sources.items():
+            if key not in SOURCE_KEYS:
+                raise ValueError(f"未知数据源：{key}")
+            current["sources"][key] = bool(value)
+    cache_mode = payload.get("cache_mode")
+    if cache_mode not in (None, ""):
+        if cache_mode not in CACHE_MODES:
+            raise ValueError("取数口径只有四种：network / prefer-cache / cache-only / off")
+        current["cache_mode"] = cache_mode
+    llm_mode = payload.get("llm_mode")
+    if llm_mode not in (None, ""):
+        if llm_mode not in LLM_MODES:
+            raise ValueError("判定口径只有两种：auto / cache-only")
+        current["llm_mode"] = llm_mode
+    if not any(current["sources"].values()):
+        raise ValueError("至少要留一个数据源，否则没有任何取数入口")
+    path = settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+    return current
+
+
+def source_rows() -> list[dict[str, Any]]:
+    """设置页用的行：开关状态 + 是否配了密钥（只判断有没有，不回显值）。"""
+    from ..ingestion.sources import describe
+
+    current = load_settings()
+    rows = describe(None)  # 用途/说明/env/default 来自代码里的 SOURCES 表
+    for row in rows:
+        row["enabled"] = bool(current["sources"].get(row["key"], row["default"]))
+        row["key_present"] = key_present(row["key"])
+    return rows
+
+
+def command_overrides(settings: dict[str, Any] | None = None) -> list[str]:
+    """把设置翻译成命令行参数：只有偏离默认的项才写，日志里一眼能看出差异。"""
+    settings = settings or load_settings()
+    args: list[str] = []
+    for key, enabled in settings["sources"].items():
+        wanted = default_policy().get(key, True)
+        if enabled != wanted:
+            args += ["--enable-source" if enabled else "--disable-source", key]
+    return args

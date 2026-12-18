@@ -135,6 +135,15 @@ def tally_support_units(evidence: list[EvidenceItem], coverage: dict[str, int]) 
     )
     coverage["approx_location"] = sum(1 for item in evidence if item.location.get("is_approx"))
     coverage["quote_failed"] = sum(1 for item in evidence if not item.quote_verified)
+    # 判定质量与缓存 provenance：线上复跑时能看出短引截断、低置信、缓存复用的比例
+    coverage["quote_incomplete"] = sum(1 for item in evidence if not item.quote_complete)
+    coverage["low_confidence"] = sum(1 for item in evidence if item.low_confidence)
+    coverage["judge_cached"] = sum(
+        1 for item in evidence if item.judge_method in {"llm", "llm_fallback"} and item.judge_cached
+    )
+    coverage["judge_live"] = sum(
+        1 for item in evidence if item.judge_method in {"llm", "llm_fallback"} and not item.judge_cached
+    )
 
 
 # 我们八类 → S2 三类意图（background / methodology / result）的对照。
@@ -208,10 +217,13 @@ def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) ->
                 elif match in {"name_only", "no_affiliation", "unconfirmed"}:
                     # unconfirmed 也要单列：机构对不上不等于没关系，但更不能当已确认
                     titled_name_only.add(item.source_id)
-            if (
-                int(identity.get("h_index") or 0) >= h_index_cutoff
-                and identity.get("confidence") in {"high", "medium"}
-            ):
+            metric_confidence = identity.get("metric_confidence")
+            confidence_ok = (
+                metric_confidence in {"high", "medium"}
+                if metric_confidence is not None
+                else identity.get("confidence") in {"high", "medium"}
+            )
+            if int(identity.get("h_index") or 0) >= h_index_cutoff and confidence_ok:
                 highly_cited.add(item.source_id)
     return {
         "titled_sources": len(titled),
@@ -422,6 +434,7 @@ def _write_outputs(
             "identity_relation", "identity_anchor", "identity_confidence",
             "titles", "verification_source", "link", "read_version", "quote_verified",
             "judge_method", "review_status", "citation_scope",
+            "quote_complete", "low_confidence", "judge_cached", "judge_model", "prompt_version",
         ])
         for item in evidence:
             identity = item.identity or {}
@@ -451,6 +464,11 @@ def _write_outputs(
                 "bibliography"
                 if is_bibliography_evidence(item.location.get("section_title"), item.quote)
                 else "in_text",
+                item.quote_complete,
+                item.low_confidence,
+                item.judge_cached,
+                item.judge_model,
+                item.prompt_version,
             ])
 
     (output_dir / "coverage.json").write_text(

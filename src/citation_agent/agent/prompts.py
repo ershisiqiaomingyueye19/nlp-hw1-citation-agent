@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from ..schemas import ContextBundle
 
+# 修改提示词或输出契约时递增；写入 run_meta 与证据条目，避免把不同版本的
+# 缓存判定混作同一口径。
+PROMPT_VERSION = "2026-12-17.2"
+
 CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要解释。
 给定章节标题与引用上下文，标注三个维度：
 - object: method / data / result / none
@@ -37,6 +41,18 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 8. 正面评价被引论文的结果/效果，但未采用其方法 → object=result, stance=positive（result_positive）。
 9. 只是客观介绍被引数据集/模型的构成、目的（如“该数据集把网页截图与 HTML 配对”），既没采用也没比较 → object=data, function=background, stance=neutral（background），不要给 unclear。
    前提：句子里不出现 evaluate / train / use / build 等采用性动词；一旦出现，优先归 data_reuse（规则 3）。
+10. “Following (X et al., year), we employ <其他方法>”只是遵循 X 的实验设置/协议，
+    实际采用的方法不是 X → 不能判 method_adopt，按上下文判 background 或 comparison；
+    只有句子明确指出采用 X 本身的方法/模型/架构，才能判 method_adopt。
+11. 仅沿用被引工作的输入格式、预处理、评测协议、超参设置或 baseline 实现，不等于采用其核心方法；
+    若没有采用其方法/模型/数据，判 background（或 comparison），不要判 method_adopt。
+12. 短引 quote 必须是完整、可独立阅读的句子或完整分句，必须包含被引工作或明确指代
+    （their method / this model / 作者-年份），不得用省略号，不得在表格、页边界或半句处截断。
+    若原文句子本身跨行跨页，尽量复制完整句；无法确定时 quote_complete=false 并说明原因。
+
+输出还须包含：
+- cited_object: method / data / result / setup / background / none（短引中被引工作的角色）
+- quote_complete: true / false（短引是否完整覆盖一个自洽命题）
 
 示例：
 - “We adopt their encoder as the backbone.” → {"object":"method","function":"use","stance":"neutral"}
@@ -52,18 +68,24 @@ CLASSIFY_SYSTEM = """你是学术引用关系标注员。只输出 JSON，不要
 - “GraphNet and TabSQL further refined graph-based modeling.” → {"object":"method","function":"background","stance":"neutral"}
 - “GraphNet [4] achieved higher accuracy on TabBench.” → {"object":"result","function":"use","stance":"positive"}
 
-输出格式：{"object":"...","function":"...","stance":"...","quote":"...","reason":"..."}"""
+输出格式：{"object":"...","function":"...","stance":"...","quote":"...","cited_object":"...","quote_complete":true,"reason":"..."}"""
 
 REVIEW_SYSTEM = """你是证据审查员。你的唯一任务是判断“短引是否支持给定结论”，只输出 JSON：
-{"supported": true/false, "reason": "..."}。不要重新做分类，不要补充新证据。
-各类别的合法证据标准：
-- method_adopt：短引表明采用了被引论文的方法/模型/架构（如 "adopt their encoder"、"use [X] as the base model"、"build upon [X] architecture"）
-- method_extend：短引表明在被引方法基础上做了改进/扩展/加模块（如 "extend [X] with a memory module"）
-- result_positive：短引正面评价被引论文的结果/效果（如 "achieves state-of-the-art"、"great performance"）
-- data_reuse：短引表明使用了被引论文的数据集/评测集/语料（如 "evaluate on [X]'s dataset"、"train on the benchmark of [X]"、"use [X] as our evaluation set"）
-- comparison：短引把被引方法作为基线对比（如 "use [X] as a baseline"、"compared with [X]"）
+{"supported": true/false, "cited_object": "method|data|result|setup|background|other",
+ "relation_check": true/false, "quote_complete": true/false, "reason": "..."}。
+不要重新做分类，不要补充新证据。
+各类别所需的被引对象（cited_object）：
+- method_adopt：只能是 method。短引须明确采用被引论文的方法/模型/架构
+  （如 "adopt their encoder"、"use [X] as the base model"、"build upon [X] architecture"）。
+  若短引只是 "Following [X], we employ <其他方法>"（遵循设置）或只沿用输入格式/协议，cited_object=setup，必须否决。
+- method_extend：只能是 method，且短引表明在被引方法基础上做了改进/扩展/加模块。
+- result_positive：只能是 result，短引正面评价被引论文的结果/效果。
+- data_reuse：只能是 data，短引表明使用了被引论文的数据集/评测集/语料。
+- comparison：只能是 method，短引把被引方法作为基线对比。
 
-只有短引与给定类别的核心语义完全无关时才否决。如果短引合理地支持该类别，必须通过。"""
+relation_check 表示“被引对象与结论类别一致”；quote_complete 表示短引是否为完整可独立阅读的句子/分句。
+supported 只有在 cited_object 与类别一致、relation_check=true、quote_complete=true 时才能为 true；
+否则必须为 false，并在 reason 中说明缺的字段或违规点。"""
 
 IDENTITY_SYSTEM = """你是学术身份核验员。只根据给定来源判断，不得凭记忆补充头衔。
 若来源不足以确认，返回 {"relation":"unverified","titles":[],"reason":"..."}。

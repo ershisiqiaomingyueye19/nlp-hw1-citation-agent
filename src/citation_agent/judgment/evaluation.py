@@ -245,6 +245,7 @@ def evaluate(
     *,
     use_section: bool = True,
     use_window: bool = True,
+    dataset: str = "",
 ) -> dict[str, Any]:
     """对标注集逐条判定并汇总指标。llm 不可用时自动走关键词基线。"""
     gold_categories = [item.category for item in gold]
@@ -290,7 +291,7 @@ def evaluate(
         )
     ci_low, ci_high = bootstrap_ci(gold_categories, pred_categories, CATEGORIES)
 
-    return {
+    result = {
         "n": len(gold),
         "mode": mode,
         "macro_f1": round(macro_f1(class_results), 4),
@@ -301,6 +302,9 @@ def evaluate(
         "confusion_matrix": confusion_matrix(gold_categories, pred_categories, CATEGORIES),
         "errors": errors,
     }
+    if dataset:
+        result["dataset"] = dataset
+    return result
 
 
 def run_ablations(gold: list[GoldItem], llm: Any | None = None) -> dict[str, dict[str, Any]]:
@@ -324,6 +328,21 @@ def write_evaluation(result: dict[str, Any], out_dir: str | Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "eval_report.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def write_external_evaluations(
+    results: dict[str, dict[str, Any]], out_dir: str | Path
+) -> Path:
+    """多个外部数据集分别评测后写一份分区报告，避免与主 gold 的八类分数混比。"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "eval_external_report.json"
+    payload = {
+        "note": "SciCite / ACL-ARC 仅按对象-功能映射做外部对照，不与自标八类 gold 直接合并平均",
+        "datasets": results,
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
 

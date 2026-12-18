@@ -83,3 +83,22 @@
   `在线增量再分析` 联网重跑并复用已下载 PDF。
 - 目录：`.cache/citation_agent/http`（接口响应）、`.cache/citation_agent/misc`（模型判定）、
   `data/fulltext`（PDF）、`outputs/<run>/cache`（单轮快照）。
+
+## 七、数据源与取数口径
+
+- 可选源共 7 个：OpenAlex、Semantic Scholar、Crossref、ORCID、DBLP、OpenCitations、
+  Clarivate Web of Science。每个源负责什么写在设置页 `/settings.html` 与
+  `src/citation_agent/ingestion/sources.py` 的 `SOURCES` 表里，两处同一份来源。
+- **关掉一个源就是不发请求**：候选召回、施引枚举、按 DOI 补计数、同名核对、身份核验里
+  该源的分支全部跳过；决策日志会记一条"按设置跳过部分数据源"，`run_meta.cache.sources`
+  与 `scope.json` 会同时写明本轮启用/未启用哪些源。因此**不同源开关下的两轮数字不可直接比较**，
+  差异来自取数范围，不是判定口径变了。
+- Clarivate 走 `https://api.clarivate.com/apis/wos-starter/v1/documents`，请求头 `X-ApiKey`，
+  密钥只在 `.env` 的 `CLARIVATE_API_KEY`。**未联调、默认关闭**；缺密钥时只记"缺密钥、跳过"，
+  不会伪造成功。施引查询模板由 `clarivate.citing_query` / `clarivate.citing_query_doi` 配置，
+  换订阅端点只改模板不改代码。
+- 取数口径（缓存）四选一：`network`（默认，联网优先、失败才用旧缓存并标注）/
+  `prefer-cache` / `cache-only`（不联网，报告会注明）/ `off`（不读写缓存）。
+  优先级：命令行 `--cache-mode`、`--disable-source` > 设置页 > 各源默认。
+- WoS 请求带密钥头，不进入快照库（快照键只由 URL 决定），因此 `--replay` 重放轮一律跳过 WoS，
+  并在决策日志里写明，避免"重放时偷偷联网"。

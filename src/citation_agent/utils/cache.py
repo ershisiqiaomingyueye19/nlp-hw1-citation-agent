@@ -57,6 +57,26 @@ MODE_LABEL = {
     "off": "不用缓存（纯联网）",
 }
 
+# LLM 判定侧只有两种口径：模型接口没有搜索配额，没必要再分"缓存优先/不用缓存"。
+LLM_MODES = ("auto", "cache-only")
+
+LLM_MODE_LABEL = {
+    "auto": "命中缓存就用，未命中真调模型",
+    "cache-only": "只用缓存，未命中按未核验降级（完全断网）",
+}
+
+
+def normalize_llm_mode(value: Any) -> str:
+    """LLM 口径归一：auto / cache-only。非法值报错，不静默回退。"""
+    if value is None:
+        return "auto"
+    text = str(value).strip().lower()
+    if text in ("", "auto", "on", "live", "network"):
+        return "auto"
+    if text in ("cache-only", "cache", "offline"):
+        return "cache-only"
+    raise ValueError(f"未知 LLM 判定口径: {value}（可选 {'、'.join(LLM_MODES)}）")
+
 
 def normalize_mode(value: Any) -> str:
     """把用户写法归一成四种模式之一；非法值直接报错，不静默回退。"""
@@ -128,19 +148,83 @@ class DiskCache:
         os.replace(temp_name, path)
         self.writes += 1
 
+    # ---- 二进制条目（PDF） ------------------------------------------------
+    # PDF 不适合塞进 JSON（base64 会涨 33%），所以同一份缓存里二进制单独落
+    # `<key>.bin`，旁边仍放 `<key>.json` 记 TTL 与 Content-Type。
+    # 这样 `cache --list` 仍能看到条目，清理/打包也还是"翻普通文件"。
+    def _blob_path(self, key: str) -> Path:
+        namespace = key.split("-", 1)[0] if "-" in key else "misc"
+        return self.root / namespace / f"{key}.bin"
+
+    def read_blob(
+        self, key: str, *, allow_stale: bool = False
+    ) -> tuple[bytes, str, float] | None:
+        """读二进制条目，返回 (内容, Content-Type, 已存在多少秒)。"""
+        meta_path = self._path(key)
+        blob_path = self._blob_path(key)
+        if not (meta_path.exists() and blob_path.exists()):
+            self.misses += 1
+            return None
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            self.misses += 1
+            return None
+        age = max(0.0, time.time() - float(meta.get("_cached_at", 0) or 0))
+        if not allow_stale and self.ttl >= 0 and age > self.ttl:
+            self.misses += 1
+            return None
+        try:
+            data = blob_path.read_bytes()
+        except OSError:
+            self.misses += 1
+            return None
+        self.hits += 1
+        value = meta.get("value") or {}
+        return data, str(value.get("content_type", "") or ""), age
+
+    def set_blob(self, key: str, data: bytes, content_type: str = "") -> None:
+        meta_path = self._path(key)
+        blob_path = self._blob_path(key)
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "wb", dir=blob_path.parent, prefix=".tmp-", suffix=".bin", delete=False
+        ) as handle:
+            handle.write(data)
+            temp_blob = handle.name
+        os.replace(temp_blob, blob_path)
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=meta_path.parent, prefix=".tmp-", suffix=".json", delete=False
+        ) as handle:
+            json.dump(
+                {
+                    "_cached_at": time.time(),
+                    "value": {"content_type": content_type, "size": len(data)},
+                },
+                handle,
+                ensure_ascii=False,
+                indent=2,
+            )
+            temp_meta = handle.name
+        os.replace(temp_meta, meta_path)
+        self.writes += 1
+
     def clear(self) -> int:
         """清空缓存，返回删除的文件数。"""
         removed = 0
-        for path in self.root.rglob("*.json"):
-            path.unlink(missing_ok=True)
-            removed += 1
+        for pattern in ("*.json", "*.bin"):
+            for path in self.root.rglob(pattern):
+                path.unlink(missing_ok=True)
+                removed += 1
         return removed
 
     def stats(self) -> dict[str, Any]:
-        files = list(self.root.rglob("*.json"))
+        files = list(self._all_files())
         total = sum(path.stat().st_size for path in files if path.exists())
         by_ns: dict[str, int] = {}
         for path in files:
+            if path.suffix.lower() == ".json" and path.with_suffix(".bin").exists():
+                continue  # 二进制条目的元数据不单独计数，一份 PDF 只算一条
             by_ns[path.parent.name] = by_ns.get(path.parent.name, 0) + 1
         return {
             "root": str(self.root),
@@ -152,11 +236,14 @@ class DiskCache:
             "misses": self.misses,
         }
 
+    def _all_files(self) -> list[Path]:
+        return [path for pattern in ("*.json", "*.bin") for path in self.root.rglob(pattern)]
+
     def prune(self, max_mb: float) -> int:
         """按最旧优先删，直到总体积低于 max_mb；返回删除文件数。"""
         limit = max_mb * 1024 * 1024
         entries = sorted(
-            ((path.stat().st_mtime, path.stat().st_size, path) for path in self.root.rglob("*.json")),
+            ((path.stat().st_mtime, path.stat().st_size, path) for path in self._all_files()),
             key=lambda item: item[0],
         )
         total = sum(size for _, size, _ in entries)
@@ -165,6 +252,11 @@ class DiskCache:
             if total <= limit:
                 break
             path.unlink(missing_ok=True)
+            # 二进制条目成对存在：删了 bin 就必须清掉同名元数据，反之亦然
+            if path.suffix.lower() == ".bin":
+                path.with_suffix(".json").unlink(missing_ok=True)
+            else:
+                path.with_suffix(".bin").unlink(missing_ok=True)
             total -= size
             removed += 1
         return removed
@@ -183,11 +275,13 @@ class DiskCache:
                 stat = path.stat()
             except OSError:
                 continue
+            blob = path.with_suffix(".bin")
+            size = stat.st_size + (blob.stat().st_size if blob.exists() else 0)
             rows.append(
                 {
                     "key": path.stem,
                     "namespace": path.parent.name,
-                    "bytes": stat.st_size,
+                    "bytes": size,
                     "age_hours": round((time.time() - stat.st_mtime) / 3600, 1),
                     "expired": self.ttl >= 0 and (time.time() - stat.st_mtime) > self.ttl,
                 }
@@ -206,6 +300,6 @@ class DiskCache:
             dest = dest / f"citation_cache_{time.strftime('%Y%m%d-%H%M%S')}.zip"
         dest.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-            for path in self.root.rglob("*.json"):
+            for path in self._all_files():
                 bundle.write(path, path.relative_to(self.root).as_posix())
         return dest

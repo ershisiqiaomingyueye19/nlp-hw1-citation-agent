@@ -119,6 +119,11 @@ class IdentityResult:
     h_index: int = 0
     citation_count: int = 0
     metric_source: str = ""
+    # 头衔核验的可回查依据：奖项/名册名、来源、URL、年份、当选时机构
+    title_evidence: list[dict[str, Any]] = field(default_factory=list)
+    # h-index 归属置信度与计量来源档案，供高影响力门槛区分“同名指标”
+    metric_confidence: str = "none"  # high / medium / none
+    metric_anchor: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -137,6 +142,9 @@ class IdentityResult:
             "h_index": self.h_index,
             "citation_count": self.citation_count,
             "metric_source": self.metric_source,
+            "title_evidence": self.title_evidence,
+            "metric_confidence": self.metric_confidence,
+            "metric_anchor": self.metric_anchor,
         }
 
 
@@ -216,6 +224,7 @@ def title_registry_from_payload(raw: Any) -> dict[str, list[dict[str, str]]]:
             "title": str(record.get("title", "")),
             "source": str(record.get("source", "registry")),
             "url": str(record.get("url", "")),
+            "person_qid": str(record.get("person_qid", "")),
             "affiliation_at_election": str(record.get("affiliation_at_election", "")),
             "year": str(record.get("year", record.get("elected_year", ""))),
         }
@@ -256,6 +265,7 @@ def load_title_registry(path: str | Path | None = None) -> dict[str, list[dict[s
                     "title": str(record.get("title", "")),
                     "source": str(record.get("source", "registry")),
                     "url": str(record.get("url", "")),
+                    "person_qid": str(record.get("person_qid", "")),
                     # 机构用于判断"名单上的同名者"是否就是引用文献里的作者，
                     # 缺了它就只能按姓名猜，等于没有核验。
                     "affiliation_at_election": str(record.get("affiliation_at_election", "")),
@@ -281,6 +291,43 @@ def _registry_titles(
             label = record.get("url") or record.get("source") or "registry"
             results.append((title, f"{record.get('source', 'registry')}:{label}"))
     return results
+
+
+def registry_title_evidence(
+    name: str,
+    aliases: list[str],
+    registry: dict[str, list[dict[str, Any]]] | None,
+) -> list[dict[str, Any]]:
+    """头衔命中的逐条依据：奖项名、名册来源、URL、年份、当选时机构、Wikidata 人物 QID。"""
+    if not registry:
+        return []
+    seen: set[tuple[Any, ...]] = set()
+    out: list[dict[str, Any]] = []
+    for key in [_norm(name), *(_norm(alias) for alias in aliases)]:
+        for record in registry.get(key, []) or []:
+            title = str(record.get("title") or "").strip()
+            if not title:
+                continue
+            signature = (
+                title,
+                str(record.get("url") or ""),
+                str(record.get("year") or ""),
+                str(record.get("affiliation_at_election") or ""),
+            )
+            if signature in seen:
+                continue
+            seen.add(signature)
+            out.append(
+                {
+                    "title": title,
+                    "source": str(record.get("source") or "registry"),
+                    "url": str(record.get("url") or ""),
+                    "year": str(record.get("year") or record.get("elected_year") or ""),
+                    "affiliation_at_election": str(record.get("affiliation_at_election") or ""),
+                    "person_qid": str(record.get("person_qid") or ""),
+                }
+            )
+    return out
 
 
 # 机构名里的通用词不参与比对，避免"university"这种词让任意两份 PDF 都对上
@@ -534,12 +581,25 @@ def verify_identity(
         )
 
     titles: list[tuple[str, str]] = []
+    title_evidence = registry_title_evidence(
+        name, [name, *[ext.display_name for ext in externals]], registry
+    )
     for ext in externals:
         if not (ext.url or ext.orcid):
             continue  # 没有可回查地址的头衔一律不采信
         for title in ext.titles:
             if title:
                 titles.append((title, ext.label()))
+                title_evidence.append(
+                    {
+                        "title": title,
+                        "source": ext.source,
+                        "url": ext.url or ext.orcid,
+                        "year": "",
+                        "affiliation_at_election": ext.affiliation,
+                        "person_qid": "",
+                    }
+                )
     titles.extend(
         _registry_titles(name, [name, *[ext.display_name for ext in externals]], registry)
     )
@@ -564,6 +624,7 @@ def verify_identity(
             position=position + 1,
             evidence_quote=f"人工核定为同名不同人（{reason}），不采信该头衔",
             titles_match="different_person",
+            title_evidence=title_evidence,
         )
     # 作业明确：知名学者出现在共同作者名单中只说明其参与，不等于其个人评价。
     # 因此第一/末位作者记为个人层面；命中头衔但只排在中间位置的，单独记“仅参与”，
@@ -607,7 +668,7 @@ def verify_identity(
         evidence_quote=(
             f"锚点={anchor}（confidence={confidence}），{name} 是引用文献第 {position + 1} 作者"
             + ("；作者名单取自书目元数据" if anchor == "paper_author_list" else "")
-            + ("；未命中本轮抓取的头衔名册（ACL/AAAI/ACM Fellow、图灵奖）" if not deduped else "")
+            + ("；未命中本轮抓取的头衔名册" if not deduped else "")
             + (
                 f"；同名判定经人工核验：{override.get('evidence', '')}"
                 if deduped and override and override.get("verdict") == "same_person"
@@ -623,4 +684,9 @@ def verify_identity(
         h_index=top_metric.h_index if top_metric else 0,
         citation_count=top_metric.citation_count if top_metric else 0,
         metric_source=top_metric.source if top_metric else "",
+        title_evidence=title_evidence,
+        metric_confidence=(
+            ("high" if confidence == "high" else "medium") if top_metric else "none"
+        ),
+        metric_anchor=top_metric.label() if top_metric else "",
     )
