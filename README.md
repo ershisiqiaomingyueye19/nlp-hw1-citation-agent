@@ -16,7 +16,7 @@
 
 ![看板下半：系统评测与运行缓存](docs/assets/dashboard_eval.png)
 
-运行设置页（`/settings.html`）：勾选本轮用哪些数据源、选联网/缓存口径，存到 `data/ui_settings.json`；启动台与命令行共用同一套开关（见 4.2）。
+运行设置页（`/settings.html`）：数据源开关、联网/缓存口径、判定口径都在这一页（左侧导航 + 开关行 + 底部保存条），存到 `data/ui_settings.json`；启动台只显示一行摘要，命令行仍是最终覆盖（见 4.2）。
 
 ---
 
@@ -229,11 +229,12 @@ Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动�
 
 双击根目录的 `open_dashboard.bat` 后只起本地服务并打开启动台（`GET /`），**不会直接开跑**。页面里填：学者姓名、机构、主页或 ORCID、年份范围；署名词形、研究主题关键词、高被引门槛在"高级选项"里。**在点"开始分析"之前，页面不会发出任何抓取请求**；默认学者陈露只作为"填入默认学者"按钮的提示值。
 
-运行设置（`/settings.html`）决定"这台机器默认用哪些数据源、默认怎么取数"，存成 `data/ui_settings.json`（普通 JSON，可删可手改，不进 git）：
+运行设置（`/settings.html`）是**唯一**的取数与判定配置入口：启动台里只留一行摘要（当前口径、启用几个源）和一个"修改设置"链接，不再重复放同样的下拉框。设置存成 `data/ui_settings.json`（普通 JSON，可删可手改，不进 git）：
 
-- **数据源开关**：OpenAlex、Semantic Scholar、Crossref、ORCID、DBLP、OpenCitations、Clarivate Web of Science 各自一个勾。关掉的源**一次请求都不发**——候选召回、施引枚举、按 DOI 补计数、身份核验里该源的分支全部跳过；决策日志与 `run_meta.cache.sources` 会写明"本轮没启用哪些源"，不会把少数据说成"检索为空"。
+- **数据源开关**：OpenAlex、Semantic Scholar、Crossref、ORCID、DBLP、OpenCitations、Clarivate Web of Science 各一个开关。关掉的源**一次请求都不发**——候选召回、施引枚举、按 DOI 补计数、身份核验里该源的分支全部跳过；决策日志与 `run_meta.cache.sources` 会写明"本轮没启用哪些源"，不会把少数据说成"检索为空"。
 - **取数口径**：`network`（默认，联网优先、失败才用旧缓存）/ `prefer-cache` / `cache-only` / `off`，与命令行 `--cache-mode` 同一套语义。
 - **判定口径**：`auto` / `cache-only`，与 `--llm-mode` 同一套语义。
+- 页面左侧导航分"数据源 / 论文数据怎么取 / 判定调用 / 生效方式"四段，底部常驻保存条（未保存会提示，"恢复默认"一键回到内置默认）。
 - 单次运行仍可用 `--disable-source <源>` / `--enable-source <源>` 覆盖设置页（命令行 > 设置页 > 各源默认）。
 - Clarivate 需要机构订阅密钥（`.env` 的 `CLARIVATE_API_KEY`，请求头 `X-ApiKey`）。**代码已接入但尚未联调，默认关闭**；勾选但没配密钥时只会记一条"缺密钥、跳过"，不会伪造请求成功。
 

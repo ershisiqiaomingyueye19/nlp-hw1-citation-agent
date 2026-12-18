@@ -147,7 +147,10 @@ class _Handler(SimpleHTTPRequestHandler):
         body = self._body()
         if parsed.path == "/api/settings":
             try:
-                saved = ui_settings.save_settings(body)
+                # reset：整份回到内置默认，省得用户逐项点回去
+                saved = ui_settings.save_settings(
+                    ui_settings.default_settings() if body.get("reset") else body
+                )
             except ValueError as exc:
                 self._json({"error": str(exc)}, 400)
                 return

@@ -114,10 +114,10 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
           </p>
         </div>
 
-        __SOURCES__
+        <p class="pref-line">__PREF__</p>
 
         <details class="advanced">
-          <summary>高级选项：署名词形、研究主题、高被引门槛、数据抓取方式</summary>
+          <summary>高级选项：署名词形、研究主题、高被引门槛、重点引用者</summary>
           <div class="inner">
             <div class="field">
               <label for="variants">其他署名词形 <span class="opt">逗号分隔</span></label>
@@ -128,24 +128,6 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
               <label for="hindex">高被引门槛（h-index）</label>
               <input id="hindex" type="number" min="0" max="300" placeholder="40">
               <span class="tip">只影响"高被引引用者"标注</span>
-            </div>
-            <div class="field">
-              <label for="cmode">数据抓取方式 <span class="opt">默认联网优先</span></label>
-              <select id="cmode">
-                <option value="network" selected>联网优先，失败时才用旧缓存</option>
-                <option value="prefer-cache">缓存优先：有未过期缓存就不联网</option>
-                <option value="off">纯联网：完全不读写缓存</option>
-                <option value="cache-only">仅用缓存：不联网（断网演示用）</option>
-              </select>
-              <span class="tip">默认每次真实抓取；选"仅用缓存"时报告会注明本轮未联网，不能当真实运行提交</span>
-            </div>
-            <div class="field">
-              <label for="lmode">判定调用 <span class="opt">默认命中缓存就用</span></label>
-              <select id="lmode">
-                <option value="auto" selected>命中缓存就用，未命中真调模型</option>
-                <option value="cache-only">只用缓存，未命中按未核验降级</option>
-              </select>
-              <span class="tip">省搜索配额时：抓取选"仅用缓存" + 判定选"真调模型"，才能拿本地全文判出证据</span>
             </div>
             <div class="field wide">
               <label for="focus">研究主题关键词 <span class="opt">逗号分隔，可留空</span></label>
@@ -254,6 +236,5 @@ open_dashboard.bat</pre>
   <a href="/launcher.html">刷新首页</a>
 </footer>
 <script>const DEFAULT_SCHOLAR = __DEFAULT__;</script>
-<script>const UI_SETTINGS = __UI__;</script>
 <script>__JS__</script>"""
 

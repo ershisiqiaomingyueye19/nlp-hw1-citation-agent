@@ -24,6 +24,15 @@ from . import state
 CACHE_MODES = ("network", "prefer-cache", "cache-only", "off")
 LLM_MODES = ("auto", "cache-only")
 
+# 面板与设置页共用同一套叫法，避免两处文案各说各的
+CACHE_LABEL = {
+    "network": "联网优先",
+    "prefer-cache": "缓存优先",
+    "cache-only": "仅用缓存",
+    "off": "纯联网",
+}
+LLM_LABEL = {"auto": "命中缓存就用", "cache-only": "只用缓存"}
+
 
 def settings_path():
     return state.DATA_ROOT / "ui_settings.json"

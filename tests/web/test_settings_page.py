@@ -79,17 +79,20 @@ def test_settings_page_lists_every_source_with_a_toggle():
     assert "CLARIVATE_API_KEY" in html
 
 
-def test_launcher_shows_current_sources_and_links_settings():
+def test_launcher_only_summarises_settings_and_has_no_duplicate_controls():
+    """取数口径只能在一处改：启动台留一行摘要，不再放 cmode/lmode 下拉框。"""
     from citation_agent.web.launcher import render_launcher
 
     page = render_launcher({"name": "陈露"}, [], {})
-    assert 'href="/settings.html"' in page
-    assert "本轮数据源" in page
-    assert "OpenAlex" in page
-    # 关掉的源要在提交前就写出来，不能跑了才知道没用上
-    ui.save_settings({"sources": {"openalex": False}})
+    assert "数据源 6/7" in page  # 默认 7 个里 Clarivate 关
+    ui.save_settings({"sources": {"openalex": False}, "cache_mode": "prefer-cache"})
     page = render_launcher({"name": "陈露"}, [], {})
-    assert "未启用" in page and "OpenAlex" in page
+    assert 'href="/settings.html"' in page
+    assert "本机取数设置" in page
+    assert "缓存优先" in page
+    assert "数据源 5/7" in page
+    for gone in ('id="cmode"', 'id="lmode"', "数据抓取方式", "判定调用</label>"):
+        assert gone not in page
 
 
 def test_api_settings_get_and_post(tmp_path):
@@ -113,3 +116,13 @@ def test_api_settings_get_and_post(tmp_path):
 
     with urllib.request.urlopen(base + "/settings.html", timeout=5) as resp:
         assert "运行设置" in resp.read().decode("utf-8")
+
+    # 恢复默认：整份回到内置默认，不用逐项点回去
+    body = json.dumps({"reset": True}).encode("utf-8")
+    req = urllib.request.Request(
+        base + "/api/settings", data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        restored = json.loads(resp.read().decode("utf-8"))
+    assert restored["saved"]["cache_mode"] == "network"
+    assert restored["saved"]["sources"]["dblp"] is True

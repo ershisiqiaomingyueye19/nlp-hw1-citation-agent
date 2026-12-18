@@ -13,7 +13,7 @@ from datetime import datetime
 
 from ..ingestion.sources import SOURCE_LABELS
 from .launcher_body import BODY
-from .settings import load_settings
+from .settings import CACHE_LABEL, LLM_LABEL, load_settings
 
 CSS = r""":root{
   --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --line-soft:#eaeef2;
@@ -323,12 +323,13 @@ input,.btn{border-radius:10px}
 .runs th{background:#F8FAFC}
 
 /* 数据源提示行：放在表单里"高级选项"之上，让"这一轮用哪些源"在提交前可见 */
-.src-line{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;
-  border:1px dashed var(--line);border-radius:9px;padding:8px 12px;background:#F8FAFC;font-size:12.2px}
-.src-line b{font-size:12px;color:var(--ink)}
-.src-line span{color:var(--muted);min-width:0;overflow-wrap:anywhere}
-.src-line em{font-style:normal;color:#94A3B8;font-size:11.8px}
-.src-line a{margin-left:auto;font-size:12px;white-space:nowrap}
+/* 取数设置只留一行摘要 + 一个入口：真正的开关都在设置页，这里不再重复放同样的控件 */
+.pref-line{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;
+  margin:2px 0 0;padding-top:13px;border-top:1px dashed var(--line);
+  font-size:12.3px;color:var(--muted)}
+.pref-line b{font-weight:500;color:#475467}
+.pref-line em{font-style:normal;color:#94A3B8;font-size:11.8px}
+.pref-line a{margin-left:auto;font-size:12.2px;white-space:nowrap}
 """
 
 JS = """
@@ -406,8 +407,7 @@ function collect(){
     stability_threshold: num('stab'),
   repr_mode: ($('rmode') || {}).value || 'score',
   repr_cut: num('rcut'),
-  cache_mode: ($('cmode') || {}).value || 'network',
-  llm_mode: ($('lmode') || {}).value || 'auto',
+  // 取数口径与判定口径由设置页统一管理，表单不再传；后端按 data/ui_settings.json 补
   };
 }
 
@@ -541,8 +541,6 @@ $('clear').addEventListener('click', () => {
   $('stab').value = 0.66;
   $('rcut').value = '';
   $('rmode').value = 'score';
-  if($('cmode')){ $('cmode').value = 'network'; }
-  if($('lmode')){ $('lmode').value = 'auto'; }
   syncCut();
   setHint('已清空。填姓名 + 机构即可开跑；有主页或 ORCID 会更准。', '');
 });
@@ -553,11 +551,6 @@ $('hindex').value = 40;
 $('stab').value = 0.66;
 $('rcut').value = '';
 $('rmode').value = 'score';
-// 缓取口径以设置页为准（这里只负责把下拉框摆到对应项，不改变提交内容）
-if(window.UI_SETTINGS){
-  if($('cmode')){ $('cmode').value = UI_SETTINGS.cache_mode || 'network'; }
-  if($('lmode')){ $('lmode').value = UI_SETTINGS.llm_mode || 'auto'; }
-}
 
 // 入选口径与输入框的语义绑定：同一格既可能是分数门槛也可能是篇数，
 // 不跟着切换提示就等于让人猜。留空一律落到后端的默认值（6.0 / 5）。
@@ -629,17 +622,13 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
     env = env or {}
     settings = load_settings()
     on = [SOURCE_LABELS[k] for k, v in settings["sources"].items() if v]
-    off = [SOURCE_LABELS[k] for k, v in settings["sources"].items() if not v]
-    sources_html = (
-        '<div class="src-line"><b>本轮数据源</b>'
-        f'<span>{html.escape("、".join(on)) or "（一个都没开，无法取数）"}</span>'
-        + (f'<em>未启用：{html.escape("、".join(off))}</em>' if off else "")
-        + '<a href="/settings.html">改设置 →</a></div>'
+    pref_html = (
+        "<b>本机取数设置</b>"
+        f'<span>{html.escape(CACHE_LABEL.get(settings["cache_mode"], "—"))}</span><em>·</em>'
+        f'<span>判定 {html.escape(LLM_LABEL.get(settings["llm_mode"], "—"))}</span><em>·</em>'
+        f"<span>数据源 {len(on)}/{len(SOURCE_LABELS)}</span>"
+        '<a href="/settings.html">修改设置 →</a>'
     )
-    settings_json = json.dumps(
-        {"cache_mode": settings["cache_mode"], "llm_mode": settings["llm_mode"]},
-        ensure_ascii=False,
-    ).replace("</", "<\\/")
     default_json = json.dumps(default_scholar, ensure_ascii=False).replace("</", "<\\/")
     llm_state = (
         '<span class="badge ok"><span class="dot"></span>LLM 已配置</span>'
@@ -669,9 +658,8 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
         .replace("__RUNCOUNT__", str(count))
         .replace("__LASTEVID__", str(last_evidence))
         .replace("__EXAMPLE__", example)
-        .replace("__SOURCES__", sources_html)
+        .replace("__PREF__", pref_html)
         .replace("__SOURCECOUNT__", str(len(on)))
-        .replace("__UI__", settings_json)
         .replace("__DEFAULT__", default_json)
         .replace("__JS__", JS)
     )

@@ -1,7 +1,9 @@
-"""设置页：选数据源、选取数口径，存成 data/ui_settings.json。
+"""设置页：这台机器默认用哪些数据源、默认怎么取数。
 
-页面只负责"把当前设置显示出来 + 把改动提交回去"；真正的校验与落盘在 settings.py。
-样式复用启动台的 CSS，两页看起来是一套东西。
+整页是"左侧小导航 + 右侧分组面板 + 底部保存条"的形态：数据源、取数口径、判定调用
+全在这一处，启动台只保留一行摘要和入口，不再重复放同样的下拉框。
+
+页面只负责"把当前设置显示出来 + 把改动提交回去"；校验与落盘在 settings.py。
 """
 
 from __future__ import annotations
@@ -19,50 +21,88 @@ CACHE_LABELS = {
     "off": ("纯联网", "不读不写任何缓存；用来验证“结果不是缓存替网络凑出来的”。"),
 }
 
-SOURCE_KEYS = ("openalex", "semantic_scholar", "crossref", "orcid", "dblp", "opencitations", "clarivate")
+LLM_LABELS = (
+    ("auto", "命中缓存就用", "未命中就真调模型。默认；判定结果与联网轮一致。"),
+    ("cache-only", "只用缓存", "未命中按“未核验”降级；完全断网演示用。"),
+)
 
 
-def _source_item(row: dict) -> str:
+def _badge(row: dict) -> str:
     # 先判"这个源要不要密钥"，再判"配没配"：ORCID/DBLP/OpenCitations 本来就不需要，
     # 显示成"已配密钥"会让人以为配过什么东西。
     if not row.get("env"):
-        badge = '<span class="badge"><span class="dot"></span>无需密钥</span>'
-    elif row.get("key_present"):
-        badge = '<span class="badge ok"><span class="dot"></span>已配密钥</span>'
-    else:
-        badge = '<span class="badge warn"><span class="dot"></span>未配密钥</span>'
+        return '<span class="badge"><span class="dot"></span>无需密钥</span>'
+    if row.get("key_present"):
+        return '<span class="badge ok"><span class="dot"></span>已配密钥</span>'
+    return '<span class="badge warn"><span class="dot"></span>未配密钥</span>'
+
+
+def _source_row(row: dict) -> str:
     checked = " checked" if row["enabled"] else ""
     return (
-        '<label class="src-row">'
-        f'<input type="checkbox" class="src-toggle" data-key="{html.escape(row["key"])}"{checked}>'
-        '<span class="src-main">'
-        f'<b>{html.escape(row["label"])}</b>{badge}'
-        f'<em>{html.escape(row["role"])}</em>'
-        f'<span class="src-note">{html.escape(row["note"])}</span>'
-        "</span></label>"
+        '<div class="row">'
+        '<div class="row-main">'
+        f'<div class="row-title"><b>{html.escape(row["label"])}</b>{_badge(row)}</div>'
+        f'<p class="row-desc">{html.escape(row["role"])}</p>'
+        f'<p class="row-note">{html.escape(row["note"])}</p>'
+        "</div>"
+        '<label class="sw" title="启用 / 停用">'
+        f'<input type="checkbox" class="src-toggle" data-key="{html.escape(row["key"])}"{checked}'
+        f' aria-label="{html.escape(row["label"])}"><i></i></label>'
+        "</div>"
+    )
+
+
+def _radio_row(name: str, value: str, label: str, desc: str, checked: bool) -> str:
+    return (
+        '<label class="row row-pick">'
+        '<div class="row-main">'
+        f'<div class="row-title"><b>{html.escape(label)}</b></div>'
+        f'<p class="row-desc">{html.escape(desc)}</p>'
+        "</div>"
+        f'<input type="radio" name="{name}" value="{value}"{" checked" if checked else ""}>'
+        "</label>"
+    )
+
+
+def _panel(pid: str, title: str, lead: str, rows: str, extra_head: str = "") -> str:
+    return (
+        f'<section class="panel" id="{pid}">'
+        f'<header><div class="panel-head"><h2>{title}</h2>{extra_head}</div>'
+        f"<p>{lead}</p></header>"
+        f'<div class="rows">{rows}</div>'
+        "</section>"
     )
 
 
 def render_settings_page() -> str:
     current = ui.load_settings()
     rows = ui.source_rows()
-    sources_html = "".join(_source_item(row) for row in rows)
-    cache_html = "".join(
-        f'<label class="pick-row"><input type="radio" name="cache_mode" value="{mode}"'
-        f'{" checked" if current["cache_mode"] == mode else ""}>'
-        f'<span><b>{label}</b><em>{desc}</em></span></label>'
+    enabled = sum(1 for row in rows if row["enabled"])
+    total = len(rows)
+
+    source_rows = "".join(_source_row(row) for row in rows)
+    cache_rows = "".join(
+        _radio_row("cache_mode", mode, label, desc, current["cache_mode"] == mode)
         for mode, (label, desc) in CACHE_LABELS.items()
     )
-    llm_html = "".join(
-        f'<label class="pick-row"><input type="radio" name="llm_mode" value="{mode}"'
-        f'{" checked" if current["llm_mode"] == mode else ""}>'
-        f"<span><b>{label}</b><em>{desc}</em></span></label>"
-        for mode, label, desc in (
-            ("auto", "命中缓存就用", "未命中就真调模型。默认；判定结果与联网轮一致。"),
-            ("cache-only", "只用缓存", "未命中按“未核验”降级；完全断网演示用。"),
-        )
+    llm_rows = "".join(
+        _radio_row("llm_mode", mode, label, desc, current["llm_mode"] == mode)
+        for mode, label, desc in LLM_LABELS
     )
-    payload = json.dumps(current, ensure_ascii=False).replace("</", "<\\/")
+
+    cache_label = CACHE_LABELS.get(current["cache_mode"], ("—", ""))[0]
+    llm_label = {mode: label for mode, label, _d in LLM_LABELS}.get(current["llm_mode"], "—")
+
+    payload = json.dumps(
+        {
+            "sources": {key: bool(current["sources"].get(key)) for key in ui.SOURCE_KEYS},
+            "cache_mode": current["cache_mode"],
+            "llm_mode": current["llm_mode"],
+        },
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
+
     body = f"""<nav class="nav"><div class="nav-inner">
   <a class="brand" href="/launcher.html"><span class="mark">CA</span><span>Citation Agent<em>学者引用影响力智能体</em></span></a>
   <span class="nav-links">
@@ -71,81 +111,212 @@ def render_settings_page() -> str:
   </span>
 </div></nav>
 
-<main class="main" style="padding-top:28px">
-  <section class="card" style="max-width:880px">
-    <h2><span class="step">§</span>运行设置</h2>
-    <p class="lead">选这一台机器默认用哪些数据源、默认怎么取数。设置立即生效于之后启动的每一次分析，
-      单次运行的命令行参数仍可再覆盖。存在 <code>data/ui_settings.json</code>，可直接删除或手改。</p>
+<div class="set-hero">
+  <h1>运行设置</h1>
+  <p>这一台机器的默认取数方式。改完保存即对之后每一次分析生效；单次运行仍可用命令行参数覆盖。</p>
+</div>
 
-    <h3 class="sec-h">数据源</h3>
-    <div class="src-list">{sources_html}</div>
-    <p class="tip" style="margin:8px 0 18px">关掉的源一次请求都不会发：候选召回、施引枚举、按 DOI 补计数、身份核验里该源的分支全部跳过，
-      决策日志与 run_meta 会写明“本轮没启用哪些源”，不会把少数据说成“检索为空”。</p>
+<main class="set-wrap">
+  <aside class="set-nav">
+    <a href="#src" class="on"><span>数据源</span><i id="nav-count">{enabled}/{total}</i></a>
+    <a href="#cache"><span>论文数据怎么取</span></a>
+    <a href="#llm"><span>判定调用</span></a>
+    <a href="#how"><span>生效方式</span></a>
+  </aside>
 
-    <h3 class="sec-h">论文数据怎么取</h3>
-    <div class="pick-list">{cache_html}</div>
+  <div class="set-panels">
+    {_panel(
+        "src",
+        "数据源",
+        "关掉的源一次请求都不会发：候选召回、施引枚举、按 DOI 补计数、身份核验里该源的分支全部跳过，"
+        "决策日志与 run_meta 会写明“本轮没启用哪些源”，不会把少数据说成“检索为空”。",
+        source_rows,
+        f'<span class="counter">已启用 <b id="src-count">{enabled}/{total}</b></span>',
+    )}
+    {_panel(
+        "cache",
+        "论文数据怎么取",
+        "四种口径互斥。默认“联网优先”：每次请求真发，失败才用旧缓存兜底并在产物里标注来源。",
+        cache_rows,
+        f'<span class="counter">当前 <b>{html.escape(cache_label)}</b></span>',
+    )}
+    {_panel(
+        "llm",
+        "判定调用",
+        "只控制“判定引用性质”这一步怎么请求模型；不改变判定规则与打分公式。",
+        llm_rows,
+        f'<span class="counter">当前 <b>{html.escape(llm_label)}</b></span>',
+    )}
+    {_panel(
+        "how",
+        "生效方式",
+        "设置存在本机，不进仓库；清理缓存与重装都不影响，删掉即回到默认。",
+        '<div class="row"><div class="row-main">'
+        '<div class="row-title"><b>存放位置</b></div>'
+        '<p class="row-desc"><code>data/ui_settings.json</code>，普通 JSON，可直接删除或手改；'
+        "缺失或写坏时按默认值启动。</p>"
+        "</div></div>"
+        '<div class="row"><div class="row-main">'
+        '<div class="row-title"><b>优先级</b></div>'
+        '<p class="row-desc">设置页 &lt; 命令行：<code>--cache-mode</code> / <code>--llm-mode</code> / '
+        "<code>--enable-source</code> / <code>--disable-source</code> 只在单次运行里覆盖，不改这份设置。</p>"
+        "</div></div>"
+        '<div class="row"><div class="row-main">'
+        '<div class="row-title"><b>Clarivate Web of Science</b>'
+        '<span class="badge warn"><span class="dot"></span>未联调</span></div>'
+        '<p class="row-desc">需要机构订阅密钥（<code>.env</code> 的 <code>CLARIVATE_API_KEY</code>）。'
+        "未配密钥时勾选也不会发出请求，程序会记一条“缺密钥、跳过”，不会伪造成功。</p>"
+        "</div></div>",
+    )}
+  </div>
 
-    <h3 class="sec-h">判定调用</h3>
-    <div class="pick-list">{llm_html}</div>
-
-    <div class="actions" style="margin-top:18px">
-      <button id="save" class="btn primary" type="button">保存设置</button>
-      <a class="btn ghost" href="/launcher.html">返回启动台</a>
-    </div>
-    <div id="msg" class="alert" style="display:none"></div>
-    <p class="foot-note">说明：Clarivate Web of Science 需要机构订阅密钥（.env 的 CLARIVATE_API_KEY）。
-      未配密钥时勾选也不会发出请求，程序会记一条“缺密钥、跳过”，不会伪造成功。</p>
-  </section>
+  <div class="savebar">
+    <span class="state" id="save-state">已保存</span>
+    <button id="reset" class="btn ghost" type="button">恢复默认</button>
+    <button id="save" class="btn primary" type="button" disabled>保存更改</button>
+  </div>
 </main>
 
 <footer><span>设置只影响取数范围与缓存口径，不改判定规则与打分公式。</span>
   <span class="sep">·</span><a href="/launcher.html">启动台</a></footer>
 <script>const INITIAL = {payload};</script>
 <script>
-const msg = document.getElementById('msg');
-function show(text, kind){{
-  msg.textContent = text;
-  msg.className = 'alert' + (kind ? ' ' + kind : '');
-  msg.style.display = 'block';
-}}
-document.getElementById('save').addEventListener('click', async () => {{
+const $ = (s, r) => (r || document).querySelector(s);
+const all = (s, r) => Array.from((r || document).querySelectorAll(s));
+const saveBtn = $('#save'), resetBtn = $('#reset'), stateEl = $('#save-state');
+let saved = INITIAL;
+
+function payload(){{
   const sources = {{}};
-  document.querySelectorAll('.src-toggle').forEach(el => {{ sources[el.dataset.key] = el.checked; }});
-  const cache = (document.querySelector('input[name=cache_mode]:checked') || {{}}).value || 'network';
-  const llm = (document.querySelector('input[name=llm_mode]:checked') || {{}}).value || 'auto';
-  try {{
-    const r = await fetch('/api/settings', {{
-      method:'POST', headers:{{'Content-Type':'application/json'}},
-      body: JSON.stringify({{sources, cache_mode: cache, llm_mode: llm}})
-    }});
-    const d = await r.json();
-    if (d.error) {{ throw new Error(d.error); }}
-    show('已保存。之后启动的分析会按这份设置取数。', 'ok');
-  }} catch (e) {{
-    show('保存失败：' + e.message, 'error');
+  all('.src-toggle').forEach(el => {{ sources[el.dataset.key] = el.checked; }});
+  const cm = $('input[name=cache_mode]:checked');
+  const lm = $('input[name=llm_mode]:checked');
+  return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto'}};
+}}
+
+function refresh(){{
+  const now = payload();
+  const on = Object.values(now.sources).filter(Boolean).length;
+  const total = all('.src-toggle').length;
+  $('#src-count').textContent = on + '/' + total;
+  $('#nav-count').textContent = on + '/' + total;
+  if(on === 0){{
+    stateEl.className = 'state dirty';
+    stateEl.textContent = '至少要留一个数据源';
+    saveBtn.disabled = true;
+    return;
+  }}
+  const dirty = JSON.stringify(now) !== JSON.stringify(saved);
+  stateEl.className = 'state' + (dirty ? ' dirty' : '');
+  stateEl.textContent = dirty ? '有未保存的更改' : '已保存';
+  saveBtn.disabled = !dirty;
+}}
+
+document.addEventListener('change', (e) => {{
+  if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=llm_mode]')){{ refresh(); }}
+}});
+
+async function post(body){{
+  const r = await fetch('/api/settings', {{
+    method: 'POST', headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify(body)
+  }});
+  const d = await r.json();
+  if(!r.ok || d.error){{ throw new Error(d.error || ('HTTP ' + r.status)); }}
+  return d;
+}}
+
+saveBtn.addEventListener('click', async () => {{
+  saveBtn.disabled = true;
+  try{{
+    await post(payload());
+    location.reload();
+  }}catch(e){{
+    stateEl.className = 'state dirty';
+    stateEl.textContent = '保存失败：' + e.message;
+    saveBtn.disabled = false;
   }}
 }});
+
+resetBtn.addEventListener('click', async () => {{
+  resetBtn.disabled = true;
+  try{{
+    await post({{reset: true}});
+    location.reload();
+  }}catch(e){{
+    stateEl.className = 'state dirty';
+    stateEl.textContent = '恢复默认失败：' + e.message;
+    resetBtn.disabled = false;
+  }}
+}});
+
+// 左侧导航跟随滚动高亮：面板多，点到哪看到哪
+const links = all('.set-nav a');
+const panels = links.map(a => $(a.getAttribute('href')));
+function spy(){{
+  let index = 0;
+  panels.forEach((el, i) => {{
+    if(el && el.getBoundingClientRect().top <= 120){{ index = i; }}
+  }});
+  links.forEach((a, i) => a.classList.toggle('on', i === index));
+}}
+window.addEventListener('scroll', spy, {{passive: true}});
+spy();
 </script>"""
+
     extra = """
-.sec-h{margin:20px 0 8px;font-size:14px;font-weight:650}
-.src-list{display:grid;gap:8px}
-.src-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
-  padding:10px 12px;background:#fff;cursor:pointer}
-.src-row:hover{border-color:var(--brand)}
-.src-row input{width:15px;height:15px;margin-top:3px;flex:none;accent-color:var(--brand)}
-.src-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
-.src-main b{font-size:13.5px}
-.src-main em{font-style:normal;font-size:12.5px;color:var(--muted);flex:1 1 100%}
-.src-note{font-size:11.8px;color:#94a3b8;flex:1 1 100%}
-.pick-list{display:grid;gap:8px}
-.pick-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
-  padding:9px 12px;background:#fff;cursor:pointer}
-.pick-row:hover{border-color:var(--brand)}
-.pick-row input{width:15px;height:15px;margin-top:3px;flex:none;accent-color:var(--brand)}
-.pick-row>span{min-width:0;flex:1 1 auto}
-.pick-row b{font-size:13px}
-.pick-row em{display:block;font-style:normal;font-size:12.2px;color:var(--muted);line-height:1.55}
-code{background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:12px}
+.set-hero{max-width:1160px;margin:0 auto;padding:26px 24px 0}
+.set-hero h1{margin:0 0 6px;font-size:21px;letter-spacing:-.01em}
+.set-hero p{margin:0;color:var(--muted);font-size:12.8px;line-height:1.65;max-width:760px}
+.set-wrap{max-width:1160px;margin:0 auto;padding:20px 24px 96px;
+  display:grid;grid-template-columns:186px minmax(0,1fr);gap:26px;align-items:start}
+.set-nav{position:sticky;top:76px;display:flex;flex-direction:column;gap:2px}
+.set-nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 11px;border-radius:8px;color:var(--muted);font-size:12.8px}
+.set-nav a:hover{background:#f2f5f8;color:var(--ink);text-decoration:none}
+.set-nav a.on{background:#eef4ff;color:var(--brand);font-weight:600}
+.set-nav i{font-style:normal;font-size:11.5px;color:var(--muted)}
+.set-nav a.on i{color:var(--brand)}
+.set-panels{min-width:0}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.panel>header{padding:16px 20px 14px;border-bottom:1px solid #eef1f4}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel-head h2{margin:0;font-size:15px;letter-spacing:-.01em}
+.panel>header p{margin:6px 0 0;color:var(--muted);font-size:12.3px;line-height:1.65}
+.counter{font-size:11.8px;color:var(--muted)}
+.counter b{color:var(--ink);font-weight:650}
+.row{display:flex;align-items:flex-start;gap:18px;padding:13px 20px;border-top:1px solid #f0f3f6}
+.row:first-child{border-top:0}
+.row:hover{background:#fafcff}
+.row-main{flex:1;min-width:0}
+.row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row-title b{font-size:13.2px}
+.row-desc{margin:3px 0 0;font-size:12.4px;color:#57606a;line-height:1.6}
+.row-note{margin:3px 0 0;font-size:11.5px;color:#94a3b8;line-height:1.55}
+.row-pick{cursor:pointer;align-items:center}
+.row-pick input{width:17px;height:17px;flex:none;accent-color:var(--brand);cursor:pointer}
+.sw{position:relative;display:block;flex:none;width:36px;height:21px;margin-top:2px;cursor:pointer}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw i{display:block;width:36px;height:21px;border-radius:999px;background:#cfd8e3;transition:background .18s}
+.sw i::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(15,35,60,.3);transition:transform .18s}
+.sw input:checked + i{background:var(--brand)}
+.sw input:checked + i::after{transform:translateX(15px)}
+.sw input:focus-visible + i{box-shadow:0 0 0 3px rgba(9,105,218,.2)}
+.savebar{grid-column:2;position:sticky;bottom:14px;display:flex;align-items:center;gap:10px;
+  padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.95);
+  backdrop-filter:blur(8px);box-shadow:0 10px 28px rgba(15,35,60,.1)}
+.savebar .state{margin-right:auto;font-size:12.5px;color:var(--muted)}
+.savebar .state.dirty{color:var(--warn)}
+.savebar .state.ok{color:var(--ok)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+code{background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:11.8px}
+@media (max-width:900px){
+  .set-wrap{grid-template-columns:1fr;gap:14px}
+  .set-nav{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:2px}
+  .set-nav a{white-space:nowrap}
+  .savebar{grid-column:1;position:static}
+}
 """
     return (
         '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8">'
