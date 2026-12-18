@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from types import SimpleNamespace
+
+import pytest
 
 from citation_agent.ingestion.budget import Budget
+from citation_agent.ingestion.clients import oa_params
 from citation_agent.ingestion.snapshots import SnapshotClient
 from citation_agent.utils.http import HttpClient, redact_keys_only
 
@@ -45,3 +49,86 @@ def test_snapshot_index_never_exposes_email(tmp_path):
     client.get(URL, PARAMS)
     shown = json.dumps(client.manifest, ensure_ascii=False)
     assert "me@sjtu.edu.cn" not in shown and "secret" not in shown
+
+
+@pytest.mark.parametrize("variable", ["OPENALEX_MAILTO", "OPENALEX_API_KEY", "both"])
+def test_replay_ignores_changed_openalex_credentials(tmp_path, monkeypatch, variable):
+    for name in ("OPENALEX_MAILTO", "OPENALEX_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    online = _client(tmp_path, replay=False)
+    monkeypatch.setattr(
+        online.http.session, "request", lambda *a, **kw: SimpleNamespace(status_code=200, json=lambda: {"ok": 1})
+    )
+    assert online.get(URL, {"select": "id"}) == {"ok": 1}
+    for name, value in (("OPENALEX_MAILTO", "new@example.invalid"), ("OPENALEX_API_KEY", "test-key")):
+        if variable in (name, "both"):
+            monkeypatch.setenv(name, value)
+    replay = _client(tmp_path)
+    assert replay.get(URL, oa_params({"select": "id"})) == {"ok": 1}
+    assert replay.get(URL, {"select": "id"}) == {"ok": 1}
+    assert replay.manifest == online.manifest
+    assert replay.network_calls == 0
+    with pytest.raises(FileNotFoundError):
+        replay.get(URL, {"select": "id", "page": 2})
+
+
+def test_incoming_openalex_credentials_only_on_wire(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENALEX_MAILTO", "new@example.invalid")
+    monkeypatch.setenv("OPENALEX_API_KEY", "test-key")
+    client = _client(tmp_path, replay=False)
+
+    def request(method, url, **kwargs):
+        params = kwargs["params"]
+        assert params["mailto"] == "new@example.invalid" and params["api_key"] == "test-key"
+        return SimpleNamespace(status_code=200, json=lambda: {"results": [1], "meta": {"count": 1}})
+
+    monkeypatch.setattr(client.http.session, "request", request)
+    url = "https://api.openalex.org/works"
+    assert list(client.pages("OA", url, {"filter": "cites:W1"}, {}, "test")) == [1]
+    saved = next(tmp_path.glob("*.json")).read_text(encoding="utf8")
+    assert "mailto" not in saved and "api_key" not in saved
+    for key in ("OPENALEX_MAILTO", "OPENALEX_API_KEY"):
+        monkeypatch.delenv(key)
+    assert list(_client(tmp_path).pages("OA", url, {"filter": "cites:W1"}, {}, "test")) == [1]
+
+
+def test_legacy_index_resolves_changed_credentials_and_still_checks_hash(tmp_path):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    name = _write_legacy_snapshot(cache, {"ok": 1}) + ".json"
+    path = cache / name
+    entry = {"file": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+             "url": URL + "?mailto=***&api_key=***", "request_body": None}
+    (tmp_path / "source_snapshot.json").write_text(json.dumps([entry]), encoding="utf8")
+    replay = _client(cache)
+    assert replay.get(URL, {"mailto": "different@example.invalid"}) == {"ok": 1}
+    assert "mailto" not in json.dumps(replay.manifest)
+    path.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="快照清单"):
+        _client(cache).get(URL)
+
+
+def test_shared_cache_is_archived_and_never_fills_a_replay_hole(tmp_path, monkeypatch):
+    shared = tmp_path / "shared"
+    online = _client(shared, replay=False)
+    monkeypatch.setattr(
+        online.http.session, "request", lambda *a, **kw: SimpleNamespace(status_code=200, json=lambda: {"ok": 1})
+    )
+    online.get(URL)
+    cache = tmp_path / "run" / "cache"
+    http = HttpClient(cache_mode="cache-only")
+    monkeypatch.setattr(http.session, "request", lambda *a, **kw: pytest.fail("unexpected network"))
+    client = SnapshotClient(http, Budget(), cache, shared=shared)
+    assert client.get(URL) == {"ok": 1}
+    assert client.get(URL + "/missing") is None
+    assert (client.reused, client.misses, client.network_calls) == (1, 1, 0)
+    index = cache.parent / "source_snapshot.json"
+    index.write_text(json.dumps(list(client.manifest.values())), encoding="utf8")
+    # 即使后来共享库补齐缺页，原轮次的“未命中”也不得被改写。
+    online.get(URL + "/missing")
+    replay = SnapshotClient(HttpClient(cache_mode="off"), Budget(), cache, replay=True, shared=shared)
+    assert replay.get(URL) == {"ok": 1}
+    assert replay.get(URL + "/missing") is None
+    assert replay.manifest == client.manifest
+    with pytest.raises(FileNotFoundError):
+        SnapshotClient(http, Budget(), tmp_path / "empty", replay=True, shared=shared).get(URL)

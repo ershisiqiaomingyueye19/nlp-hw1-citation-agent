@@ -88,15 +88,10 @@ def _declared(config: Any, key: str) -> Any:
     """从 Config 对象或普通 dict 里读 `sources.<key>.enabled`，读不到返回 None。"""
     if config is None:
         return None
-    getter = getattr(config, "get", None)
-    if callable(getter):
-        try:
-            return getter(f"sources.{key}.enabled", None)
-        except TypeError:
-            return None
-    data = config.get("sources") or {}
-    row = data.get(key) or {}
-    return row.get("enabled")
+    if isinstance(config, dict):
+        row = (config.get("sources") or {}).get(key) or {}
+        return row.get("enabled", config.get(f"sources.{key}.enabled"))
+    return config.get(f"sources.{key}.enabled", None)
 
 
 def default_policy() -> dict[str, bool]:
@@ -116,7 +111,7 @@ def source_policy(config: Any = None) -> dict[str, bool]:
 def policy_from_options(options: dict[str, Any] | None) -> dict[str, bool]:
     """采集函数拿到的往往是 `config["collection"]` 子字典，策略由调用方塞进 `_sources`。"""
     if isinstance(options, dict) and isinstance(options.get("_sources"), dict):
-        return {key: bool(options["_sources"].get(key, True)) for key in SOURCE_KEYS}
+        return {key: bool(options["_sources"].get(key, on)) for key, on in default_policy().items()}
     return default_policy()
 
 
@@ -124,6 +119,14 @@ def is_enabled(policy: dict[str, bool] | None, key: str) -> bool:
     if not policy:
         return True
     return bool(policy.get(key, True))
+
+
+def ranking_sources(policy: dict[str, bool] | None) -> tuple[str, ...]:
+    """参与分库打分的计数源，WoS 仅作补充元数据。"""
+    return tuple(
+        src for src, key in (("OA", "openalex"), ("S2", "semantic_scholar"))
+        if is_enabled(policy, key)
+    )
 
 
 def key_present(key: str) -> bool:

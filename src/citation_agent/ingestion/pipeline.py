@@ -67,6 +67,18 @@ def prepare(client, profile, config, record, clarivate=None):
 
     preliminary = classify(rows)
     candidates = [d.paper for d in preliminary if d.state == "confirmed" or d.score > 2.5]
+    if client.enrichment_plan == "topic_gate" and options.get("focus_terms"):
+        # 保留旧快照实际请求的 DOI 批次；前后两次消歧均按新版作品证据判断。
+        before = len(candidates)
+        candidates = [p for p in candidates if p.is_whitelist or p.focus_match]
+        record(
+            trigger="重放旧版 DOI 补查计划",
+            observation="原始快照按研究主题与清单限制补查范围",
+            action="仅还原批量补查请求，全部候选按现行规则重新消歧",
+            before=f"候选 {before} 篇",
+            after=f"原补查范围 {len(candidates)} 篇",
+            phase="resolve",
+        )
     extra = enrich(client, candidates, options, policy)
     rows.extend(p for p in extra if profile.year_from <= p.year <= profile.year_to)
     decisions = classify(rows)
@@ -172,6 +184,7 @@ def write_collection(out, profile, config, client, decisions, reps, audit, pairs
         "budget_stop": client.stopped,
         "network_calls": client.network_calls,
         "replay": client.replay,
+        "enrichment_plan": client.enrichment_plan,
         "sources": policy,
         "budget": client.budget.snapshot(),
     }

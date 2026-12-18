@@ -56,6 +56,16 @@ SciEval 的主记录来自 [2023 年预印本](https://arxiv.org/abs/2308.13149)
 3. 四篇代表作的 8 条施引列表均翻到末页，21 条记录缺关键元数据，2 条年份越界。先按 OpenCitations 的 `creation` 年份限定时间，再逐代表作合并版本和施引 DOI。192/197 = **97.46%**，仅表示对该 DOI 子集的相对召回。5 条未命中见 `recall.json`。不能用它替代全库召回、人工消歧准确率或正文定位准确率。
 4. 本轮检索上限 200 次、总时长上限 2,700 秒。72 次尝试产生 62 份请求记录，7 次限流经重试恢复。学院教师页证书校验失败，另一次 S2 的作者反查返回 404，改由余下身份线索继续。这两项失败保留在 `scope.json`。A 未下载全文，未调用大模型。额外的版本核对与本轮预算分开记录。
 
+## 12 月 18 日复核
+
+**双库历史重放**使用 12 月 17 日的 62 份响应。原始文件和请求清单逐一核对一致。系统按目标 ORCID 档案的作品号识别归属证据，不把这些题名加进清单。初判还要检查年份和唯一目标署名，Crossref 的论文级署名冲突仍可否决。6 篇作品的初评分与依据更新，其中 Hierarchical Multimodal Pre-training 从 1.0 调整到 10.0，Pacer 从 1.0 调整到 9.0。81 篇终判全部未变，4 篇代表作、823 对关系及顺序也未变。
+
+直接对比新旧目录，9 个核心文件有 2 个发生变化。`disambiguation.json` 记录上述修正，`citing_papers.json` 增加主分支的 `prestige_score`、`prestige_basis`、`author_prestige` 默认字段。元数据阶段尚未核验引用者声望。旧结果按原版本 `d4fd7ed` 校验，新版完整及减半预算均与新版重放输出逐文件核对，保留全部 9 项检查。
+
+**补查范围**由 `scope.json` 的 `enrichment_plan` 记录。新采集按 `orcid_work` 允许已核实的非主题词作品进入 DOI 补查。重放旧版范围记录时沿用 `topic_gate`，仅重建当时的批量请求，避免把未采集的 DOI 追加到旧请求。两次消歧都使用现行规则。缺页或哈希不符会报错。原快照无法说明新增请求会返回什么，新一轮联网数据可能改变代表作与覆盖数。
+
+**单库在线检查**与上表分开统计。OpenAlex 返回 429 后，另起一轮关闭 OpenAlex。通过 ORCID 和 Crossref 提供的 DOI 反查 S2，每个候选档案与原清单独立核对，至少两篇题名相同才补入候选。12 月 18 日检查的 24 次请求全部成功，S2 单库按同一 6 分门槛入选 LGESQL 和 SciEval，去重得 419 对关系。该轮只验证关闭数据源后的采集与复现流程。
+
 ## 复现与交接
 
 在线实采基于主分支 `ef97c04` 加 A 修复。同步到 `8858d41` 后，使用原快照和最新配置再次校验，两轮核验结果一致。12 月 12 日的 696 对关系属于之前的筛选规则，单独保留，勿与本轮混用。
@@ -67,21 +77,23 @@ python -m pip install -e .
 citation-agent collect --config configs/chenlu.yaml --half-budget --cache-mode network --out outputs/_smoke
 ```
 
-要复现表中的具体数字，请使用 12 月 17 日的 A 复核包，保留包内 `outputs/chenlu-2015-2026-1217-final/` 的原始配置和快照。以下两条命令分别核验数据和另存重放结果。
+复核 12 月 17 日的 A 复核包时，保留 `input.yaml`、`cache/`、`source_snapshot.json` 与 `scope.json`。先把重放结果另存，再针对新目录执行严格校验。
 
 ```bash
-python scripts/check_collection.py outputs/chenlu-2015-2026-1217-final --config outputs/chenlu-2015-2026-1217-final/input.yaml --out outputs/recheck.json
 citation-agent collect --config outputs/chenlu-2015-2026-1217-final/input.yaml --replay outputs/chenlu-2015-2026-1217-final --out outputs/a-replay-1217
+python scripts/check_collection.py outputs/a-replay-1217 --config outputs/chenlu-2015-2026-1217-final/input.yaml --out outputs/a-replay-1217/verification.json
 ```
 
-原始 `input.yaml` 保留运行时设置，年均被引的参考年默认为运行当年。跨年时另存一份配置，填写 `selection.citations_reference_year: 2026`。本次使用公开额度，复现时保持 OpenAlex 邮箱与 API 密钥为空，避免请求键变化。正式重放使用 `--replay` 指向原始目录并将输出写入新目录。若要联网开展独立调查，使用新目录。
+OpenAlex 邮箱与密钥只在发送请求时注入，重放时无需清空。显式重放仅读指定轮次。普通采集从共享库命中后也将响应归档到本次输出，`cache-only` 遇到缺页或限流不会补发请求。跨年复现时另存一份配置，将 `selection.citations_reference_year` 固定为 2026。联网检查请使用新目录。
 
 ```bash
 citation-agent collect --config configs/chenlu.yaml --out outputs/a-new-run
 python scripts/check_collection.py outputs/a-new-run --out outputs/a-new-run/verification.json
 ```
 
-完整和减半预算重放分别允许 200、100 次检索，均计入原始 72 次尝试，实际联网均为 0 次。9 个核心文件散列一致。两个上限都高于用量，这项实验只验证在额度充足时重放的一致性。
+单库检查可用 `citation-agent collect --config configs/chenlu.yaml --half-budget --cache-mode off --disable-source openalex --out outputs/_smoke-1218-s2-verified`。运行 `check_collection.py` 时，数据源开关会从该次的 `scope.json` 恢复。
+
+12 月 17 日数据的完整和减半预算重放分别允许 200、100 次检索，均计入原始 72 次尝试，实际联网均为 0 次。9 个核心文件散列一致。两个上限都高于用量，这项实验只验证在额度充足时重放的一致性。
 
 | 使用者 | 对应文件 | 后续工作 |
 |---|---|---|

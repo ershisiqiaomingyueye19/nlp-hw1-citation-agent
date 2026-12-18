@@ -13,6 +13,7 @@ from pathlib import Path
 from citation_agent.agent.orchestrator import CitationAgent
 from citation_agent.config import load_config
 from citation_agent.ingestion.representative import select_across_sources
+from citation_agent.ingestion.sources import ranking_sources
 from citation_agent.schemas import CitationSource, PaperRecord
 from citation_agent.utils.text import normalize_title
 
@@ -54,11 +55,15 @@ def check_data(folder):
     if any(not first <= r["year"] <= last for r in whitelist):
         raise ValueError("确认论文超出发表年份范围")
     ranked = read(folder / "ranking.json")
-    scored = {r["dedup_key"] for r in whitelist if r["citation_counts"]}
-    if set(ranked["sources_scored"]) != scored:
-        raise ValueError("总排名遗漏有计数的确认论文，或包含无计数论文")
+    enabled = set(ranking_sources(scope.get("sources")))
+    scored = {
+        r["dedup_key"]: len(enabled.intersection(r["citation_counts"]))
+        for r in whitelist if enabled.intersection(r["citation_counts"])
+    }
+    if ranked["sources_scored"] != scored:
+        raise ValueError("总排名与启用库的逐篇计数来源不一致")
     selected = {row["paper"]["dedup_key"] for row in read(folder / "representatives.json")}
-    if not selected or not selected <= scored or selected != set(ranked["selected"]):
+    if (enabled and not selected) or not selected <= scored.keys() or selected != set(ranked["selected"]):
         raise ValueError("代表作必须来自有计数的确认论文且与排名一致")
     targets = {}
     keys = set()
@@ -104,7 +109,10 @@ def check_data(folder):
 def selection_controls(folder, config):
     """固定同一份已确认论文，单独改变排序参数，不再请求任何接口。"""
     papers = [PaperRecord.from_dict(row) for row in read(folder / "whitelist.json")]
-    settings = load_config(config).get("selection")
+    cfg = load_config(config)
+    settings = cfg.get("selection")
+    policy = read(folder / "scope.json").get("sources")
+    sources = {k: {"enabled": v} for k, v in policy.items()} if policy else cfg.get("sources")
     controls = {
         "all_weights": {"scenarios": 1 + 2 * len(settings["weights"])},
         "band": {"cutoff": "band"},
@@ -116,7 +124,7 @@ def selection_controls(folder, config):
     result = {}
     for name, overrides in controls.items():
         params = {**settings, **overrides}
-        chosen, audit = select_across_sources(papers, {"selection": params})
+        chosen, audit = select_across_sources(papers, {"selection": params, "sources": sources})
         result[name] = {
             "overrides": overrides,
             "scenarios": list(audit["weights"]),
@@ -150,7 +158,8 @@ def compare(folder, config):
     with tempfile.TemporaryDirectory() as temp:
         for label in ("full", "half"):
             target = Path(temp) / label
-            agent = CitationAgent(config, output_dir=target)
+            # CLI 的 --disable-source 覆盖不会回写原 YAML，不能在复核时重新打开。
+            agent = CitationAgent(config, output_dir=target, sources=scope.get("sources"))
             if label == "half":
                 agent.budget.halve()
             summary = agent.run(collect_only=True, replay=folder)

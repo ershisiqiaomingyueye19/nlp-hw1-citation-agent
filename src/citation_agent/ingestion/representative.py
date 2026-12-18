@@ -19,6 +19,7 @@ from datetime import date
 from itertools import product
 
 from ..schemas import PaperRecord, RepresentativePaper
+from .sources import ranking_sources, source_policy
 
 DEFAULT_WEIGHTS: dict[str, float] = {
     "citations": 1.0,
@@ -349,7 +350,7 @@ def select_across_sources(papers, config):
         params.get("max_rank", DEFAULT_MAX_RANK),
     )
     rankings, by_source, bands, band_diag = {}, {}, {}, {}
-    for source in ("OA", "S2"):
+    for source in ranking_sources(source_policy(config)):
         candidates = [
             replace(p, citation_count=p.citation_counts[source])
             for p in papers

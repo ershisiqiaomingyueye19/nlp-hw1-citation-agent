@@ -1,4 +1,4 @@
-"""同名消歧：以标题集合为主键，输出确认 / 排除 / 待定三态。"""
+"""同名消歧：结合署名与逐篇归属证据，输出确认 / 排除 / 待定三态。"""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def score_candidate(
     paper.is_whitelist = paper.is_whitelist or normalized in whitelist
     if paper.is_whitelist:
         score += 5.0
-        reasons.append("题名命中核验清单、主页、DBLP 或 ORCID")
+        reasons.append("题名命中核验清单、主页或 DBLP")
     elif any(title_similarity(paper.title, t) >= 0.9 for t in whitelist_titles):
         score += 4.0
         reasons.append("标题与白名单高度相似")
@@ -153,6 +153,11 @@ def score_candidate(
     if overlap:
         score += min(1.5, 0.75 * overlap)
         reasons.append("合作者重叠 " + ", ".join(peers))
+    # ORCID 作品号来自目标档案。是否有唯一目标署名、是否在年限内仍由下方统一判断。
+    orcid_work = any(paper.source_ids.get("ORCID", []))
+    if orcid_work:
+        score += 5.0
+        reasons.append("目标 ORCID 档案收录该作品（作品号匹配）")
     if "DBLP" in paper.source_ids:
         score += 5.0
         reasons.append("DBLP 档案含核验 DOI，逐篇作者 PID 一致")
@@ -177,6 +182,7 @@ def score_candidate(
     off_topic = (
         topic_gate
         and not paper.is_whitelist
+        and not orcid_work
         and not orcid_confirmed
         and not paper.focus_match
     )
@@ -186,6 +192,7 @@ def score_candidate(
     anchored = (
         paper.is_whitelist
         or "DBLP" in paper.source_ids
+        or orcid_work
         or orcid_confirmed
         or overlap >= 2
         or (affiliated and overlap)

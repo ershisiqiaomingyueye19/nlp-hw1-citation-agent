@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,7 +16,7 @@ import requests
 
 from ..utils.http import HttpClient, redact_keys_only, redact_secrets
 from .budget import Budget, BudgetExceeded
-from .clients import OPENALEX_BASE, S2_BASE
+from .clients import OPENALEX_BASE, S2_BASE, oa_params
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,19 @@ def save_json(path: Path, data: Any) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
+
+
+def _business_url(url: str) -> str:
+    """只移除 OpenAlex 的传输参数，保留业务参数的编码、顺序及重复项。"""
+    if not url.startswith(OPENALEX_BASE + "/"):
+        return url
+    base, _, query = url.partition("?")
+    fields = [p for p in query.split("&") if p.partition("=")[0].lower() not in {"mailto", "api_key"}]
+    return base + ("?" + "&".join(fields) if any(fields) else "")
+
+
+def _key(url: str, body: Any) -> str:
+    return hashlib.sha256((url + json.dumps(body, sort_keys=True)).encode()).hexdigest()
 
 
 class SnapshotClient:
@@ -37,10 +51,12 @@ class SnapshotClient:
         cache: Path,
         replay: bool = False,
         shared: Path | None = None,
+        output_cache: Path | None = None,
     ):
         self.http = http
         self.budget = budget
         self.cache = cache
+        self.output_cache = output_cache or cache
         # 跨轮共享的快照库（默认 data/snapshots）：本轮抓到的原始响应也写一份进去，
         # 下一次 --cache-mode cache-only 才有东西可读。只放本轮目录的话，
         # "仅用缓存"就变成"这次一定没数据"，旧实现则是靠偷偷联网把窟窿盖住。
@@ -57,20 +73,36 @@ class SnapshotClient:
         self.reused = 0
         self.misses = 0
         self.stopped = ""
+        # 旧轮次的批量补查只覆盖通过主题门的候选。沿用请求范围，不复用任何消歧结论。
+        scope = cache.parent / "scope.json"
+        self.enrichment_plan = "orcid_work"
+        if replay and scope.is_file():
+            self.enrichment_plan = json.loads(scope.read_bytes()).get("enrichment_plan", "topic_gate")
         index = cache.parent / "source_snapshot.json"
-        self.expected = (
-            {r["file"]: r["sha256"] for r in json.loads(index.read_bytes()) if "sha256" in r}
-            if (replay or self.mode == "cache-only") and index.is_file()
-            else {}
-        )
+        self.expected = {}
+        self.indexed_names = {}
+        self.recorded_misses = set()
+        if (replay or self.mode == "cache-only") and index.is_file():
+            for entry in json.loads(index.read_bytes()):
+                name = entry["file"]
+                if not re.fullmatch(r"[a-f0-9]{64}\.json", name):
+                    raise ValueError("快照文件名不合法")
+                if "sha256" in entry:
+                    self.expected[name] = entry["sha256"]
+                    # 旧版把邮箱或密钥算进文件名。用清单里的业务请求找回原件，仍校验内容哈希。
+                    url = entry["url"]
+                    if url.startswith(OPENALEX_BASE + "/"):
+                        self.indexed_names[_key(_business_url(url), entry.get("request_body"))] = name
+                elif entry.get("error") == "cache-only miss":
+                    self.recorded_misses.add(name)
 
     def _fetch(self, url, params, body, plain, record):
         query = dict(params or {})
         headers = {}
         if url.startswith(S2_BASE + "/") and os.getenv("S2_API_KEY"):
             headers["x-api-key"] = os.environ["S2_API_KEY"]
-        if url.startswith(OPENALEX_BASE + "/") and os.getenv("OPENALEX_API_KEY"):
-            query["api_key"] = os.environ["OPENALEX_API_KEY"]
+        if url.startswith(OPENALEX_BASE + "/"):
+            query = oa_params(query)
         previous = len(record["attempts"])
         self.live_fetches += 1
         for i in range(1 + self.http.max_retries):
@@ -123,42 +155,55 @@ class SnapshotClient:
             if shared_path != path:
                 save_json(shared_path, record)
 
+    def _miss(self, key, path, public, body):
+        if key not in self.manifest:
+            self.misses += 1
+            if not self.replay:
+                self.http.cache_misses += 1
+            logger.info("cache-only：没有可用快照，按取不到处理 %s", public[:120])
+            self.manifest[key] = {
+                "url": public, "request_body": body, "file": path.name,
+                "attempts": [], "error": "cache-only miss",
+            }
+
     def get(self, url, params=None, *, body=None, plain=False):
         if self.stopped:
             return None
-        # 快照键与脱敏规则解耦：键只由原始 URL 决定，脱敏后的 URL 只用于展示与索引。
-        # （2026-12-16：给 mailto 加了脱敏后，键跟着变，v6 的历史快照全部重放失败。）
         raw = requests.Request("GET", url, params=params).prepare().url
-        public = redact_secrets(raw)
-        key = hashlib.sha256((raw + json.dumps(body, sort_keys=True)).encode()).hexdigest()
-        # 候选位置：本轮目录 → 共享库；各自再兼容旧脱敏规则算出的历史文件名
-        legacy_key = hashlib.sha256(
-            (redact_keys_only(raw) + json.dumps(body, sort_keys=True)).encode()
-        ).hexdigest()
+        business = _business_url(raw)
+        public = redact_secrets(business)
+        key = _key(business, body)
+        # 兼容未附清单的历史快照：原始 URL 键和仅遮密钥的旧键。
+        names = [f"{key}.json", f"{_key(raw, body)}.json", f"{_key(redact_keys_only(raw), body)}.json"]
+        if key in self.indexed_names:
+            names.insert(0, self.indexed_names[key])
         # 显式重放只认指定轮次。off 不读旧缓存，同一轮已记录的响应仍可复用。
         roots = []
         if self.replay or self.mode != "off" or key in self.manifest:
             roots.append(self.cache)
         if not self.replay and self.shared is not None and self.mode != "off":
             roots.append(self.shared)
-        path = self.cache / f"{key}.json"
+        path = self.output_cache / f"{key}.json"
         found = next(
-            (root / name for root in roots for name in (path.name, f"{legacy_key}.json")
+            (root / name for root in roots for name in dict.fromkeys(names)
              if (root / name).is_file()),
             None,
         )
         try:
             self.budget.check_wall_clock()
+            if self.replay and path.name in self.recorded_misses:
+                self._miss(key, path, public, body)
+                return None
             if found is not None:
                 self.reused += 1
-                path = self.cache / found.name
+                path = self.output_cache / found.name
                 payload = found.read_bytes()
                 if self.expected and self.expected.get(path.name) != hashlib.sha256(payload).hexdigest():
                     raise ValueError(f"原始响应与快照清单不符 {path.name}")
                 record = json.loads(payload)
-                # 历史快照里的 url 未遮邮箱，比较前统一脱敏，避免把"同一请求"判成不一致
-                if redact_secrets(record["url"]) != public or record.get("request_body") != body:
+                if redact_secrets(_business_url(record["url"])) != public or record.get("request_body") != body:
                     raise ValueError(f"快照请求与索引不符 {path.name}")
+                record["url"] = public
                 if found != path:
                     # 共享缓存只作本轮输入；归档原始字节，避免依赖共享库后续状态。
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -187,13 +232,7 @@ class SnapshotClient:
                     raise BudgetExceeded("检索预算耗尽")
                 raise FileNotFoundError(f"重放缺少快照 {path.name} {public}")
             elif self.mode == "cache-only":
-                if key not in self.manifest:
-                    self.misses += 1
-                    self.http.cache_misses += 1
-                    logger.info("cache-only：没有可用快照，按取不到处理 %s", public[:120])
-                    self.manifest[key] = {
-                        "url": public, "file": path.name, "attempts": [], "error": "cache-only miss"
-                    }
+                self._miss(key, path, public, body)
                 return None
             else:
                 record = {

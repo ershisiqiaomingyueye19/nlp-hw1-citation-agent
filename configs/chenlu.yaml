@@ -1,15 +1,13 @@
 schema_version: "0.1.0"
 
-# 本文件的 scholar 字段已按官方页面核验（2026-12-09/12-11），出处与原文摘录见
-# docs/sources/verified_sources.md。核验结论：陈露为上海交通大学计算机学院副教授，
-# 不是北京邮电大学（原值有误，已更正）；ORCID 取自 dblp 作者记录并经 ORCID 接口核对。
+# 上海交通大学陈露。学院主页与 ORCID 见 docs/a_ingestion.md 的学者身份与范围一栏。
 scholar:
   name: 陈露
   name_variants:
     - Lu Chen          # ACL Anthology 与 arXiv 上三篇代表作的署名词形
   homepage: https://cs.sjtu.edu.cn/en/jiaoshiml/chenlu.html   # 学院官方教师页；个人主页链接为 https://coai-sjtu.github.io
   affiliation: 上海交通大学
-  orcid: "0000-0001-8687-4806"   # 来自 dblp 作者记录（pid 69/157-2）自带的 ORCID 链接，并经 ORCID 公共接口核验，见 docs/sources/verified_sources.md
+  orcid: "0000-0001-8687-4806"   # 来自 dblp 作者记录（pid 69/157-2）自带的 ORCID 链接，并经 ORCID 公共接口核验
   year_from: 2015
   year_to: 2026
   focus: 方法采用优先

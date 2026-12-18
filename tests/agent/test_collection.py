@@ -11,7 +11,7 @@ from citation_agent.config import load_config
 from citation_agent.ingestion.budget import Budget
 from citation_agent.ingestion.clients import OpenAlexClient, SemanticScholarClient
 from citation_agent.ingestion.disambiguation import check_pending, disambiguate
-from citation_agent.ingestion.discovery import _orcid_pool, enrich
+from citation_agent.ingestion.discovery import _orcid_pool, discover, enrich
 from citation_agent.ingestion.incoming import collect_incoming, compare_recall
 from citation_agent.ingestion.representative import fill_features, select_across_sources
 from citation_agent.ingestion.snapshots import SnapshotClient
@@ -108,6 +108,106 @@ def test_orcid_work_id_is_preserved_without_inventing_author_order():
     published = PaperRecord("1", "Article", 2023, doi="10.1/x", authors=["First", "Lu Chen"])
     merged, = merge_papers([paper, published])
     assert merged.authors == published.authors and merged.source_ids["ORCID"] == ["732"]
+    decision, = disambiguate(_profile(), [merged], collaborators=[])
+    assert decision.state == "confirmed" and decision.score > 1
+    assert not decision.orcid_confirmed and not merged.is_whitelist
+    assert any("ORCID 档案" in reason for reason in decision.reasons)
+    assert not any("无 ORCID" in reason for reason in decision.reasons)
+
+
+@pytest.mark.parametrize("authors", [[], ["Other"], ["Lu Chen", "Lu Chen"]])
+def test_orcid_work_does_not_replace_unique_signature(authors):
+    paper = PaperRecord("x", "Article", 2024, authors=authors, source_ids={"ORCID": ["123"]})
+    assert disambiguate(_profile(), [paper])[0].state != "confirmed"
+
+
+def test_orcid_fallback_does_not_whitelist_same_title_with_other_doi():
+    xml = """<works><work-summary put-code="732">
+        <title><title>Article</title></title>
+        <publication-date><year>2023</year></publication-date>
+        <external-id><external-id-type>doi</external-id-type>
+        <external-id-value>10.1/x</external-id-value></external-id>
+    </work-summary></works>"""
+    client = SimpleNamespace(get=lambda url, **k: xml if "pub.orcid.org" in url else "", traces=[])
+    profile = _profile()
+    profile.whitelist_titles = []
+    policy = {"openalex": False, "semantic_scholar": False, "crossref": False}
+    rows, titles = discover(client, profile, {}, _ignore, policy)
+    assert not titles
+    other = PaperRecord("other", "Article", 2023, doi="10.1/y", authors=["Lu Chen"])
+    assert len(merge_papers([*rows, other])) == 2
+    assert disambiguate(profile, [other])[0].state == "pending"
+
+
+@pytest.mark.parametrize("second_titles,expected", [
+    (["Third", "Fourth"], ["a", "b"]),
+    (["Third", "New title from a"], ["a"]),
+])
+def test_fallback_verifies_s2_profiles_against_original_dois_only(second_titles, expected):
+    profile = _profile()
+    profile.whitelist_titles = []
+    titles = ["First", "Second", "Third", "Fourth"]
+    ids = []
+
+    def request(url, *args, **kwargs):
+        assert "openalex" not in url
+        if url == profile.homepage:
+            return ""
+        if "crossref.org" in url:
+            return {"message": {"items": [
+                {"title": [title], "DOI": f"10.1/{i}", "issued": {"date-parts": [[2021]]}}
+                for i, title in enumerate(titles)
+            ]}}
+        if "/paper/DOI:" in url:
+            return {"authors": [{"name": "Lu Chen", "authorId": "a" if url.endswith("/0") else "b"}]}
+        found = titles[:2] if "/author/a/" in url else second_titles
+        return {"data": [{"title": title} for title in found]}
+
+    def pages(src, url, *args):
+        ids.append(url.split("/")[-2])
+        yield _s2(title="New title from a")
+
+    client = SimpleNamespace(get=request, pages=pages, traces=[], stopped="", enrichment_plan="orcid_work")
+    policy = {"openalex": False, "orcid": False}
+    discover(client, profile, {}, _ignore, policy)
+    assert ids == expected
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_orcid_enrichment_plan_preserves_original_doi_queries(tmp_path, monkeypatch, legacy):
+    from citation_agent.ingestion import pipeline
+
+    config = load_config(ROOT / "configs" / "chenlu.yaml")
+    config.set("collection.crossref_checks", 0)
+    profile = _profile()
+    if legacy:
+        (tmp_path / "scope.json").write_text("{}", encoding="utf-8")
+    client = SnapshotClient(None, Budget(), tmp_path / "cache", replay=True)
+    papers = [
+        PaperRecord("x", "Article", 2023, doi="10.1/x", authors=["Lu Chen"], source_ids={"ORCID": ["732"]}),
+        PaperRecord("y", "Dialogue", 2023, doi="10.1/y", authors=["Lu Chen"], source_ids={"ORCID": ["733"]}),
+    ]
+    queries = []
+    monkeypatch.setattr(pipeline, "discover", lambda *a, **kw: (papers, set()))
+
+    def capture(client, candidates, options, policy):
+        queries.extend(p.doi for p in candidates)
+        return []
+
+    monkeypatch.setattr(pipeline, "enrich", capture)
+    decisions, _, _ = pipeline.prepare(client, profile, config, _ignore)
+    assert queries == (["10.1/y"] if legacy else ["10.1/x", "10.1/y"])
+    assert all(d.state == "confirmed" for d in decisions)
+
+
+def test_orcid_work_yields_to_conflicting_crossref_signature():
+    p = PaperRecord("x", "Article", 2023, doi="10.1/x", authors=["Lu Chen"], source_ids={"ORCID": ["732"]})
+    decisions = disambiguate(_profile(), [p])
+    assert decisions[0].state == "confirmed"
+    item = {"DOI": p.doi, "author": [{"given": "Lu", "family": "Chen", "ORCID": "https://orcid.org/9999"}]}
+    client = SimpleNamespace(stopped="", get=lambda *a: {"message": {"items": [item]}})
+    check_pending(client, _profile(), decisions, 1, _ignore)
+    assert decisions[0].state == "excluded"
 
 
 def test_affiliation_alias_must_belong_to_the_target_author():
@@ -128,6 +228,19 @@ def test_enrichment_skips_sources_with_counts_even_if_zero():
     paper = PaperRecord("1", "Known", 2020, doi="10.1/x", citation_counts={"OA": 0, "S2": 1})
     client = SimpleNamespace(stopped=False, get=lambda *a, **k: pytest.fail("重复补查"))
     assert enrich(client, [paper], {}) == []
+
+
+@pytest.mark.parametrize("disabled,enabled", [("openalex", "S2"), ("semantic_scholar", "OA")])
+def test_disabled_source_does_not_consume_single_lookup_slot(disabled, enabled):
+    papers = [
+        PaperRecord("1", "Known", 2020, doi="10.1/x", citation_counts={enabled: 0}),
+        PaperRecord("2", "New", 2022, doi="10.1/y", citation_counts={"WOS": 5}),
+    ]
+    urls = []
+    client = SimpleNamespace(stopped=False, get=lambda url, *a, **kw: urls.append(url))
+    enrich(client, papers, {"single_lookups": 1}, {disabled: False})
+    assert len(urls) == 2 and urls[-1].endswith("10.1/y")
+    assert all(("openalex" in url) == (enabled == "OA") for url in urls)
 
 
 def test_name_and_year_are_required_even_for_whitelisted_titles():
@@ -390,7 +503,8 @@ def test_retry_resumes_without_losing_attempt_history(tmp_path, monkeypatch):
         replay.get(url + "/missing")
 
 
-def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
+@pytest.mark.parametrize("disabled", [None, "semantic_scholar", "openalex"])
+def test_integrated_metadata_and_replay(tmp_path, monkeypatch, disabled):
     cfg = {
         "scholar": {**_profile().to_dict(), "budget": {"max_searches": 20}},
         "collection": {"anchor_doi": "10.1/target"},
@@ -406,6 +520,12 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
 
     def request(method, url, **kwargs):
         params = kwargs.get("params") or {}
+        if disabled == "openalex":
+            assert "api.openalex.org" not in url
+        elif disabled == "semantic_scholar":
+            assert "api.semanticscholar.org" not in url
+        if url.endswith("/paper/search/match"):
+            return SimpleNamespace(status_code=200, json=lambda: {"data": [_s2()]})
         if url.endswith("/chen"):
             return SimpleNamespace(status_code=200, content=b"<html></html>")
         if "pub.orcid.org" in url:
@@ -457,19 +577,27 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
         return SimpleNamespace(status_code=200, json=lambda: data)
 
     first = tmp_path / "online"
-    agent = CitationAgent(file, output_dir=first)
+    overrides = {disabled: False} if disabled else None
+    agent = CitationAgent(file, output_dir=first, sources=overrides)
     monkeypatch.setattr(agent.http.session, "request", request)
     summary = agent.run(collect_only=True)
-    assert summary["pairs"] == summary["unique_sources"] == 1 and summary["raw"] == 2
+    assert summary["pairs"] == summary["unique_sources"] == 1
+    assert summary["raw"] == (1 if disabled else 2)
     assert summary["relative_recall"] == 1
+    assert summary["enrichment_plan"] == "orcid_work"
     assert summary["budget"]["limits"]["max_searches"] == 20
     (target,) = json.loads((first / "citing_papers.json").read_bytes())
     assert PaperRecord.from_dict(target["target"]).doi == "10.1/target"
     source = CitationSource.from_dict(target["sources"][0])
-    assert source.observed_in == ["OA", "S2"] and source.dedup_key == "doi:10.1/citing"
+    expected = {None: ["OA", "S2"], "openalex": ["S2"], "semantic_scholar": ["OA"]}[disabled]
+    assert source.observed_in == expected and source.dedup_key == "doi:10.1/citing"
+    ranking = json.loads((first / "ranking.json").read_bytes())
+    assert ranking["scored"] == {src: 1 for src in expected}
+    assert ranking["sources_scored"] == {"doi:10.1/target": len(expected)}
     second = tmp_path / "replay"
-    replay = CitationAgent(file, output_dir=second).run(collect_only=True, replay=first)
+    replay = CitationAgent(file, output_dir=second, sources=overrides).run(collect_only=True, replay=first)
     assert replay["network_calls"] == 0 and replay["budget"]["used"] == summary["budget"]["used"]
+    assert compare(second, file)["checks"]["full"]["different_files"] == []
     check = compare(first, file)
     assert check["checks"]["full"]["different_files"] == []
     assert check["version_review"] == []
@@ -478,6 +606,6 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
         assert (first / name).read_bytes() == (second / name).read_bytes()
     next((first / "cache").glob("*.json")).write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="快照清单"):
-        CitationAgent(file, output_dir=tmp_path / "invalid").run(collect_only=True, replay=first)
+        CitationAgent(file, output_dir=tmp_path / "invalid", sources=overrides).run(collect_only=True, replay=first)
 
 

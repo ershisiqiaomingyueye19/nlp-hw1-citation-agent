@@ -652,12 +652,13 @@ class CitationAgent:
         # cache-only 轮必然空库，旧代码于是偷偷联网补请求（"不联网"名不副实）。
         shared_cache = resolve(self.config.get("snapshots_dir", "data/snapshots"))
         client = SnapshotClient(
-            self.http, self.budget, cache, replay=bool(replay), shared=shared_cache
+            self.http, self.budget, cache, replay=bool(replay), shared=shared_cache,
+            output_cache=self.output_dir / "cache",
         )
         # 留住实例：cache_usage 要报"检索请求真的发了多少、复用了多少旧快照"
         self._snapshot_client = client
         decisions, representatives, audit = prepare(
-            client, profile, self.config, self._record, clarivate=self.clarivate
+            client, profile, self.config, self._record, clarivate=None if replay else self.clarivate
         )
         pending = sum(d.state == "pending" for d in decisions)
         if pending:
