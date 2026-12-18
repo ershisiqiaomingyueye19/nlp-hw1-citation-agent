@@ -149,6 +149,9 @@ def _verify_identity_cached(
     target_affiliation: str = "",
     external_lookup: Callable[[str], list[ExternalAuthor]] | None = None,
     registry: dict[str, list[dict[str, str]]] | None = None,
+    registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+    orcid_title_lookup: Callable[[str], tuple[str, list[dict[str, Any]]]] | None = None,
+    title_vocabulary: set[str] | None = None,
     record_fn: Any = None,
     first_page_text: str = "",
     affiliation_overrides: dict[str, dict[str, str]] | None = None,
@@ -200,10 +203,32 @@ def _verify_identity_cached(
 
     best: IdentityResult | None = None
     best_key = (-1, -1, -1)
+    # 书目署名里带 ORCID 的作者：这是“这篇论文作者是这个人”的硬记录，
+    # 比按姓名去 S2/OpenAlex 搜人可靠，直接作为外部锚点喂进核验。
+    authorship_orcids: dict[str, dict[str, str]] = {}
+    for detail in getattr(source, "author_details", None) or []:
+        orcid = str((detail or {}).get("orcid") or "").strip()
+        label = str((detail or {}).get("name") or "").strip()
+        if orcid and label and _norm_name(label) not in authorship_orcids:
+            authorship_orcids[_norm_name(label)] = {
+                "orcid": orcid,
+                "affiliation": str((detail or {}).get("institution") or ""),
+            }
     for name in candidates:
         externals = list(external_lookup(name)) if external_lookup else []
         if not externals and name in online_targets:
             externals = _online_externals(name, s2, openalex, record_fn=record_fn)
+        record_orcid = authorship_orcids.get(_norm_name(name))
+        if record_orcid and not any(ext.orcid == record_orcid["orcid"] for ext in externals):
+            externals = [
+                *externals,
+                ExternalAuthor(
+                    source="oa_authorship",
+                    display_name=name,
+                    affiliation=record_orcid["affiliation"],
+                    orcid=record_orcid["orcid"],
+                ),
+            ]
         result = verify_identity(
             name=name,
             citer_authors=source.authors,
@@ -217,6 +242,9 @@ def _verify_identity_cached(
             authors_source_label=f"bib:{source.doi or source.title}" if metadata_anchor else "",
             citer_page_text=first_page_text,
             affiliation_overrides=affiliation_overrides,
+            registry_by_orcid=registry_by_orcid,
+            orcid_title_lookup=orcid_title_lookup,
+            title_vocabulary=title_vocabulary,
         )
         # 先看有没有头衔命中，再看关系强弱：有头衔的中间作者也比无名的第一作者有用
         key = (
@@ -342,6 +370,9 @@ def stage_judge_point(
     target_affiliation: str = "",
     external_lookup: Callable[[str], list[ExternalAuthor]] | None = None,
     registry: dict[str, list[dict[str, str]]] | None = None,
+    registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+    orcid_title_lookup: Callable[[str], tuple[str, list[dict[str, Any]]]] | None = None,
+    title_vocabulary: set[str] | None = None,
     identity_result: Any = None,
     record_fn: Any = None,
     affiliation_overrides: dict[str, dict[str, str]] | None = None,
@@ -519,6 +550,9 @@ def stage_judge_point(
             target_affiliation=target_affiliation,
             external_lookup=external_lookup,
             registry=registry,
+            registry_by_orcid=registry_by_orcid,
+            orcid_title_lookup=orcid_title_lookup,
+            title_vocabulary=title_vocabulary,
             record_fn=record_fn,
             affiliation_overrides=affiliation_overrides,
         )

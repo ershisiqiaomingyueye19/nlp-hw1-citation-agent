@@ -205,6 +205,7 @@ def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) ->
     """
     titled: set[str] = set()
     titled_name_only: set[str] = set()
+    titled_orcid: set[str] = set()
     highly_cited: set[str] = set()
     for item in evidence:
         identity = item.identity or {}
@@ -212,8 +213,10 @@ def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) ->
         if relation in {"individual_positive", "team_work", "team_member"}:
             if identity.get("titles"):
                 match = str(identity.get("titles_match") or "")
-                if match in {"confirmed", "confirmed_manual"}:
+                if match in {"confirmed", "confirmed_manual", "orcid_confirmed"}:
                     titled.add(item.source_id)
+                    if match == "orcid_confirmed":
+                        titled_orcid.add(item.source_id)
                 elif match in {"name_only", "no_affiliation", "unconfirmed"}:
                     # unconfirmed 也要单列：机构对不上不等于没关系，但更不能当已确认
                     titled_name_only.add(item.source_id)
@@ -228,6 +231,7 @@ def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) ->
     return {
         "titled_sources": len(titled),
         "titled_name_only": len(titled_name_only),
+        "titled_orcid_confirmed": len(titled_orcid),
         "highly_cited_sources": len(highly_cited),
     }
 

@@ -34,10 +34,11 @@ from ..judgment.identity import (
     load_affiliation_overrides,
     load_title_registry,
     merge_title_registries,
+    registry_orcid_index,
     title_registry_from_payload,
 )
 from ..judgment.policy import DecisionLog, PolicyEngine
-from ..judgment.titles import fetch_registry_sources
+from ..judgment.titles import fetch_orcid_awards, fetch_registry_sources
 from ..paths import resolve, run_dir
 from ..schemas import (
     EvidenceItem,
@@ -350,6 +351,9 @@ class CitationAgent:
         identity_fixture: dict[str, dict[str, Any]],
         title_registry: dict[str, list[dict[str, str]]],
         affiliation_overrides: dict[str, str],
+        registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+        orcid_title_lookup: Any = None,
+        title_vocabulary: set[str] | None = None,
     ) -> _PreparedSource:
         """取全文 → 解析 → 定位 → 身份核验，返回"待判定语境"。
 
@@ -556,6 +560,9 @@ class CitationAgent:
                 target_affiliation=profile.affiliation,
                 external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
                 registry=title_registry,
+                registry_by_orcid=registry_by_orcid,
+                orcid_title_lookup=orcid_title_lookup if online_identity else None,
+                title_vocabulary=title_vocabulary,
                 record_fn=note,
                 first_page_text=first_page,
                 affiliation_overrides=affiliation_overrides,
@@ -727,6 +734,7 @@ class CitationAgent:
                 trigger="头衔名单运行时获取",
                 observation="；".join(
                     f"{r['url'].split('/')[2] if '//' in r['url'] else r['url']} → {r['count']} 条"
+                    + (f"（{r['detail']}）" if r.get("detail") and r.get("status") != "ok" else "")
                     for r in registry_report
                 )[:400],
                 action=(
@@ -741,6 +749,49 @@ class CitationAgent:
             with self._coverage_lock:
                 coverage["titles_registry_lists"] = len(ok)
                 coverage["titles_registry_people"] = len(title_registry)
+        # 名册按 ORCID 再索引一份：ACL Wiki 只有姓名，Wikidata 那份才带 P496。
+        # 引用文献作者的 ORCID 来自书目署名，两者全等就不必再靠机构猜身份。
+        registry_by_orcid = registry_orcid_index(title_registry)
+        # 本轮名册覆盖的奖项标签集合：ORCID 反查得到的其它领域奖项一律不算，
+        # 避免同名不同人（如另一位做生物的 Jian Yang）的荣誉被挂到引用者身上。
+        title_vocabulary = {
+            str(record.get("title") or "").strip()
+            for entries in title_registry.values()
+            for record in entries
+            if str(record.get("title") or "").strip()
+        }
+        orcid_title_cache: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+        orcid_lookups = {"used": 0}
+
+        def orcid_title_lookup(orcid: str) -> tuple[str, list[dict[str, Any]]]:
+            """姓名命中名册但名册无机构时，按作者 ORCID 去 Wikidata 反查奖项。
+
+            只为“已经命中名册”的作者调用，单轮上限 40 次，命中结果进内存缓存；
+            失败或超限一律返回空，判定退回 name_only，不当成已核验。
+            """
+            key = orcid.strip().lower()
+            if not key:
+                return "", []
+            if key in orcid_title_cache:
+                return orcid_title_cache[key]
+            cap = int(self.config.get("identity.orcid_lookup_max", 40) or 40)
+            if orcid_lookups["used"] >= cap:
+                orcid_title_cache[key] = ("", [])
+                return "", []
+            orcid_lookups["used"] += 1
+            qid, awards = fetch_orcid_awards(self.http, key)
+            if awards:
+                self._record(
+                    trigger="头衔按 ORCID 反查核实",
+                    observation=f"ORCID {key} → {qid or '未定位'}，命中 {len(awards)} 条奖项："
+                    + "、".join(f"{a['title']}{a.get('year') or ''}" for a in awards[:3]),
+                    action="按 ORCID 确认“名册上这位”就是引用文献的作者，头衔计入已核验",
+                    before="name_only（名册无机构）",
+                    after="orcid_confirmed",
+                    phase="identity",
+                )
+            orcid_title_cache[key] = (qid, awards)
+            return qid, awards
         if not title_registry:
             self._record(
                 trigger="未配置正式头衔名单",
@@ -884,6 +935,9 @@ class CitationAgent:
                 identity_fixture=identity_fixture,
                 title_registry=title_registry,
                 affiliation_overrides=affiliation_overrides,
+                registry_by_orcid=registry_by_orcid,
+                orcid_title_lookup=orcid_title_lookup,
+                title_vocabulary=title_vocabulary,
             )
 
         def _recorder(sink: list[dict[str, Any]]) -> Any:
@@ -996,6 +1050,8 @@ class CitationAgent:
                             target_affiliation=profile.affiliation,
                             external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
                             registry=title_registry,
+                            registry_by_orcid=registry_by_orcid,
+                            orcid_title_lookup=orcid_title_lookup,
                             identity_result=prepared.identity,
                             record_fn=_recorder(records),
                             affiliation_overrides=affiliation_overrides,

@@ -22,6 +22,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -152,6 +153,13 @@ def _norm(name: str) -> str:
     return " ".join(name.lower().split())
 
 
+def norm_orcid(value: str) -> str:
+    """ORCID 归一：去掉 https://orcid.org/ 前缀与大小写差异，只留 0000-… 本体。"""
+    text = str(value or "").strip()
+    text = re.sub(r"^https?://(www\.)?orcid\.org/", "", text, flags=re.I)
+    return text.strip().lower()
+
+
 def _name_tokens(name: str) -> list[str]:
     return [t for t in _norm(name).replace("-", " ").replace(".", " ").split() if t]
 
@@ -227,6 +235,7 @@ def title_registry_from_payload(raw: Any) -> dict[str, list[dict[str, str]]]:
             "person_qid": str(record.get("person_qid", "")),
             "affiliation_at_election": str(record.get("affiliation_at_election", "")),
             "year": str(record.get("year", record.get("elected_year", ""))),
+            "orcid": norm_orcid(record.get("orcid", "")),
         }
         for alias in names:
             key = _norm(str(alias))
@@ -270,6 +279,7 @@ def load_title_registry(path: str | Path | None = None) -> dict[str, list[dict[s
                     # 缺了它就只能按姓名猜，等于没有核验。
                     "affiliation_at_election": str(record.get("affiliation_at_election", "")),
                     "year": str(record.get("year", record.get("elected_year", ""))),
+                    "orcid": norm_orcid(record.get("orcid", "")),
                 }
             )
     return registry
@@ -282,14 +292,22 @@ def _registry_titles(
 ) -> list[tuple[str, str]]:
     seen: set[str] = set()
     results: list[tuple[str, str]] = []
-    for key in [_norm(name), *(_norm(alias) for alias in aliases)]:
-        for record in registry.get(key, []):
-            title = record.get("title", "")
-            if not title or title in seen:
-                continue
-            seen.add(title)
-            label = record.get("url") or record.get("source") or "registry"
-            results.append((title, f"{record.get('source', 'registry')}:{label}"))
+    ranked = sorted(
+        [
+            record
+            for key in [_norm(name), *(_norm(alias) for alias in aliases)]
+            for record in registry.get(key, [])
+        ],
+        key=lambda r: 1 if str(r.get("affiliation_at_election") or "").strip() else 0,
+        reverse=True,
+    )
+    for record in ranked:
+        title = record.get("title", "")
+        if not title or title in seen:
+            continue
+        seen.add(title)
+        label = record.get("url") or record.get("source") or "registry"
+        results.append((title, f"{record.get('source', 'registry')}:{label}"))
     return results
 
 
@@ -301,33 +319,62 @@ def registry_title_evidence(
     """头衔命中的逐条依据：奖项名、名册来源、URL、年份、当选时机构、Wikidata 人物 QID。"""
     if not registry:
         return []
-    seen: set[tuple[Any, ...]] = set()
-    out: list[dict[str, Any]] = []
+    # 同一个奖项常来自两份名册：ACL Wiki 只有姓名、Wikidata 带当选时机构。
+    # 去重时保留“信息更全”的那条，否则机构字段会被先到的那份空值吃掉，
+    # 后面按机构核对身份时就永远只能得到 no_affiliation。
+    best: dict[str, tuple[int, dict[str, Any]]] = {}
+    order: list[str] = []
     for key in [_norm(name), *(_norm(alias) for alias in aliases)]:
         for record in registry.get(key, []) or []:
             title = str(record.get("title") or "").strip()
             if not title:
                 continue
-            signature = (
-                title,
-                str(record.get("url") or ""),
-                str(record.get("year") or ""),
-                str(record.get("affiliation_at_election") or ""),
+            score = sum(
+                1
+                for field_name in ("affiliation_at_election", "person_qid", "orcid", "url", "year")
+                if str(record.get(field_name) or "").strip()
             )
-            if signature in seen:
-                continue
-            seen.add(signature)
-            out.append(
-                {
-                    "title": title,
-                    "source": str(record.get("source") or "registry"),
-                    "url": str(record.get("url") or ""),
-                    "year": str(record.get("year") or record.get("elected_year") or ""),
-                    "affiliation_at_election": str(record.get("affiliation_at_election") or ""),
-                    "person_qid": str(record.get("person_qid") or ""),
-                }
-            )
+            if title not in best:
+                order.append(title)
+                best[title] = (score, record)
+            elif score > best[title][0]:
+                best[title] = (score, record)
+    out: list[dict[str, Any]] = []
+    for title in order:
+        record = best[title][1]
+        out.append(
+            {
+                "title": title,
+                "source": str(record.get("source") or "registry"),
+                "url": str(record.get("url") or ""),
+                "year": str(record.get("year") or record.get("elected_year") or ""),
+                "affiliation_at_election": str(record.get("affiliation_at_election") or ""),
+                "person_qid": str(record.get("person_qid") or ""),
+                "orcid": norm_orcid(record.get("orcid") or ""),
+            }
+        )
     return out
+
+
+def registry_orcid_index(
+    registry: dict[str, list[dict[str, str]]] | None,
+) -> dict[str, list[dict[str, str]]]:
+    """把名册按 ORCID 再建一份索引。
+
+    名册里带 P496 的条目虽然不多（ACL Wiki 那一页只有姓名），但只要作者档案里的
+    ORCID 与名册相同，身份就不必再靠机构猜——这是本轮把“头衔核实 0”变成可核实
+    的主要通道。
+    """
+    index: dict[str, list[dict[str, str]]] = {}
+    for entries in (registry or {}).values():
+        for record in entries:
+            key = norm_orcid(record.get("orcid", ""))
+            if not key:
+                continue
+            bucket = index.setdefault(key, [])
+            if record not in bucket:
+                bucket.append(record)
+    return index
 
 
 # 机构名里的通用词不参与比对，避免"university"这种词让任意两份 PDF 都对上
@@ -490,6 +537,9 @@ def verify_identity(
     authors_source_label: str = "",
     citer_page_text: str = "",
     affiliation_overrides: dict[str, dict[str, str]] | None = None,
+    registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+    orcid_title_lookup: Callable[[str], tuple[str, list[dict[str, Any]]]] | None = None,
+    title_vocabulary: set[str] | None = None,
 ) -> IdentityResult:
     externals = externals or []
     registry = registry if registry is not None else {}
@@ -603,10 +653,63 @@ def verify_identity(
     titles.extend(
         _registry_titles(name, [name, *[ext.display_name for ext in externals]], registry)
     )
-
     deduped: dict[str, str] = {}
     for title, label in titles:
         deduped.setdefault(title, label)
+
+    # ---- ORCID 通道：姓名命中名册但名册没有机构时的唯一硬锚点 ----
+    # 引用文献的作者 ORCID 来自书目署名记录（OpenAlex），名册里的 ORCID 来自
+    # Wikidata P496；两者全等即可确认“名册上这位”就是“写这篇引用文献的人”。
+    orcid_records: list[dict[str, Any]] = []
+    orcid_anchor = ""
+    for ext in externals:
+        key = norm_orcid(ext.orcid)
+        if not key or not _display_name_match(name, ext.display_name):
+            continue
+        hits = [rec for rec in (registry_by_orcid or {}).get(key, []) if rec.get("title")]
+        if hits:
+            orcid_records.extend(hits)
+            orcid_anchor = orcid_anchor or f"orcid:{key}"
+    if not orcid_records and deduped and orcid_title_lookup is not None:
+        # 名册没带 ORCID：按作者 ORCID 去 Wikidata 反查获奖记录（强标识，不是姓名猜）
+        for ext in externals:
+            key = norm_orcid(ext.orcid)
+            if not key or not _display_name_match(name, ext.display_name):
+                continue
+            try:
+                person_qid, awards = orcid_title_lookup(key)
+            except Exception:  # noqa: BLE001 - 反查失败退回 name_only，不阻塞判定
+                continue
+            if awards:
+                orcid_records.extend(awards)
+                orcid_anchor = orcid_anchor or f"orcid:{key}"
+                for rec in orcid_records:
+                    if person_qid:
+                        rec.setdefault("person_qid", person_qid)
+                break
+    if orcid_records:
+        for rec in orcid_records:
+            title = str(rec.get("title") or "").strip()
+            if not title or title in deduped:
+                continue
+            if title_vocabulary is not None and title not in title_vocabulary:
+                # 只收本轮名册覆盖的奖项类别。ORCID 反查会带出同名的其他领域奖励
+                # （实测有 CS 的 Jian Yang 背上生物学奖），这类条目与本任务无关，
+                # 留着会把“同名但另一个人”的荣誉算到引用者头上。
+                continue
+            deduped[title] = f"orcid:{rec.get('orcid', '')}" if rec.get("orcid") else "orcid"
+            title_evidence.append(
+                {
+                    "title": title,
+                    "source": rec.get("source", "Wikidata（按 ORCID 反查）"),
+                    "url": rec.get("url", ""),
+                    "year": rec.get("year", ""),
+                    "affiliation_at_election": rec.get("affiliation_at_election", ""),
+                    "person_qid": rec.get("person_qid", ""),
+                    "orcid": rec.get("orcid", ""),
+                }
+            )
+
 
     position = citer_authors.index(name)
     override = (affiliation_overrides or {}).get(_norm(name))
@@ -636,11 +739,19 @@ def verify_identity(
     else:
         relation = "team_work"
     affiliation = next((ext.affiliation for ext in externals if ext.affiliation), "")
-    page_match = (
-        affiliation_confirmed(name, [ext.display_name for ext in externals], registry, citer_page_text)
-        if deduped and citer_page_text
-        else ("name_only" if deduped else "")
-    )
+    if orcid_records:
+        # ORCID 全等已经证明了“同一个人”，不需要再看机构：名单上的任职单位
+        # 往往是当选当年，学者换过单位反而会被误判成同名。
+        page_match = "orcid_confirmed"
+        if confidence != "high":
+            confidence = "high"
+            anchor = orcid_anchor or "orcid_title"
+    else:
+        page_match = (
+            affiliation_confirmed(name, [ext.display_name for ext in externals], registry, citer_page_text)
+            if deduped and citer_page_text
+            else ("name_only" if deduped else "")
+        )
     if page_match == "confirmed" and rarity == "common":
         # 常见姓氏在同名册里往往对应好几个人：机构撞上只能算疑似，
         # 否则同名但单位不同的作者会被名册里同名的那位认走。

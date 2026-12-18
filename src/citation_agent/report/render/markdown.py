@@ -103,7 +103,7 @@ def _identity_text(item: EvidenceItem) -> str:
     # unconfirmed/name_only 只是疑似，team_member 只是参与，都不算个人层面的知名学者背书。
     title_counted = (
         bool(titles)
-        and match in {"confirmed", "confirmed_manual"}
+        and match in {"confirmed", "confirmed_manual", "orcid_confirmed"}
         and relation in {"individual_positive", "team_work"}
     )
     if title_counted:
@@ -268,7 +268,11 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
         return "（无可用身份信息）"
 
     def titled(info: dict[str, Any]) -> bool:
-        return bool(info["titles"]) and info["titles_match"] in {"confirmed", "confirmed_manual"}
+        return bool(info["titles"]) and info["titles_match"] in {
+            "confirmed",
+            "confirmed_manual",
+            "orcid_confirmed",
+        }
 
     def high_cited(info: dict[str, Any]) -> bool:
         return info["h_index"] >= h_index_cutoff
@@ -845,7 +849,8 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "s2_influential_sources": "S2 标记为具影响力的来源（用于排序）",
         "titles_registry_lists": "本轮实际核验的头衔名册份数",
         "titles_registry_people": "名册覆盖的姓名数（合并去重后）",
-        "titled_sources": "命中头衔且机构已核对的引用者（去重）",
+        "titled_sources": "命中头衔且身份已核对的引用者（去重；机构或 ORCID 对上）",
+        "titled_orcid_confirmed": "其中按作者 ORCID 与 Wikidata 奖项记录核实的人数",
         "titled_name_only": "名册命中但机构没核对上（疑似，单列，不计入上一行）",
         "highly_cited_sources": "高被引引用者（h-index ≥ 40 且锚点 ≥ medium）",
         "s2_intent_compared": "与 S2 意图标签可比的证据条数",
