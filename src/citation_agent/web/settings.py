@@ -58,6 +58,8 @@ def default_settings() -> dict[str, Any]:
         "record_target_seconds": 0.0,
         # 片尾切到本轮结果页再录几秒（只对 window 模式生效）
         "record_result_seconds": 8.0,
+        # 片尾把最后一帧停住几秒：只闪一帧，播放时根本看不清结论页
+        "record_hold_seconds": 5.0,
         # 画面底部叠 run.log 实时尾部，用来说明这一轮确实在跑
         "record_log_overlay": True,
         # 每篇代表作最多读多少篇施引文献全文；0 = 不限，交给总下载预算与收口规则
@@ -92,9 +94,14 @@ def load_settings() -> dict[str, Any]:
     target = raw.get("record_target_seconds")
     if isinstance(target, (int, float)) and 0 <= float(target) <= 3600:
         data["record_target_seconds"] = float(target)
-    result = raw.get("record_result_seconds")
-    if isinstance(result, (int, float)) and 0 <= float(result) <= 60:
-        data["record_result_seconds"] = float(result)
+    if isinstance(raw.get("record_result_seconds"), (int, float)) and 0 <= float(
+        raw["record_result_seconds"]
+    ) <= 60:
+        data["record_result_seconds"] = float(raw["record_result_seconds"])
+    if isinstance(raw.get("record_hold_seconds"), (int, float)) and 0 <= float(
+        raw["record_hold_seconds"]
+    ) <= 60:
+        data["record_hold_seconds"] = float(raw["record_hold_seconds"])
     if isinstance(raw.get("record_log_overlay"), bool):
         data["record_log_overlay"] = raw["record_log_overlay"]
     cap = raw.get("read_max_per_target")
@@ -155,6 +162,15 @@ def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
         if seconds < 0 or seconds > 60:
             raise ValueError("片尾结果页时长需在 0 到 60 秒之间")
         current["record_result_seconds"] = seconds
+    hold = payload.get("record_hold_seconds")
+    if hold not in (None, ""):
+        try:
+            hold_seconds = float(hold)
+        except (TypeError, ValueError):
+            raise ValueError("片尾定帧秒数必须是数字（秒）") from None
+        if hold_seconds < 0 or hold_seconds > 60:
+            raise ValueError("片尾定帧秒数需在 0 到 60 秒之间；0 表示不定帧")
+        current["record_hold_seconds"] = hold_seconds
     if isinstance(payload.get("record_log_overlay"), bool):
         current["record_log_overlay"] = payload["record_log_overlay"]
     cap = payload.get("read_max_per_target")

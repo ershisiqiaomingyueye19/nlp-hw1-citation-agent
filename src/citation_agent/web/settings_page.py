@@ -161,6 +161,7 @@ def render_settings_page() -> str:
             "record_video": current.get("record_video", "off"),
             "record_target_seconds": current.get("record_target_seconds", 0),
             "record_result_seconds": current.get("record_result_seconds", 8),
+            "record_hold_seconds": current.get("record_hold_seconds", 5),
             "record_log_overlay": bool(current.get("record_log_overlay", True)),
             "read_max_per_target": int(current.get("read_max_per_target", 0) or 0),
         },
@@ -268,6 +269,15 @@ def render_settings_page() -> str:
             low=0,
             high=60,
         )
+        + _field_row(
+            "record_hold_seconds",
+            "片尾定帧停留",
+            "最后一帧原样停住这么久再结束；只闪一帧看不清，默认 5 秒。定长副本里片尾整段保留，不参与抽帧。",
+            current.get("record_hold_seconds", 5),
+            unit="秒",
+            low=0,
+            high=60,
+        )
         + (
             '<label class="row row-pick">'
             '<div class="row-main">'
@@ -330,6 +340,7 @@ function payload(){{
   const rv = $('input[name=record_video]:checked');
   const clip = $('input[name=record_target_seconds]');
   const tail = $('input[name=record_result_seconds]');
+  const hold = $('input[name=record_hold_seconds]');
   const overlay = $('input[name=record_log_overlay]');
   const cap = $('input[name=read_max_per_target]');
   return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto',
@@ -338,6 +349,7 @@ function payload(){{
     record_video: rv ? rv.value : 'off',
     record_target_seconds: clip && clip.value !== '' ? Number(clip.value) : 0,
     record_result_seconds: tail && tail.value !== '' ? Number(tail.value) : 8,
+    record_hold_seconds: hold && hold.value !== '' ? Number(hold.value) : 5,
     record_log_overlay: overlay ? overlay.checked : true,
     read_max_per_target: cap && cap.value !== '' ? Number(cap.value) : 0}};
 }}
@@ -364,6 +376,7 @@ document.addEventListener('change', (e) => {{
   if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=cache_mode_fulltext],'
     + ' input[name=cache_mode_profile], input[name=llm_mode], input[name=record_video],'
     + ' input[name=record_target_seconds], input[name=record_result_seconds],'
+    + ' input[name=record_hold_seconds],'
     + ' input[name=record_log_overlay], input[name=read_max_per_target]')){{ refresh(); }}
 }});
 

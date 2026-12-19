@@ -175,3 +175,72 @@ def test_recording_meta_exposes_timelapse_url(tmp_path):
     # 文件没了就别给出一个 404 的入口
     (tmp_path / "run_recording_300s.mp4").unlink()
     assert "timelapse_url" not in _recording(tmp_path)
+
+
+def test_tail_hold_repeats_last_frame(tmp_path):
+    """片尾不是只闪一帧：按 hold_seconds 把最后一帧原样复制若干份。"""
+    from citation_agent.recording import RunRecorder
+
+    (tmp_path / "run.log").write_text("x\n", encoding="utf-8")
+    rec = RunRecorder(tmp_path, mode="render", fps=4, hold_seconds=2)
+    rec.start()
+    time.sleep(1.0)
+    info = rec.stop()
+    held = info["tail_hold"]
+    assert held["seconds"] == 2.0
+    assert held["frames"] == 8  # 2 秒 × 4 fps
+    assert info["frames"] >= held["frames"] + 1
+    assert any("片尾定帧" in note for note in info["notes"])
+
+
+def test_tail_hold_can_be_disabled(tmp_path):
+    from citation_agent.recording import RunRecorder
+
+    (tmp_path / "run.log").write_text("x\n", encoding="utf-8")
+    rec = RunRecorder(tmp_path, mode="render", fps=4, hold_seconds=0)
+    rec.start()
+    time.sleep(0.8)
+    info = rec.stop()
+    assert info["tail_hold"]["frames"] == 0
+    assert not any("片尾定帧" in note for note in info["notes"])
+
+
+def test_timelapse_keeps_tail_intact(tmp_path):
+    """定长副本只压过程，片尾（结果页 + 定帧）整段保留。"""
+    import numpy as np
+
+    from citation_agent.recording import RunRecorder
+
+    try:
+        import imageio.v2 as imageio
+    except Exception:  # noqa: BLE001
+        pytest.skip("本机没有 imageio")
+    rec = RunRecorder(tmp_path, mode="off", fps=5, target_seconds=2.0)
+    try:
+        writer = imageio.get_writer(
+            str(rec.path), fps=5, codec="libx264", quality=8, macro_block_size=1,
+            ffmpeg_log_level="error", output_params=["-pix_fmt", "yuv420p"],
+        )
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"本机没有可用的 mp4 编码器：{type(exc).__name__}")
+    for index in range(20):
+        writer.append_data(np.full((72, 128, 3), index * 10, dtype=np.uint8))
+    writer.close()
+
+    class _Done:
+        frames = 20
+        _png_dir = None
+
+    rec._writer = _Done()
+    rec.frames = 20
+    rec._body_frames = 10  # 前 10 帧是过程，后 10 帧是片尾
+    rec._write_timelapse()
+
+    clip = rec.timelapse
+    assert clip, rec.notes
+    assert clip["body_frames"] == 10
+    assert clip["stride"] == 10  # 目标 2 秒 - 片尾 2 秒 = 过程只留 1 帧
+    assert clip["tail_kept"] == 10
+    assert clip["frames"] == 11
+    assert any("片尾 10 帧原速保留" in note for note in rec.notes)
+

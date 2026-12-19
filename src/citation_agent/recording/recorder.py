@@ -139,6 +139,7 @@ class RunRecorder(threading.Thread):
         window_title: str = "",
         target_seconds: float = 0.0,
         result_seconds: float = 0.0,
+        hold_seconds: float = 0.0,
         results_url: str = "",
         log_overlay: bool = True,
         log_lines: int = 6,
@@ -174,6 +175,12 @@ class RunRecorder(threading.Thread):
         self._result_profile: Path | None = None
         self._result_frames = 0
         self._result_span = 0.0
+        # 尾帧停留：最后一帧原样重复几秒，交作业的人一眼能看清结论页
+        self.hold_seconds = max(0.0, min(60.0, float(hold_seconds or 0)))
+        self._last_frame = None
+        # 主体帧数（主循环录到的）；其后的帧算片尾，压缩副本不参与抽帧
+        self._body_frames = 0
+        self._hold_frames = 0
         # 定长副本：把成片按等距抽帧重写一份，原片保留
         self.target_seconds = max(0.0, float(target_seconds or 0))
         self.timelapse: dict[str, Any] = {}
@@ -228,15 +235,21 @@ class RunRecorder(threading.Thread):
                         if self.log_overlay and self.mode in ("window", "screen"):
                             frame = self._overlay_log(frame)
                         self._writer.write(frame)
+                        self._last_frame = frame
                         self._watch_motion(frame)
                 except Exception as exc:  # noqa: BLE001 - 单帧失败跳过
                     if len(self.notes) < 6:
                         self.notes.append(f"取帧失败：{type(exc).__name__}")
+            self._body_frames = self._writer.frames
             # 主循环结束后不再取运行画面，改为把结果页面录进片尾
             try:
                 self._capture_results()
             except Exception as exc:  # noqa: BLE001 - 片尾失败不影响成片
                 self.notes.append(f"结果页收尾失败：{type(exc).__name__}: {str(exc)[:80]}")
+            try:
+                self._hold_tail()
+            except Exception as exc:  # noqa: BLE001 - 停留失败不影响成片
+                self.notes.append(f"尾帧停留失败：{type(exc).__name__}")
         finally:
             self.finished_at = time.time()
             self.frames = self._writer.frames if self._writer else 0
@@ -524,6 +537,7 @@ class RunRecorder(threading.Thread):
                 if self.log_overlay:
                     shot = self._overlay_log(shot)
                 self._writer.write(shot)
+                self._last_frame = shot
                 self._result_frames += 1
             wait = interval - (time.time() - tick)
             if wait > 0:
@@ -576,11 +590,32 @@ class RunRecorder(threading.Thread):
         self._result_hwnd = None
 
     # ------------------------------------------------------------ 定长副本
+    def _hold_tail(self) -> None:
+        """把最后一帧原样重复 `hold_seconds` 秒。
+
+        片尾只闪一帧等于没录：人眼还没认出"这就是结果页"，片子就结束了。这里把最后
+        一帧（有结果页就是结果页那一帧）按帧率复制若干份，播放时就是定住不动几秒；
+        重复的是已录到的真实帧，不改内容、不补画。
+        """
+        if self.hold_seconds <= 0 or self._last_frame is None or self._writer is None:
+            return
+        want = max(1, int(round(self.hold_seconds * self.fps)))
+        for _ in range(want):
+            self._writer.write(self._last_frame)
+            self._hold_frames += 1
+        self.notes.append(
+            f"片尾定帧 {self._hold_frames} 帧 / {self._hold_frames / self.fps:.1f} 秒"
+            f"（= {self.hold_seconds:g} 秒停留）"
+        )
+
     def _write_timelapse(self) -> None:
         """按 `target_seconds` 另存一份等距抽帧的短副本，原片不动。
 
         不重排时间戳、不插重复帧：副本里每一帧都还是原来录到的那一帧，只是播放间隔
         更密，所以它和原片能逐帧对上；交作业要卡时长时用它，要过程细节看原片。
+
+        片尾（结果页 + 定帧停留）整段保留、不抽帧：抽帧只压过程，结论页压缩了就等于
+        没有结论页——目标时长按"过程 + 片尾"来算，过程压缩到剩余额度。
         """
         if self.target_seconds <= 0 or self._writer is None:
             return
@@ -591,9 +626,12 @@ class RunRecorder(threading.Thread):
             self.notes.append("成片是逐帧 PNG，定长副本跳过")
             return
         want = max(1, int(round(self.target_seconds * self.fps)))
+        body = self._body_frames or self.frames
+        tail = max(0, self.frames - body)
+        want_body = max(1, want - tail)
         # 向上取整：宁可短一点，也不要压完比目标还长（差半秒就白设了）
-        stride = max(1, math.ceil(self.frames / want))
-        if stride <= 1:
+        stride = max(1, math.ceil(body / want_body))
+        if stride <= 1 and tail == 0:
             self.notes.append(
                 f"原片 {self.frames} 帧已不超 {self.target_seconds:g} 秒，未另存定长副本"
             )
@@ -615,7 +653,8 @@ class RunRecorder(threading.Thread):
             )
             try:
                 for index, data in enumerate(reader):
-                    if index % stride:
+                    # 片尾整段保留；过程按 stride 抽帧
+                    if index < body and index % stride:
                         continue
                     writer.append_data(data)
                     written += 1
@@ -638,9 +677,13 @@ class RunRecorder(threading.Thread):
             "target_seconds": round(self.target_seconds, 1),
             "stride": stride,
             "source_frames": self.frames,
+            "body_frames": body,
+            "body_kept": written - tail if written >= tail else 0,
+            "tail_kept": min(tail, written),
         }
         self.notes.append(
-            f"定长副本：{written} 帧 / {self.timelapse['seconds']:g} 秒（每 {stride} 帧取 1）→ {out.name}"
+            f"定长副本：{written} 帧 / {self.timelapse['seconds']:g} 秒"
+            f"（过程每 {stride} 帧取 1，片尾 {self.timelapse['tail_kept']} 帧原速保留）→ {out.name}"
         )
 
     def _watch_motion(self, frame) -> None:
@@ -696,6 +739,11 @@ class RunRecorder(threading.Thread):
             "notes": self.notes,
             "fonts": font_report(),
             "log_overlay": {"enabled": self.log_overlay, "lines": self.log_lines},
+            "tail_hold": {
+                "seconds": self.hold_seconds,
+                "frames": self._hold_frames,
+                "body_frames": self._body_frames,
+            },
         }
         if self.result_seconds > 0:
             info["result_page"] = {

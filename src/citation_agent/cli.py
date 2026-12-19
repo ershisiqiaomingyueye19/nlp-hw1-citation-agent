@@ -172,6 +172,7 @@ def _start_recorder(agent, args: argparse.Namespace):
             window_title=str(getattr(args, "record_window", "") or ""),
             target_seconds=float(getattr(args, "record_target_seconds", 0.0) or 0.0),
             result_seconds=float(getattr(args, "record_result_seconds", 0.0) or 0.0),
+            hold_seconds=float(getattr(args, "record_hold_seconds", 0.0) or 0.0),
             log_overlay=bool(getattr(args, "record_log_overlay", True)),
             meta={
                 "run_id": agent.output_dir.name,
@@ -678,6 +679,12 @@ def _add_record_arguments(parser: argparse.ArgumentParser) -> None:
         type=float,
         default=8.0,
         help="运行结束后切到本轮结果页再录几秒，只对 window 模式生效；0 关闭，默认 8",
+    )
+    parser.add_argument(
+        "--record-hold-seconds",
+        type=float,
+        default=5.0,
+        help="片尾把最后一帧原样停住几秒，播放时能看清结论页；0 关闭，默认 5",
     )
     parser.add_argument(
         "--no-record-log-overlay",

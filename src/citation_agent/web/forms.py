@@ -227,6 +227,7 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
         for key, flag in (
             ("record_target_seconds", "--record-target-seconds"),
             ("record_result_seconds", "--record-result-seconds"),
+            ("record_hold_seconds", "--record-hold-seconds"),
         ):
             value = payload.get(key, settings.get(key))
             if value not in (None, ""):
@@ -326,6 +327,7 @@ def _validate_payload(payload: dict) -> str:
     for key, label, high in (
         ("record_target_seconds", "定长副本时长", 3600),
         ("record_result_seconds", "片尾结果页时长", 60),
+        ("record_hold_seconds", "片尾定帧秒数", 60),
     ):
         value = payload.get(key)
         if value in (None, ""):
