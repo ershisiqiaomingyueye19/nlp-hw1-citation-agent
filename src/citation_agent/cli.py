@@ -665,8 +665,12 @@ def _add_record_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--record-max-seconds",
         type=float,
-        default=2400.0,
-        help="录像最长秒数，超过即停止取帧并在 recording.json 标注截断；默认 2400",
+        default=14400.0,
+        help=(
+            "录像最长秒数，超过即停止取帧并在 recording.json 标注截断；默认 14400（4 小时）。"
+            "正常收尾是运行结束就停，这个上限只是兜底——设得比一轮运行短，片尾结果页会在"
+            "运行还没出产物时去抓，抓不到"
+        ),
     )
     parser.add_argument(
         "--record-target-seconds",

@@ -189,7 +189,7 @@ class RunRecorder(threading.Thread):
         self.log_lines = max(1, min(12, int(log_lines or 6)))
         self.missed = 0
         self.fps = max(0.5, min(10.0, float(fps or 3.0)))
-        self.max_seconds = max(5.0, float(max_seconds or 2400.0))
+        self.max_seconds = max(5.0, float(max_seconds or 14400.0))
         self.meta = dict(meta or {})
         self.meta.setdefault("run_id", self.out_dir.name)
         self._stop_event = threading.Event()
@@ -510,8 +510,14 @@ class RunRecorder(threading.Thread):
         if not url:
             self.notes.append("推不出结果页地址，片尾跳过")
             return
-        # 先确认页面真能打开：录一段"无法访问此网站"进片尾比不录更糟
-        if not _url_reachable(url):
+        # 先确认页面真能打开：录一段"无法访问此网站"进片尾比不录更糟。
+        # 录屏收尾和出产物收尾只差几秒（服务刚写完 dashboard.html），这里等一小会儿。
+        for attempt in range(4):
+            if _url_reachable(url):
+                break
+            if attempt < 3:
+                time.sleep(4.0)
+        else:
             self.notes.append(f"结果页地址不可达，片尾跳过：{url}")
             return
         from . import window_grab
