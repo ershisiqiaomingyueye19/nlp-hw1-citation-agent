@@ -15,6 +15,9 @@ authors = [
 dependencies = [
   "requests>=2.31",
   "PyYAML>=6.0",
+  # 录像/画面重绘与截图核对都要用 Pillow；放在核心依赖里，
+  # 否则 CI（只装 dev+pdf）会在 tests/web 的模块级导入处整片 collect 失败。
+  "Pillow>=10.0",
 ]
 
 [project.optional-dependencies]
