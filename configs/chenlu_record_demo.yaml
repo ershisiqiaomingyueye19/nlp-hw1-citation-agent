@@ -163,7 +163,7 @@ judgment:
 retrieval:
   prestige_enabled: true
   high_prestige_quota: 8        # 每篇代表作最多少条高声望来源被稳定前置
-  author_lookup_max: 60         # 按 author id 查 OpenAlex/S2 计量的最大次数（计 max_identity_calls）
+  author_lookup_max: null       # null = 不限（原 60 会把有计量的引用者压到 60 人）
   # 取全文并发：下载、GROBID 解析、定位、身份核验都在这条线上。
   # 并发只把"等网络/等解析"重叠起来——请求速率仍由 HttpClient 的按域名限速器控制
   # （S2 匿名池 1 RPS、OpenAlex 礼貌池同理），不会因为并发把站点打出 429。

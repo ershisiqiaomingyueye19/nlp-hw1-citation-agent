@@ -132,8 +132,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # 下载前列出高声望引用者（头衔名册/高 h-index/priority_citers）的开关与配额
         "prestige_enabled": True,
         "high_prestige_quota": 8,
-        # 按 author id 取作者计量的最大次数（身份预算有独立上限）
-        "author_lookup_max": 60,
+        # 按 author id 取作者计量的最大次数：null = 不限（原默认 60 会把
+        # "有 h-index 计量的引用者"压到 60 人以内，进而压低高声望候选的覆盖）。
+        "author_lookup_max": None,
         # 取全文并发：只重叠"等待"，请求速率仍由按域名的限速器控制
         "max_workers": 3,
     },

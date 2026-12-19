@@ -101,7 +101,10 @@ def attach_prestige(
         for name in (getattr(profile, "priority_citers", []) or [])
         if str(name or "").strip()
     }
-    lookup_max = int(config.get("retrieval.author_lookup_max", 60) if config else 60)
+    # null / 缺省 = 不限次：预筛只是排序信号，不该因为"查计量查够了"就把
+    # 后面的候选全部放弃。写成数字才设闸（0 表示一次也不查）。
+    raw_lookup = config.get("retrieval.author_lookup_max") if config else None
+    lookup_max = None if raw_lookup in (None, "") else int(raw_lookup)
     h_cutoff = int(config.get("identity.highly_cited_h_index", 40) if config else 40)
     metric_cache: dict[str, tuple[dict[str, Any] | None, str]] = {}
     lookup_used = 0
@@ -158,7 +161,7 @@ def attach_prestige(
                     provider = _provider(detail)
                     if not author_id or provider not in {"OA", "S2"}:
                         continue
-                    if lookup_used >= lookup_max:
+                    if lookup_max is not None and lookup_used >= lookup_max:
                         limit_reached = True
                         break
                     key = f"{provider}:{author_id}"
