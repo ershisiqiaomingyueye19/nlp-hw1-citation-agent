@@ -925,22 +925,13 @@ class CitationAgent:
                 promote_prestige_sources(target_sources, quota)
 
         # 每篇代表作的读全文额度：默认 0 = 不限（由 budget.max_downloads 与收口规则决定）。
-        # 给上限的理由：施引池里排在前面的几十篇之后，绝大多数是"点个名"的背景引用，
-        # 读下去只增加耗时、不再增加证据单元；把额度写进 run_meta 与决策日志，
-        # 让"这一轮每篇代表作读了/没读多少"是可复核的，而不是靠预算恰好耗尽。
+        # 额度算的是"真的拿到正文的篇数"，不是"知道标题的候选数"：排在前面的候选里有相当
+        # 一部分拿不到正文（付费墙、只有摘要片段、下到的 PDF 与标题不符），若按候选截断，
+        # 设 20 篇实际只读到 3 篇正文，额度就形同虚设。这里不预砍候选，改成边读边记账：
+        # 某篇代表作拿到 cap 篇正文后，它后面的候选直接跳过、不再发下载请求，额度让给
+        # 其他代表作。计数与缓存口径无关——正文来自联网还是本地全文库都算一篇。
         per_target_cap = int(self.config.get("retrieval.max_per_target", 0) or 0)
-        pairs, capped = _cap_per_target(pairs, per_target_cap)
-        if capped:
-            self._record(
-                trigger="按代表作设定读全文上限",
-                observation="；".join(f"{title[:28]}… 候选 {before} 篇→留 {after} 篇" for title, before, after in capped),
-                action=f"每篇代表作只读价值排序最前的 {per_target_cap} 篇，其余不再展开",
-                before="候选全部进入读取队列",
-                after=f"每篇最多 {per_target_cap} 篇（未展开部分仍计入施引候选与覆盖口径）",
-                phase="retrieve",
-            )
-            with self._coverage_lock:
-                coverage["per_target_capped"] = sum(b - a for _t, b, a in capped)
+        read_cap = _PerTargetReadCap(per_target_cap)
         min_similarity = float(self.config.get("anchor.min_title_similarity", 0.85))
         year_tolerance = int(self.config.get("anchor.year_tolerance", 1))
         max_points_per_source = int(self.config.get("judgment.max_points_per_source", 2))
@@ -1034,6 +1025,10 @@ class CitationAgent:
             if index >= len(tasks):
                 return
             task_target, task_source = tasks[index]
+            if not read_cap.allows(task_target.dedup_key):
+                # 这篇代表作正文额度已满：不再为它发下载请求，名额让给别的代表作
+                read_cap.note_skipped(task_target.dedup_key)
+                return
             prepared_futures[index] = retrieval_pool.submit(
                 self._prepare_source,
                 task_target,
@@ -1103,9 +1098,14 @@ class CitationAgent:
             for index, (target, source) in enumerate(tasks):
                 if self._budget_stopped(budget_interrupted) or stopped_on_material_gap:
                     break
+                future = prepared_futures.pop(index, None)
+                if future is None:
+                    # 这篇代表作已满"取到正文"的额度，候选按额度跳过：
+                    # 不算尝试、不进施引覆盖，也不占下载预算
+                    continue
                 attempted.add((target.dedup_key, source.source_id))
                 try:
-                    prepared = prepared_futures.pop(index).result()
+                    prepared = future.result()
                 except BudgetExceeded as exc:
                     budget_interrupted = True
                     self._record(
@@ -1121,11 +1121,33 @@ class CitationAgent:
                     # 队尾补一个新任务，保持"取全文"比"判定"提前 lookahead 篇
                     _submit_retrieval(index + lookahead)
 
+                if read_cap.full(target.dedup_key):
+                    # 取全文比判定提前几篇预取，额度刚好用满时手里可能还捏着这篇的多余正文。
+                    # 这一篇不进证据、不计覆盖、不占额度，保证"设 6 篇就是 6 篇"。
+                    read_cap.note_skipped(target.dedup_key)
+                    progress.advance(1, message=f"额度已满，这一篇不再计入：{source.title[:36]}")
+                    continue
                 for record in prepared.records:
                     self._record(**record)
                 with self._coverage_lock:
                     for name, value in prepared.coverage.items():
                         coverage[name] = coverage.get(name, 0) + value
+                # 额度按"真拿到正文"计：document 非空才算这一篇读到了，
+                # 只有标题/摘要片段、PDF 与标题不符的都不占额度，也就不会把额度虚耗掉
+                if prepared.document is not None:
+                    key = target.dedup_key
+                    if read_cap.note_fulltext(key):
+                        self._record(
+                            trigger=f"代表作取到 {per_target_cap} 篇正文，达到设定上限",
+                            observation=(
+                                f"{target.title[:36]}… 已拿到 {read_cap.reads[key]} 篇正文"
+                                f"（按正文计，不按候选标题计）"
+                            ),
+                            action="这一篇后面的候选不再下载，额度让给其他代表作",
+                            before="继续读这一篇的全部候选",
+                            after=f"每篇最多 {per_target_cap} 篇正文",
+                            phase="retrieve",
+                        )
                 if prepared.snippet_lead is not None:
                     snippet_leads.append(prepared.snippet_lead)
                 if prepared.unverified:
@@ -1260,6 +1282,9 @@ class CitationAgent:
 
         # 全局独立来源数（跨代表作去重），与按代表作累计的 after_dedup 区分
         coverage["unique_sources"] = len({s.source_id for _, srcs in pairs for s in srcs})
+        if per_target_cap > 0:
+            # 额度账：每篇代表作真读到几篇正文、因满额跳过了多少候选，都能回查
+            coverage.update(read_cap.summary())
 
         if unverified_sources:
             preview = "、".join(unverified_sources[:6])
@@ -1482,26 +1507,47 @@ class CitationAgent:
         return bool(wall_limit and self.budget.elapsed_seconds() >= wall_limit)
 
 
-def _cap_per_target(
-    pairs: list[tuple[Any, list[Any]]], cap: int
-) -> tuple[list[tuple[Any, list[Any]]], list[tuple[str, int, int]]]:
-    """把每篇代表作的候选截到前 cap 篇（cap<=0 视为不限）。
+class _PerTargetReadCap:
+    """每篇代表作的"取到正文"额度。
 
-    截的是"读取队列"，不是"候选池"：`citing_papers.json` 与覆盖口径仍记全部施引候选，
-    报告里"候选 N 篇、读了 M 篇"两个数字才对得上。排序已按价值做过，
-    所以截断丢掉的是排在后面的低价值来源，不是随机丢。
+    计的是正文（`document` 非空），不是候选标题：候选里常有拿不到正文的（付费墙、
+    只有摘要、PDF 与标题不符），按候选截断会让"设 20 篇只读到 3 篇"变成常态。
+    额度与缓存口径无关：正文来自联网下载还是本地全文库，都算一篇。
     """
-    if cap <= 0:
-        return pairs, []
-    capped: list[tuple[str, int, int]] = []
-    trimmed: list[tuple[Any, list[Any]]] = []
-    for target, sources in pairs:
-        if len(sources) > cap:
-            capped.append((str(getattr(target, "title", "")), len(sources), cap))
-            trimmed.append((target, sources[:cap]))
-        else:
-            trimmed.append((target, sources))
-    return trimmed, capped
+
+    def __init__(self, cap: int) -> None:
+        self.cap = max(0, int(cap or 0))
+        self.reads: dict[str, int] = {}
+        self.skipped: dict[str, int] = {}
+        self._capped: set[str] = set()
+
+    def allows(self, key: str) -> bool:
+        """这篇代表作还能不能继续要正文（cap<=0 恒为 True）。"""
+        return self.cap <= 0 or key not in self._capped
+
+    def full(self, key: str) -> bool:
+        """额度是否已经用满（流水线预取会多抓几篇，回收时要靠它兜底）。"""
+        return self.cap > 0 and self.reads.get(key, 0) >= self.cap
+
+    def note_fulltext(self, key: str) -> bool:
+        """记一篇读到正文；返回是否"这一刻刚好满额"（用于只记一次决策）。"""
+        self.reads[key] = self.reads.get(key, 0) + 1
+        if self.cap > 0 and self.reads[key] >= self.cap and key not in self._capped:
+            self._capped.add(key)
+            return True
+        return False
+
+    def note_skipped(self, key: str) -> None:
+        self.skipped[key] = self.skipped.get(key, 0) + 1
+
+    def summary(self) -> dict[str, int]:
+        return {
+            "per_target_read_cap": self.cap,
+            "per_target_reads": sum(self.reads.values()),
+            "per_target_reads_max": max(self.reads.values(), default=0),
+            "per_target_cap_skipped": sum(self.skipped.values()),
+            "per_target_capped_targets": len(self._capped),
+        }
 
 
 def _round_robin_pairs(pairs: list[tuple[Any, list[Any]]]) -> list[tuple[Any, list[Any]]]:

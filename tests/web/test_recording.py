@@ -24,8 +24,9 @@ def _isolated_data_root(tmp_path, monkeypatch):
     yield
 
 
-def test_default_is_no_recording():
-    assert ui.load_settings()["record_video"] == "off"
+def test_default_records_the_board_window():
+    # 默认就录：录的是看板页（进度卡 + 终端日志块），交作业要的过程证据不该靠人记得开
+    assert ui.load_settings()["record_video"] == "window"
 
 
 def test_settings_accepts_only_known_modes():
@@ -49,8 +50,9 @@ def test_mode_reaches_command_line(monkeypatch, tmp_path):
     form = {"name": base["name"], "affiliation": base["affiliation"],
             "homepage": base["homepage"], "orcid": base["orcid"]}
 
+    # 默认值（window）来自设置持久化，会出现在命令行里
     plain, _c, _o = web._build_command(dict(form))
-    assert "--record-video" not in plain
+    assert plain[plain.index("--record-video") + 1] == "window"
 
     with_rec, _c, _o = web._build_command({**form, "record_video": "render"})
     assert with_rec[with_rec.index("--record-video") + 1] == "render"

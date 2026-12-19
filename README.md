@@ -365,9 +365,13 @@ scholar:
 - **预算按代表作轮转分配**：读完一篇代表作的一条来源后，先照顾下一篇代表作，再回到第一篇的第二条候选。
   否则被引最多的那篇会把预算吃光，报告里另外两篇只能写"无证据"。
 - **每篇代表作可单独设读全文上限**：`retrieval.max_per_target`（命令行 `--read-per-target N`，设置页"读取额度"同名项），
-  默认 0 表示不限。设成 20 就是"每篇代表作只读价值排序最前的 20 篇"，截掉的候选仍计入施引候选与覆盖口径，
-  只不再展开下载与判定；触发时 `decisions.jsonl` 记一条 `phase=retrieve` 的裁剪决策，`cache_usage.json`
-  与 `run_meta.json` 带 `read_max_per_target` 字段，事后能回查这一轮按几篇/篇的额度读的。
+  默认 0 表示不限。额度按**真的取到正文的篇数**计，不按候选标题计——候选里拿不到正文的（付费墙、
+  只有摘要片段、下到的 PDF 与标题不符）不占额度，所以设 20 就是"读到 20 篇正文为止"，
+  而不是"看 20 个标题、实际只读到 3 篇"。满额后才跳过该篇代表作后面的候选、把额度让给其他代表作；
+  联网下载与本地全文库命中同样记一篇，缓存口径不影响额度记账。触发时 `decisions.jsonl` 记一条
+  `phase=retrieve` 的满额决策，`coverage.json` / `cache_usage.json` 带 `per_target_read_cap`、
+  `per_target_reads`、`per_target_cap_skipped`、`per_target_capped_targets` 四项，`run_meta.json`
+  带 `read_max_per_target`，事后能回查这一轮每篇代表作到底读到几篇正文。
 - 引用者身份按姓名缓存（含"查不到"的空结果）：同名作者不会在 S2/OpenAlex 反复重查；
   剩余墙钟不足 90 秒时自动停用在线作者档案查询，改用文献作者名单 + 本地头衔名单，并在决策记录里写明。
 - **GitHub 只按仓库名与简介做精确短语检索**，不搜 README：`AgentGraph` 这类通用词搜 README 会命中近千个无关仓库。

@@ -1052,7 +1052,10 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=None,
         metavar="N",
-        help="每篇代表作最多读多少篇施引文献全文（0 = 不限，只看总下载预算；默认取配置 retrieval.max_per_target）",
+        help=(
+            "每篇代表作最多取到多少篇施引文献的正文（0 = 不限；默认取配置 retrieval.max_per_target）。"
+            "额度按“真的拿到正文”计：拿不到正文的候选不占额度，满额后才跳过该篇后面的候选"
+        ),
     )
     run_parser.add_argument(
         "--allow-heuristic",
