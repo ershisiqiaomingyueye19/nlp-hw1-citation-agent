@@ -206,6 +206,10 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
     llm_mode = str(payload.get("llm_mode") or "").strip() or settings["llm_mode"]
     if llm_mode and llm_mode != "auto":
         args += ["--llm-mode", llm_mode]
+    # 运行录像：设置页里选的口径直接落到这一轮的命令行（默认 off 不写参数）
+    record_mode = str(payload.get("record_video") or "").strip() or settings.get("record_video", "off")
+    if record_mode and record_mode != "off":
+        args += ["--record-video", record_mode]
     # 设置页的数据源开关：只有与默认不同的项才写进命令行，日志里能看出这一轮差在哪
     args += ui_settings.command_overrides(settings)
     return args, config, out
@@ -274,4 +278,7 @@ def _validate_payload(payload: dict) -> str:
     llm_mode = payload.get("llm_mode")
     if llm_mode not in (None, "", "auto", "cache-only"):
         return "判定调用口径只有两种：auto / cache-only"
+    record_mode = payload.get("record_video")
+    if record_mode not in (None, "", "off", "render", "screen"):
+        return "运行录像只有三种：不录 / 按进度重绘 / 抓主屏"
     return ""

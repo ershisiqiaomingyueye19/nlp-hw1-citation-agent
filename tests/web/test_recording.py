@@ -1,0 +1,101 @@
+"""运行录像：设置页开关 → 命令行参数 → 本轮输出目录里的 mp4。
+
+录像只是过程的旁挂，不参与判定；这里守的是"开关能落到命令行、录不出东西时
+不冒充成功"这两条。
+"""
+
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from citation_agent import web
+from citation_agent.web import settings as ui
+from citation_agent.web.jobs import _recording
+from citation_agent.web.settings_page import render_settings_page
+
+
+@pytest.fixture(autouse=True)
+def _isolated_data_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(web.state, "DATA_ROOT", tmp_path / "data")
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    yield
+
+
+def test_default_is_no_recording():
+    assert ui.load_settings()["record_video"] == "off"
+
+
+def test_settings_accepts_only_known_modes():
+    assert ui.save_settings({"record_video": "render"})["record_video"] == "render"
+    assert ui.load_settings()["record_video"] == "render"
+    with pytest.raises(ValueError):
+        ui.save_settings({"record_video": "always"})
+
+
+def test_page_offers_three_choices():
+    html = render_settings_page()
+    assert 'name="record_video"' in html
+    for mode in ("off", "render", "screen"):
+        assert f'value="{mode}"' in html
+    assert "运行录像" in html
+
+
+def test_mode_reaches_command_line(monkeypatch, tmp_path):
+    monkeypatch.setattr(web.state, "OUTPUT_ROOT", tmp_path / "outputs")
+    base = web._yaml_defaults()
+    form = {"name": base["name"], "affiliation": base["affiliation"],
+            "homepage": base["homepage"], "orcid": base["orcid"]}
+
+    plain, _c, _o = web._build_command(dict(form))
+    assert "--record-video" not in plain
+
+    with_rec, _c, _o = web._build_command({**form, "record_video": "render"})
+    assert with_rec[with_rec.index("--record-video") + 1] == "render"
+
+    ui.save_settings({"record_video": "screen"})
+    from_settings, _c, _o = web._build_command(dict(form))
+    assert from_settings[from_settings.index("--record-video") + 1] == "screen"
+
+
+def test_job_status_reports_missing_recording_as_empty(tmp_path):
+    assert _recording(tmp_path) == {}
+    (tmp_path / "recording.json").write_text("{not json", encoding="utf-8")
+    assert _recording(tmp_path) == {}
+
+
+def test_recorder_writes_mp4_and_meta(tmp_path):
+    from citation_agent.recording import RunRecorder
+
+    (tmp_path / "run.log").write_text("[1/6] 取数\n✓ 完成\n", encoding="utf-8")
+    (tmp_path / "progress.json").write_text(
+        json.dumps({"status": "running", "stage_label": "召回", "percent": 40.0},
+                   ensure_ascii=False),
+        encoding="utf-8",
+    )
+    rec = RunRecorder(tmp_path, mode="render", fps=2, meta={"scholar": "陈露"})
+    rec.start()
+    time.sleep(1.6)
+    info = rec.stop()
+
+    assert info["mode"] == "render"
+    assert info["frames"] >= 1
+    assert (tmp_path / "recording.json").is_file()
+    written = json.loads((tmp_path / "recording.json").read_text(encoding="utf-8"))
+    assert written["requested_mode"] == "render"
+    if info["path"]:
+        assert (tmp_path / "run_recording.mp4").is_file()
+    else:  # 编码器缺失时退回逐帧 PNG，必须留痕而不是静默成功
+        assert info["notes"]
+
+
+def test_off_mode_records_nothing(tmp_path):
+    from citation_agent.recording import RunRecorder
+
+    rec = RunRecorder(tmp_path, mode="off")
+    rec.start()
+    info = rec.stop()
+    assert info["mode"] == "off"
+    assert not (tmp_path / "run_recording.mp4").exists()

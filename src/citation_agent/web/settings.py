@@ -23,6 +23,8 @@ from . import state
 
 CACHE_MODES = ("network", "prefer-cache", "cache-only", "off")
 LLM_MODES = ("auto", "cache-only")
+# 运行录像：off 不录，render 按进度重绘，screen 抓主屏（抓不到自动退回 render）
+RECORD_MODES = ("off", "render", "screen")
 
 # 面板与设置页共用同一套叫法，避免两处文案各说各的
 CACHE_LABEL = {
@@ -32,6 +34,7 @@ CACHE_LABEL = {
     "off": "纯联网",
 }
 LLM_LABEL = {"auto": "命中缓存就用", "cache-only": "只用缓存"}
+RECORD_LABEL = {"off": "不录", "render": "按进度重绘", "screen": "抓主屏"}
 
 
 def settings_path():
@@ -44,6 +47,8 @@ def default_settings() -> dict[str, Any]:
         # 默认口径：联网优先，失败才用缓存兜底；判定命中缓存就用。
         "cache_mode": "network",
         "llm_mode": "auto",
+        # 默认不录像：录像会多占一点 CPU 与磁盘，需要演示时在设置页打开
+        "record_video": "off",
     }
 
 
@@ -66,6 +71,8 @@ def load_settings() -> dict[str, Any]:
         data["cache_mode"] = raw["cache_mode"]
     if raw.get("llm_mode") in LLM_MODES:
         data["llm_mode"] = raw["llm_mode"]
+    if raw.get("record_video") in RECORD_MODES:
+        data["record_video"] = raw["record_video"]
     return data
 
 
@@ -88,6 +95,11 @@ def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
         if llm_mode not in LLM_MODES:
             raise ValueError("判定口径只有两种：auto / cache-only")
         current["llm_mode"] = llm_mode
+    record_mode = payload.get("record_video")
+    if record_mode not in (None, ""):
+        if record_mode not in RECORD_MODES:
+            raise ValueError("运行录像只有三种：off / render / screen")
+        current["record_video"] = record_mode
     if not any(current["sources"].values()):
         raise ValueError("至少要留一个数据源，否则没有任何取数入口")
     path = settings_path()

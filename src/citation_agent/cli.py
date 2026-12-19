@@ -146,6 +146,75 @@ def _source_overrides(args: argparse.Namespace) -> dict[str, bool]:
     return result
 
 
+RECORD_MODES = ("off", "render", "screen")
+_RECORD_LABELS = {
+    "network": "联网优先",
+    "fresh": "全部重抓",
+    "prefer-cache": "缓存优先",
+    "cache-only": "仅用缓存",
+    "off": "纯联网",
+}
+
+
+def _start_recorder(agent, args: argparse.Namespace):
+    """按参数起录像线程；任何失败都只打一行提示，不拦运行。"""
+    mode = str(getattr(args, "record_video", "off") or "off")
+    if mode not in RECORD_MODES or mode == "off":
+        return None
+    try:
+        from .recording import RunRecorder
+
+        recorder = RunRecorder(
+            agent.output_dir,
+            mode=mode,
+            fps=float(getattr(args, "record_fps", 2.0) or 2.0),
+            max_seconds=float(getattr(args, "record_max_seconds", 2400.0) or 2400.0),
+            meta={
+                "run_id": agent.output_dir.name,
+                "scholar": str(agent.config.get("scholar.name") or ""),
+                "mode_label": " · ".join(
+                    [
+                        _RECORD_LABELS.get(agent.cache_mode, agent.cache_mode),
+                        f"判定 {agent.llm_mode}",
+                    ]
+                ),
+            },
+        )
+        recorder.start()
+        target = agent.output_dir / "run_recording.mp4"
+        print(f"录像：{mode}（{recorder.fps:g} fps）→ {target}", file=sys.stderr)
+        return recorder
+    except Exception as exc:  # noqa: BLE001 - 录像是旁证，不能拖住运行
+        print(f"录像启动失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+        return None
+
+
+def _finish_recorder(recorder, out_dir) -> None:
+    """收尾并把录像信息补进 run_meta.json，页面据此给出播放入口。"""
+    if recorder is None:
+        return
+    try:
+        info = recorder.stop()
+    except Exception as exc:  # noqa: BLE001
+        print(f"录像收尾失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    print(
+        f"录像完成：{info.get('frames', 0)} 帧 / {info.get('seconds', 0)} 秒"
+        f"（{info.get('mode')}）{('→ ' + info['path']) if info.get('path') else '（未生成 mp4）'}",
+        file=sys.stderr,
+    )
+    meta_path = out_dir / "run_meta.json"
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data["recording"] = info
+            meta_path.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+    except (OSError, ValueError):
+        pass
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     # 只有联网抓取一种语料来源；--offline 仅用于 --replay 重放既有元数据。
     overrides = _scholar_overrides(args)
@@ -173,6 +242,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     _apply_selection_overrides(agent, args)
     profile = agent.config.get("scholar", {})
     print(f"目标学者：{profile.get('name', '')}（{profile.get('affiliation', '未填机构')}）", file=sys.stderr)
+    recorder = _start_recorder(agent, args)
     try:
         meta = agent.run(replay=args.replay)
     except BaseException as exc:  # noqa: BLE001 - 只为把失败写进 progress.json，异常照旧抛出
@@ -182,6 +252,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         except Exception:  # noqa: BLE001 - 写进度失败不遮挡真实错误
             pass
         raise
+    finally:
+        _finish_recorder(recorder, agent.output_dir)
     print(json.dumps(
         {
             "output_dir": str(agent.output_dir),
@@ -514,6 +586,26 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
             "cache-only=只用缓存、未命中按未核验降级。"
             "省搜索配额时用 --cache-mode cache-only --llm-mode auto，才能拿本地全文判出东西"
         ),
+    )
+
+
+def _add_record_arguments(parser: argparse.ArgumentParser) -> None:
+    """运行录像：把这一轮的过程录成 mp4，放在本轮输出目录。"""
+    parser.add_argument(
+        "--record-video",
+        choices=list(RECORD_MODES),
+        default="off",
+        help=(
+            "运行录像（默认 off）：render=用本轮进度快照与日志逐帧重绘，后台/锁屏也能录；"
+            "screen=抓主屏，录人看到的画面，抓不到时自动退回 render"
+        ),
+    )
+    parser.add_argument("--record-fps", type=float, default=2.0, help="录像帧率，默认 2（0.5–10）；调低可再省开销")
+    parser.add_argument(
+        "--record-max-seconds",
+        type=float,
+        default=2400.0,
+        help="录像最长秒数，超过即停止取帧并在 recording.json 标注截断；默认 2400",
     )
 
 
@@ -859,6 +951,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_parser.add_argument("--replay", help="从既有 A 输出目录重放元数据，B/C 正常执行")
     _add_cache_mode_argument(run_parser)
+    _add_record_arguments(run_parser)
     _add_scholar_arguments(run_parser)
     run_parser.set_defaults(func=_cmd_run)
 

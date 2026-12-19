@@ -298,6 +298,21 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_1218_ti
 
 用 `v4` 同一批 139 篇已下载全文、不重新联网重跑定位，前后对比：可定位来源 **41 → 52**，语境点 **56 → 75**，其中精确位置 **25 → 43**。该修复后来进入联网运行：`v6` 一轮 141 篇全文里 55 篇定位到语境（锚定率 39.0%，修复前 25.2%），正文证据 42 → 79 条。`v4`、`v6` 与当时的离线对照产物已随运行目录清理，这里保留的是结论；当前可复核的数据在 `outputs/live_1218_full` 与 `outputs/live_1218_titles4`。
 
+### 4.6 运行录像
+
+演示要看到"这一轮是怎么跑出来的"，录像做进了程序本身，不靠外部录屏：
+
+| 口径 | 做法 | 适用 |
+|---|---|---|
+| `off`（默认） | 不录像，不产文件，不多占 CPU | 日常复跑 |
+| `render` | 每帧读本轮的 `progress.json` 与 `run.log`，重绘 1280×720 画面：阶段、进度条、计数、日志尾行都取自这一轮真实文件 | 后台、锁屏、远程会话 |
+| `screen` | 抓主屏，缩到 1280 宽后裁切；抓不到桌面时自动退回 `render`，并在 `recording.json` 里写明原因 | 现场演示 |
+
+- **开关在网页上**：`运行设置 → 运行录像`，三个单选项落到 `data/ui_settings.json` 的 `record_video`，下一轮运行生效；单次覆盖用命令行 `--record-video render`，两者是同一个参数。
+- **产物落在本轮目录**：`run_recording.mp4` 与同名口径的 `recording.json`（帧数、秒数、所用字体、降级原因），`run_meta.json` 里也带一份 `recording`；任务跑完后启动台与 `/api/job` 会给出"运行录像（mp4）"入口。
+- **开销**：默认 2 fps（`--record-fps` 可调 0.5–10）。实测一次 62 秒的缓存轮多花约 20 秒 CPU；一次 35 分钟的联网轮按 2 fps 约多 10 分钟量级，嫌慢就 `--record-fps 1`。
+- **不会假装录到了**：mp4 编码器不可用时退成 `recording_frames/frame_*.png` 并写进 `notes`；超过 `--record-max-seconds`（默认 2400）停止取帧并标注"已按上限截断"；录像线程的任何异常都只记一行日志，不打断运行本身。
+
 ## 5. 输入配置
 
 完整字段见 [docs/data_contracts.md](docs/data_contracts.md)。最小示例：
@@ -470,6 +485,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 | `disambiguation.json` | 消歧三态表（确认/排除/待定） |
 | `validation.json` | 报告一致性校验结果 |
 | `run_meta.json` | 预算用量、独立支持单元数、运行模式 |
+| `run_recording.mp4` / `recording.json` | 开了运行录像才有：这一轮的过程视频与本轮录像元数据（帧数、秒数、是否降级） |
 | `ablation_report.json`（`evaluate --ablations`） | 去章节脚手架 / 只给引用句 / 关键词基线对照的 macro-F1 |
 
 报告是**由证据表渲染**的，不是自由生成；模板槽位见 `src/citation_agent/report/render/template.md`。

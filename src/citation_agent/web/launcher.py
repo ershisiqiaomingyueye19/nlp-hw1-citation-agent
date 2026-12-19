@@ -13,7 +13,7 @@ from datetime import datetime
 
 from ..ingestion.sources import SOURCE_LABELS
 from .launcher_body import BODY
-from .settings import CACHE_LABEL, LLM_LABEL, load_settings
+from .settings import CACHE_LABEL, LLM_LABEL, RECORD_LABEL, load_settings
 
 CSS = r""":root{
   --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --line-soft:#eaeef2;
@@ -580,7 +580,8 @@ async function poll(){
       if(ok && d.dashboard_url){
         $('result').innerHTML =
           '<a class="btn-link" href="' + d.dashboard_url + '" target="_blank">打开交互看板 →</a>' +
-          (d.report_url ? '<a class="btn-link" href="' + d.report_url + '" target="_blank">查看报告</a>' : '');
+          (d.report_url ? '<a class="btn-link" href="' + d.report_url + '" target="_blank">查看报告</a>' : '') +
+          (d.video_url ? '<a class="btn-link" href="' + d.video_url + '" target="_blank">运行录像（mp4）</a>' : '');
         setHint('已完成。看板与报告都由本次运行的产物生成，可直接用于展示。', 'ok');
       }else if(ok){
         setHint('任务退出但没找到看板，先看日志末尾定位原因。', 'warn');
@@ -696,10 +697,17 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
     env = env or {}
     settings = load_settings()
     on = [SOURCE_LABELS[k] for k, v in settings["sources"].items() if v]
+    record_mode = settings.get("record_video", "off")
+    record_html = (
+        f'<span>录像 {html.escape(RECORD_LABEL.get(record_mode, "—"))}</span><em>·</em>'
+        if record_mode != "off"
+        else ""
+    )
     pref_html = (
         "<b>本机取数设置</b>"
         f'<span>{html.escape(CACHE_LABEL.get(settings["cache_mode"], "—"))}</span><em>·</em>'
         f'<span>判定 {html.escape(LLM_LABEL.get(settings["llm_mode"], "—"))}</span><em>·</em>'
+        f"{record_html}"
         f"<span>数据源 {len(on)}/{len(SOURCE_LABELS)}</span>"
         '<a href="/settings.html">修改设置 →</a>'
     )

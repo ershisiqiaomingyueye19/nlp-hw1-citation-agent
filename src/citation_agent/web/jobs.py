@@ -99,6 +99,18 @@ def _evidence_count(out: Path) -> int:
     return 0
 
 
+def _recording(out: Path) -> dict:
+    """本轮录像的摘要；没录或还没收尾时返回空字典，页面据此不显示入口。"""
+    path = out / "recording.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _progress(out: Path) -> dict:
     """读本轮 progress.json。
 
@@ -171,6 +183,8 @@ def job_status(job_id: str) -> dict:
         "log_tail": _log_tail(item["log"]),
         "dashboard_url": f"/runs/{name}/dashboard.html" if (out / "dashboard.html").is_file() else "",
         "report_url": f"/runs/{name}/report.html" if (out / "report.html").is_file() else "",
+        "video_url": f"/runs/{name}/run_recording.mp4" if (out / "run_recording.mp4").is_file() else "",
+        "recording": _recording(out),
     }
 
 

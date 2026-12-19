@@ -26,6 +26,12 @@ LLM_LABELS = (
     ("cache-only", "只用缓存", "未命中按“未核验”降级；完全断网演示用。"),
 )
 
+RECORD_LABELS = (
+    ("off", "不录", "默认。不产生额外文件，不多占 CPU。"),
+    ("render", "按进度重绘", "把本轮真实的进度快照与日志逐帧画成 mp4（1280×720）。后台、锁屏、远程会话都能录。"),
+    ("screen", "抓主屏", "录人看到的屏幕；抓不到桌面时自动退回“按进度重绘”，并在 recording.json 写明原因。"),
+)
+
 
 def _badge(row: dict) -> str:
     # 先判"这个源要不要密钥"，再判"配没配"：ORCID/DBLP/OpenCitations 本来就不需要，
@@ -90,15 +96,23 @@ def render_settings_page() -> str:
         _radio_row("llm_mode", mode, label, desc, current["llm_mode"] == mode)
         for mode, label, desc in LLM_LABELS
     )
+    record_rows = "".join(
+        _radio_row("record_video", mode, label, desc, current.get("record_video", "off") == mode)
+        for mode, label, desc in RECORD_LABELS
+    )
 
     cache_label = CACHE_LABELS.get(current["cache_mode"], ("—", ""))[0]
     llm_label = {mode: label for mode, label, _d in LLM_LABELS}.get(current["llm_mode"], "—")
+    record_label = {mode: label for mode, label, _d in RECORD_LABELS}.get(
+        current.get("record_video", "off"), "—"
+    )
 
     payload = json.dumps(
         {
             "sources": {key: bool(current["sources"].get(key)) for key in ui.SOURCE_KEYS},
             "cache_mode": current["cache_mode"],
             "llm_mode": current["llm_mode"],
+            "record_video": current.get("record_video", "off"),
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")
@@ -121,6 +135,7 @@ def render_settings_page() -> str:
     <a href="#src" class="on"><span>数据源</span><i id="nav-count">{enabled}/{total}</i></a>
     <a href="#cache"><span>论文数据怎么取</span></a>
     <a href="#llm"><span>判定调用</span></a>
+    <a href="#rec"><span>运行录像</span></a>
     <a href="#how"><span>生效方式</span></a>
   </aside>
 
@@ -146,6 +161,13 @@ def render_settings_page() -> str:
         "只控制“判定引用性质”这一步怎么请求模型；不改变判定规则与打分公式。",
         llm_rows,
         f'<span class="counter">当前 <b>{html.escape(llm_label)}</b></span>',
+    )}
+    {_panel(
+        "rec",
+        "运行录像",
+        "把这一轮运行录成 <code>run_recording.mp4</code>，落在本轮输出目录；运行结束后在启动台与任务状态里直接给出播放入口。录像只记录过程，不参与判定。",
+        record_rows,
+        f'<span class="counter">当前 <b>{html.escape(record_label)}</b></span>',
     )}
     {_panel(
         "how",
@@ -191,7 +213,9 @@ function payload(){{
   all('.src-toggle').forEach(el => {{ sources[el.dataset.key] = el.checked; }});
   const cm = $('input[name=cache_mode]:checked');
   const lm = $('input[name=llm_mode]:checked');
-  return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto'}};
+  const rv = $('input[name=record_video]:checked');
+  return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto',
+    record_video: rv ? rv.value : 'off'}};
 }}
 
 function refresh(){{
@@ -213,7 +237,7 @@ function refresh(){{
 }}
 
 document.addEventListener('change', (e) => {{
-  if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=llm_mode]')){{ refresh(); }}
+  if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=llm_mode], input[name=record_video]')){{ refresh(); }}
 }});
 
 async function post(body){{
