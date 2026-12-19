@@ -170,6 +170,9 @@ def _start_recorder(agent, args: argparse.Namespace):
             fps=float(getattr(args, "record_fps", 2.0) or 2.0),
             max_seconds=float(getattr(args, "record_max_seconds", 2400.0) or 2400.0),
             window_title=str(getattr(args, "record_window", "") or ""),
+            target_seconds=float(getattr(args, "record_target_seconds", 0.0) or 0.0),
+            result_seconds=float(getattr(args, "record_result_seconds", 0.0) or 0.0),
+            log_overlay=bool(getattr(args, "record_log_overlay", True)),
             meta={
                 "run_id": agent.output_dir.name,
                 "scholar": str(agent.config.get("scholar.name") or ""),
@@ -204,6 +207,19 @@ def _finish_recorder(recorder, out_dir) -> None:
         f"（{info.get('mode')}）{('→ ' + info['path']) if info.get('path') else '（未生成 mp4）'}",
         file=sys.stderr,
     )
+    page = info.get("result_page") or {}
+    if page.get("seconds"):
+        print(
+            f"片尾：已录结果页面 {page.get('seconds'):g} 秒（{page.get('frames', 0)} 帧）{page.get('url', '')}",
+            file=sys.stderr,
+        )
+    clip = info.get("timelapse") or {}
+    if clip.get("path"):
+        print(
+            f"定长副本：{clip.get('seconds')} 秒 / {clip.get('frames')} 帧（每 {clip.get('stride')} 帧取 1）"
+            f"→ {Path(str(clip['path'])).name}",
+            file=sys.stderr,
+        )
     meta_path = out_dir / "run_meta.json"
     try:
         data = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -646,6 +662,24 @@ def _add_record_arguments(parser: argparse.ArgumentParser) -> None:
         type=float,
         default=2400.0,
         help="录像最长秒数，超过即停止取帧并在 recording.json 标注截断；默认 2400",
+    )
+    parser.add_argument(
+        "--record-target-seconds",
+        type=float,
+        default=0.0,
+        help="另存一份压到指定时长的副本（等距抽帧，原片保留），如 300；0 表示不做，默认 0",
+    )
+    parser.add_argument(
+        "--record-result-seconds",
+        type=float,
+        default=8.0,
+        help="运行结束后切到本轮结果页再录几秒，只对 window 模式生效；0 关闭，默认 8",
+    )
+    parser.add_argument(
+        "--no-record-log-overlay",
+        dest="record_log_overlay",
+        action="store_false",
+        help="不在画面底部叠加 run.log 实时尾部（默认叠加，用来证明这一轮是真跑出来的）",
     )
 
 

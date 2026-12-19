@@ -54,6 +54,12 @@ def default_settings() -> dict[str, Any]:
         "llm_mode": "live",
         # 默认不录像：录像会多占一点 CPU 与磁盘，需要演示时在设置页打开
         "record_video": "off",
+        # 定长副本：0 表示不另存；填了就多出一份压到该时长的短片，原片保留
+        "record_target_seconds": 0.0,
+        # 片尾切到本轮结果页再录几秒（只对 window 模式生效）
+        "record_result_seconds": 8.0,
+        # 画面底部叠 run.log 实时尾部，用来说明这一轮确实在跑
+        "record_log_overlay": True,
     }
 
 
@@ -81,6 +87,14 @@ def load_settings() -> dict[str, Any]:
         data["llm_mode"] = raw["llm_mode"]
     if raw.get("record_video") in RECORD_MODES:
         data["record_video"] = raw["record_video"]
+    target = raw.get("record_target_seconds")
+    if isinstance(target, (int, float)) and 0 <= float(target) <= 3600:
+        data["record_target_seconds"] = float(target)
+    result = raw.get("record_result_seconds")
+    if isinstance(result, (int, float)) and 0 <= float(result) <= 60:
+        data["record_result_seconds"] = float(result)
+    if isinstance(raw.get("record_log_overlay"), bool):
+        data["record_log_overlay"] = raw["record_log_overlay"]
     return data
 
 
@@ -118,6 +132,26 @@ def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
         if record_mode not in RECORD_MODES:
             raise ValueError("运行录像只有四种：off / render / window / screen")
         current["record_video"] = record_mode
+    target = payload.get("record_target_seconds")
+    if target not in (None, ""):
+        try:
+            seconds = float(target)
+        except (TypeError, ValueError):
+            raise ValueError("定长副本时长必须是数字（秒）") from None
+        if seconds < 0 or seconds > 3600:
+            raise ValueError("定长副本时长需在 0 到 3600 秒之间；0 表示不另存")
+        current["record_target_seconds"] = seconds
+    result = payload.get("record_result_seconds")
+    if result not in (None, ""):
+        try:
+            seconds = float(result)
+        except (TypeError, ValueError):
+            raise ValueError("片尾结果页时长必须是数字（秒）") from None
+        if seconds < 0 or seconds > 60:
+            raise ValueError("片尾结果页时长需在 0 到 60 秒之间")
+        current["record_result_seconds"] = seconds
+    if isinstance(payload.get("record_log_overlay"), bool):
+        current["record_log_overlay"] = payload["record_log_overlay"]
     if not any(current["sources"].values()):
         raise ValueError("至少要留一个数据源，否则没有任何取数入口")
     path = settings_path()

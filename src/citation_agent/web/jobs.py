@@ -108,7 +108,14 @@ def _recording(out: Path) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    # 定长副本是同一轮的另一份成片：把它的文件名翻成站内地址一起给出
+    clip = data.get("timelapse") or {}
+    name = Path(str(clip.get("path") or "")).name
+    if name and (out / name).is_file():
+        data["timelapse_url"] = f"/runs/{out.name}/{name}"
+    return data
 
 
 def _progress(out: Path) -> dict:

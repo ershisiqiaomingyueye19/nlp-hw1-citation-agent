@@ -223,6 +223,16 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
             value = payload.get(key)
             if value not in (None, ""):
                 args += [flag, str(float(value))]
+        # 三项可选能力：都没有默认值时（设置页没填）就不写参数，交给 CLI 的默认
+        for key, flag in (
+            ("record_target_seconds", "--record-target-seconds"),
+            ("record_result_seconds", "--record-result-seconds"),
+        ):
+            value = payload.get(key, settings.get(key))
+            if value not in (None, ""):
+                args += [flag, str(float(value))]
+        if payload.get("record_log_overlay") is False or settings.get("record_log_overlay") is False:
+            args += ["--no-record-log-overlay"]
     window_title = str(payload.get("record_window") or "").strip()
     if window_title:
         args += ["--record-window", window_title]
@@ -304,4 +314,17 @@ def _validate_payload(payload: dict) -> str:
     record_mode = payload.get("record_video")
     if record_mode not in (None, "", "off", "render", "window", "screen"):
         return "运行录像只有四种：不录 / 按进度重绘 / 录看板窗口 / 抓主屏"
+    for key, label, high in (
+        ("record_target_seconds", "定长副本时长", 3600),
+        ("record_result_seconds", "片尾结果页时长", 60),
+    ):
+        value = payload.get(key)
+        if value in (None, ""):
+            continue
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            return f"{label}必须是数字（秒）"
+        if seconds < 0 or seconds > high:
+            return f"{label}需在 0 到 {high} 秒之间"
     return ""

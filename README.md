@@ -317,7 +317,10 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_1218_ti
 - **不把静止画面当录像交出去**：连续 60 帧一模一样会在 `notes` 里记一笔，90 帧还没动就换一个正在刷新的窗口重录；画面尺寸与窗口尺寸不一致同样能在 `window_geometry` 里查到。
 - **录像不等于占桌面**：`window` 模式只读目标窗口的位图，窗口可以待在后台；万一它被最小化，抓帧前会用 `SW_SHOWNOACTIVATE` 静默还原并按到 z 序底部，焦点仍在你正在用的窗口上。真抓不到（窗口关了）就记 `missed_frames`，不拿黑图充数。
 - **产物落在本轮目录**：`run_recording.mp4` 与同名口径的 `recording.json`（帧数、秒数、所用字体、`missed_frames`、降级原因），`run_meta.json` 里也带一份 `recording`；任务跑完后启动台与 `/api/job` 会给出"运行录像（mp4）"入口。
-- **开销**：默认 2 fps（`--record-fps` 可调 0.5–10，网页上按 1 fps 提交）。实测一次 62 秒的缓存轮多花约 20 秒 CPU；一次 35 分钟的联网轮按 2 fps 约多 10 分钟量级，嫌慢就 `--record-fps 1`。
+- **片尾切到结果页**：主流程跑完不再取运行画面，改为另开一个同源 app 窗口指向 `/runs/<本轮>/dashboard.html`，录 `--record-result-seconds`（默认 8 秒，0 关）后立刻收窗口——片尾那一屏是服务真实吐出来的结果页，不是补画的示意图。开窗前先 GET 一次该地址，探不通就跳过并在 `notes` 里写明，免得把"无法访问此网站"录进片尾。只对 `window` 模式生效（其余模式没有可切换的真实窗口）。
+- **画面底部叠运行日志**：`window`/`screen` 模式每帧把 `run.log` 的实时尾部压一条终端样式的带子（`--no-record-log-overlay` 可关，默认开，读盘按 1 秒节流），画面里直接能读到这一轮正在写什么；文本原样取自文件，不再补写任何一行。`render` 模式本来就有日志区，不受此开关影响。
+- **另存一份定长副本**：`--record-target-seconds 300`（网页设置里同一项）会在原片收尾后按等距抽帧重写一份 `run_recording_300s.mp4`，原片保留、逐帧可对。帧数不足目标时长就不做并在 `notes` 里说明；编码器不可用、成片是逐帧 PNG 时同样跳过。副本的帧数、秒数、抽样步长写进 `recording.json` 的 `timelapse`，启动台多给一个"定长副本（mp4）"入口。
+- **开销**：默认 2 fps（`--record-fps` 可调 0.5–10，网页上按 1 fps 提交）。实测一次 62 秒的缓存轮多花约 20 秒 CPU；一次 35 分钟的联网轮按 2 fps 约多 10 分钟量级，嫌慢就 `--record-fps 1`。定长副本只读一遍成片再写一遍，秒级完成；片尾多录那几秒与一次 Edge 冷启动同量级。
 - **不会假装录到了**：mp4 编码器不可用时退成 `recording_frames/frame_*.png` 并写进 `notes`；超过 `--record-max-seconds`（默认 2400）停止取帧并标注"已按上限截断"；录像线程的任何异常都只记一行日志，不打断运行本身。
 - **录像与"要不要联网"是两件事**：`cache_mode` 只管搜索类 API 走不走网（`cache-only` 下 OpenAlex/S2/Crossref 一律吃本地快照），`llm_mode` 只管判定环节的模型调用——`live` 表示每条判定都真发一次请求、只跳过缓存读，所以"全缓存"那一轮依然会打出真实的模型调用与真实耗时。
 
@@ -494,6 +497,7 @@ python scripts/fulltext_stats.py --run outputs/chenlu --out outputs/b-fulltext
 | `validation.json` | 报告一致性校验结果 |
 | `run_meta.json` | 预算用量、独立支持单元数、运行模式 |
 | `run_recording.mp4` / `recording.json` | 开了运行录像才有：这一轮的过程视频与本轮录像元数据（帧数、秒数、是否降级） |
+| `run_recording_<N>s.mp4` | 设了 `record_target_seconds` 才有：压到 N 秒的等距抽帧副本，原片保留 |
 | `ablation_report.json`（`evaluate --ablations`） | 去章节脚手架 / 只给引用句 / 关键词基线对照的 macro-F1 |
 
 报告是**由证据表渲染**的，不是自由生成；模板槽位见 `src/citation_agent/report/render/template.md`。

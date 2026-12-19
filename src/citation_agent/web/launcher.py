@@ -581,7 +581,9 @@ async function poll(){
         $('result').innerHTML =
           '<a class="btn-link" href="' + d.dashboard_url + '" target="_blank">打开交互看板 →</a>' +
           (d.report_url ? '<a class="btn-link" href="' + d.report_url + '" target="_blank">查看报告</a>' : '') +
-          (d.video_url ? '<a class="btn-link" href="' + d.video_url + '" target="_blank">运行录像（mp4）</a>' : '');
+          (d.video_url ? '<a class="btn-link" href="' + d.video_url + '" target="_blank">运行录像（mp4）</a>' : '') +
+          (d.recording && d.recording.timelapse_url
+            ? '<a class="btn-link" href="' + d.recording.timelapse_url + '" target="_blank">定长副本（mp4）</a>' : '');
         setHint('已完成。看板与报告都由本次运行的产物生成，可直接用于展示。', 'ok');
       }else if(ok){
         setHint('任务退出但没找到看板，先看日志末尾定位原因。', 'warn');

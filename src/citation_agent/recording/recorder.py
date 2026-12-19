@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -18,17 +19,21 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .frames import H, W, font_report, log_tail, render_frame
+from .frames import H, W, draw_log_strip, font_report, log_tail, render_frame
 
 RECORD_MODES = ("off", "render", "window", "screen")
 VIDEO_NAME = "run_recording.mp4"
 META_NAME = "recording.json"
 # window 模式的兜底标题片段：页面切到看板/启动台时标题里不再有 "Citation Agent"
 WINDOW_TITLE_HINTS = ("Citation Agent", "代表作", "看板", "启动台", "用户配置")
-# 录不到活动页面时另开一个专供录制的窗口：edge 的常见安装位置
-EDGE_PATHS = (
+# 录不到活动页面时另开一个专供录制的窗口：按顺序试，谁先出窗口用谁。
+# 只写 Edge 不够用：Edge 在后台更新或残留后台进程占着单例时，新进程能起来却
+# 一个窗口都不建（表现为"另开的录制窗口没出现"，整轮录空）。Chrome 的 --app 同形。
+BROWSER_PATHS = (
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
 )
 DEFAULT_RECORD_URL = "http://127.0.0.1:8914/launcher.html"
 
@@ -88,6 +93,31 @@ class _Writer:
                 self._writer = None
 
 
+def _has_content(image, min_colors: int = 12) -> bool:
+    """标题栏以下是否已经画出内容。
+
+    Chromium 起窗口后先给一版纯色底（标题栏 + 灰白空页），这时录到的头几秒是空白，
+    既不像"进入结果页"，也浪费片长。按缩略图的颜色数判断有没有真的排版出来：
+    空页只有背景色、边框几种，成页至少十几种。
+    """
+    width, height = image.size
+    box = (10, min(40, height // 4), max(20, width - 10), max(60, height - 20))
+    small = image.crop(box).convert("RGB").resize((64, 36))
+    colors = small.getcolors(maxcolors=64 * 36) or []
+    return len(colors) >= min_colors
+
+
+def _url_reachable(url: str, timeout: float = 3.0) -> bool:
+    """本机服务上的页面是否真的能打开；不可达就别录进片尾。"""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 - 只探本机回环
+            return 200 <= int(getattr(resp, "status", 200)) < 400
+    except Exception:  # noqa: BLE001 - 探不通就当不可用
+        return False
+
+
 def _even(image):
     """libx264 要求偶数宽高；render 帧本来就是偶数，screen 帧裁一下。"""
     import numpy as np
@@ -107,6 +137,11 @@ class RunRecorder(threading.Thread):
         max_seconds: float = 2400.0,
         meta: dict[str, Any] | None = None,
         window_title: str = "",
+        target_seconds: float = 0.0,
+        result_seconds: float = 0.0,
+        results_url: str = "",
+        log_overlay: bool = True,
+        log_lines: int = 6,
     ) -> None:
         super().__init__(daemon=True, name="run-recorder")
         self.out_dir = Path(out_dir)
@@ -131,6 +166,20 @@ class RunRecorder(threading.Thread):
         self._spawn_proc: subprocess.Popen | None = None
         self._spawn_profile: Path | None = None
         self.record_url = os.environ.get("CITATION_RECORD_URL") or DEFAULT_RECORD_URL
+        # 收尾阶段给结果页留的秒数：0 表示不录结果页
+        self.result_seconds = max(0.0, min(60.0, float(result_seconds or 0)))
+        self.results_url = (results_url or "").strip()
+        self._result_hwnd: int | None = None
+        self._result_proc: subprocess.Popen | None = None
+        self._result_profile: Path | None = None
+        self._result_frames = 0
+        self._result_span = 0.0
+        # 定长副本：把成片按等距抽帧重写一份，原片保留
+        self.target_seconds = max(0.0, float(target_seconds or 0))
+        self.timelapse: dict[str, Any] = {}
+        # 画面底部叠加 run.log 实时尾部（只有窗口/抓屏模式有真实界面可叠）
+        self.log_overlay = bool(log_overlay)
+        self.log_lines = max(1, min(12, int(log_lines or 6)))
         self.missed = 0
         self.fps = max(0.5, min(10.0, float(fps or 3.0)))
         self.max_seconds = max(5.0, float(max_seconds or 2400.0))
@@ -176,11 +225,18 @@ class RunRecorder(threading.Thread):
                     frame = self._grab_frame()
                     if frame is not None:
                         frame = self._stamp(frame)
+                        if self.log_overlay and self.mode in ("window", "screen"):
+                            frame = self._overlay_log(frame)
                         self._writer.write(frame)
                         self._watch_motion(frame)
                 except Exception as exc:  # noqa: BLE001 - 单帧失败跳过
                     if len(self.notes) < 6:
                         self.notes.append(f"取帧失败：{type(exc).__name__}")
+            # 主循环结束后不再取运行画面，改为把结果页面录进片尾
+            try:
+                self._capture_results()
+            except Exception as exc:  # noqa: BLE001 - 片尾失败不影响成片
+                self.notes.append(f"结果页收尾失败：{type(exc).__name__}: {str(exc)[:80]}")
         finally:
             self.finished_at = time.time()
             self.frames = self._writer.frames if self._writer else 0
@@ -188,7 +244,13 @@ class RunRecorder(threading.Thread):
                 self._writer.close()
                 if self._writer.note and self._writer.note not in self.notes:
                     self.notes.append(self._writer.note)
+            self._close_result_window()
             self._close_spawned_window()
+            # 压缩副本要等原片收尾（moov 写完）之后才能读
+            try:
+                self._write_timelapse()
+            except Exception as exc:  # noqa: BLE001
+                self.notes.append(f"定长副本失败：{type(exc).__name__}")
             self._write_meta()
 
     # ---------------------------------------------------------------- 取帧
@@ -199,6 +261,10 @@ class RunRecorder(threading.Thread):
                 return frame
             # 窗口没了或被最小化：这一帧不写，记一笔，别拿黑图凑
             self.missed += 1
+            if self._hwnd is None and self.missed >= 10:
+                # 一直没找到窗口：再等下去只会得到空文件，退回重绘至少能交出一段过程
+                self.mode = "render"
+                self.notes.append("连续 10 帧没找到可录窗口，已改为按进度重绘")
             return None
         if self.mode == "screen":
             frame = self._grab_screen()
@@ -220,7 +286,7 @@ class RunRecorder(threading.Thread):
 
         if not window_grab.available():
             return None
-        hwnd, rows = window_grab.pick_live_window(self.window_hints)
+        hwnd, rows = window_grab.pick_live_window(self.window_hints, probe_seconds=1.2)
         self._candidates = rows
         if hwnd and any((r.get("diff") or 0) >= 0.001 for r in rows):
             return hwnd
@@ -230,55 +296,73 @@ class RunRecorder(threading.Thread):
     def _spawn_capture_window(self) -> int | None:
         from . import window_grab
 
-        edge = next((p for p in EDGE_PATHS if Path(p).is_file()), None)
-        if edge is None:
-            self.notes.append("没找到 Edge，无法另开录制窗口")
-            return None
-        try:
-            self._spawn_profile = Path(tempfile.mkdtemp(prefix="ca-rec-"))
-            args = [
-                f"--app={self.record_url}",
-                "--start-minimized",
-                "--window-size=1600,1000",
-                f"--user-data-dir={self._spawn_profile}",
-                "--no-first-run",
-                "--no-default-browser-check",
-                # 录制的窗口在后台，默认会被 Chromium 判定为被遮挡而降帧，这里关掉
-                "--disable-backgrounding-occluded-windows",
-                "--disable-features=CalculateNativeWinOcclusion",
-            ]
-            self._spawn_proc = subprocess.Popen(
-                [edge, *args],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except OSError as exc:
-            self.notes.append(f"另开录制窗口失败：{type(exc).__name__}")
-            return None
-        deadline = time.time() + 20
-        hwnd = None
-        want_pid = self._spawn_proc.pid if self._spawn_proc else 0
-        while time.time() < deadline:
-            # --start-minimized 起的窗口在还原前不算"可见"，这里连隐藏的一起找；
-            # 再按进程号核对一遍，别误抓用户自己开的同标题窗口
-            for cand, title in window_grab.list_windows(include_hidden=True):
-                if "citation agent" not in title.lower():
-                    continue
-                if want_pid and window_grab.window_pid(cand) != want_pid:
-                    continue
-                hwnd = cand
-                break
-            if hwnd:
-                break
-            time.sleep(0.5)
+        hwnd, proc, profile, exe = self._launch_browser(
+            self.record_url, "ca-rec-", self.window_hints, deadline=7.0
+        )
         if hwnd is None:
-            self.notes.append("另开的录制窗口没出现，回退到已有窗口")
+            self.notes.append("另开的录制窗口没出现（Edge/Chrome 都没给出窗口），回退到已有窗口")
             return None
+        self._spawn_proc, self._spawn_profile = proc, profile
         # 还原但不激活，并压到 z 序底部：用户当前的窗口还在最上面
         window_grab.ensure_capturable(hwnd)
         self._spawned_window = True
-        self.notes.append(f"已另开录制窗口（不激活）：{self.record_url}")
+        self._wait_paint(hwnd, timeout=5.0)
+        self.notes.append(f"已另开录制窗口（{Path(exe).stem}，不激活）：{self.record_url}")
         return hwnd
+
+    def _launch_browser(self, url: str, prefix: str, hints, *, deadline: float):
+        """按 BROWSER_PATHS 依次起一个 app 窗口，返回第一个真的带窗口的。
+
+        每个候选只等 `deadline` 秒：Chromium 系新起 profile 通常 2–4 秒就出窗口，
+        等不到就是这台机器上这个浏览器起不来（后台在更新、被策略拦、单例被占），
+        换下一个比干等更划算。返回 (hwnd, proc, profile, exe)。
+        """
+        from . import window_grab
+
+        tried: list[str] = []
+        for exe in BROWSER_PATHS:
+            if not Path(exe).is_file():
+                continue
+            profile = Path(tempfile.mkdtemp(prefix=prefix))
+            try:
+                proc = subprocess.Popen(
+                    [
+                        exe,
+                        f"--app={url}",
+                        "--start-minimized",
+                        "--window-size=1600,1000",
+                        f"--user-data-dir={profile}",
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        # 录制的窗口在后台，默认会被 Chromium 判定为被遮挡而降帧，这里关掉
+                        "--disable-backgrounding-occluded-windows",
+                        "--disable-features=CalculateNativeWinOcclusion",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                shutil.rmtree(profile, ignore_errors=True)
+                tried.append(f"{Path(exe).stem}:起不来")
+                continue
+            hwnd = window_grab.find_own_window(proc.pid, hints, deadline=deadline)
+            if hwnd is not None:
+                if tried:
+                    self.notes.append("先试的浏览器没给出窗口：" + "、".join(tried))
+                return hwnd, proc, profile, exe
+            tried.append(f"{Path(exe).stem}:无窗口")
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+            shutil.rmtree(profile, ignore_errors=True)
+        if tried:
+            self.notes.append("另开窗口都失败：" + "、".join(tried))
+        return None, None, None, ""
 
     def _close_spawned_window(self) -> None:
         if self._spawn_proc is not None:
@@ -373,6 +457,192 @@ class RunRecorder(threading.Thread):
     def _stamp(frame):
         return frame
 
+    def _overlay_log(self, frame):
+        """把 run.log 的实时尾部压在画面底部；同一秒内复用上一次读到的内容。"""
+        now = time.monotonic()
+        text, at = getattr(self, "_log_cache", ([], 0.0))
+        if not text or now - at > 1.0:
+            text = log_tail(self.out_dir / "run.log", self.log_lines)
+            self._log_cache = (text, now)
+        try:
+            return draw_log_strip(frame, text, limit=self.log_lines)
+        except Exception:  # noqa: BLE001 - 叠加失败就用原帧，别丢画面
+            return frame
+
+    # ------------------------------------------------------------ 结果页收尾
+    def _results_url(self) -> str:
+        """按录制页面的同一个服务端口推出本轮结果页地址。"""
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(self.record_url)
+        if not parts.scheme or not parts.netloc:
+            return ""
+        return f"{parts.scheme}://{parts.netloc}/runs/{self.out_dir.name}/dashboard.html"
+
+    def _capture_results(self) -> None:
+        """运行收尾后把本轮结果页面录进片尾。
+
+        单独开一个同源 app 窗口指向 `/runs/<本轮>/dashboard.html`：录的是服务真实
+        吐出来的页面，不是补画的示意图；窗口照样最小化起、不激活、压到 z 序底部，
+        录完立刻收掉，不占桌面也不留进程。
+        """
+        if self.result_seconds <= 0:
+            return
+        if self.requested_mode != "window":
+            self.notes.append("结果页片尾只在「录看板窗口」模式下执行：其余模式没有可切换的真实窗口")
+            return
+        url = self.results_url or self._results_url()
+        if not url:
+            self.notes.append("推不出结果页地址，片尾跳过")
+            return
+        # 先确认页面真能打开：录一段"无法访问此网站"进片尾比不录更糟
+        if not _url_reachable(url):
+            self.notes.append(f"结果页地址不可达，片尾跳过：{url}")
+            return
+        from . import window_grab
+
+        if not window_grab.available():
+            self.notes.append("当前系统不支持按窗口抓帧，片尾跳过")
+            return
+        hwnd = self._spawn_result_window(url)
+        if hwnd is None:
+            self.notes.append(f"结果页窗口没起来，片尾跳过：{url}")
+            return
+        if not self._wait_paint(hwnd, timeout=8.0):
+            self.notes.append("结果页 8 秒内没画出内容，片尾按现状录")
+        interval = 1.0 / self.fps
+        deadline = time.time() + self.result_seconds
+        began = time.time()
+        while time.time() < deadline:
+            tick = time.time()
+            frame = window_grab.grab(hwnd)
+            if frame is None:
+                window_grab.ensure_capturable(hwnd)
+                frame = window_grab.grab(hwnd)
+            if frame is not None and not window_grab.looks_blank(frame):
+                shot = self._fit(frame)
+                if self.log_overlay:
+                    shot = self._overlay_log(shot)
+                self._writer.write(shot)
+                self._result_frames += 1
+            wait = interval - (time.time() - tick)
+            if wait > 0:
+                time.sleep(wait)
+        self._result_span = round(time.time() - began, 1)
+        self.notes.append(
+            f"片尾已录结果页面 {self._result_frames} 帧 / {self._result_span:g} 秒：{url}"
+        )
+
+    def _wait_paint(self, hwnd: int, timeout: float = 8.0) -> bool:
+        """等这一页真的排出内容再录，返回是否等到。"""
+        from . import window_grab
+
+        end = time.time() + max(0.5, timeout)
+        while time.time() < end:
+            frame = window_grab.grab(hwnd)
+            if frame is None:
+                window_grab.ensure_capturable(hwnd)
+            elif not window_grab.looks_blank(frame) and _has_content(frame):
+                return True
+            time.sleep(0.3)
+        return False
+
+    def _spawn_result_window(self, url: str) -> int | None:
+        from . import window_grab
+
+        window, proc, profile, exe = self._launch_browser(url, "ca-res-", (), deadline=8.0)
+        if window is None:
+            return None
+        self._result_proc, self._result_profile = proc, profile
+        window_grab.ensure_capturable(window)
+        self._result_hwnd = window
+        self.notes.append(f"结果页窗口已起（{Path(exe).stem}，不激活）")
+        return window
+
+    def _close_result_window(self) -> None:
+        if self._result_proc is not None:
+            try:
+                self._result_proc.terminate()
+                self._result_proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    self._result_proc.kill()
+                except OSError:
+                    pass
+            self._result_proc = None
+        if self._result_profile is not None:
+            shutil.rmtree(self._result_profile, ignore_errors=True)
+            self._result_profile = None
+        self._result_hwnd = None
+
+    # ------------------------------------------------------------ 定长副本
+    def _write_timelapse(self) -> None:
+        """按 `target_seconds` 另存一份等距抽帧的短副本，原片不动。
+
+        不重排时间戳、不插重复帧：副本里每一帧都还是原来录到的那一帧，只是播放间隔
+        更密，所以它和原片能逐帧对上；交作业要卡时长时用它，要过程细节看原片。
+        """
+        if self.target_seconds <= 0 or self._writer is None:
+            return
+        src = self.path
+        if not src.is_file() or not self.frames:
+            return
+        if self._writer._png_dir is not None:
+            self.notes.append("成片是逐帧 PNG，定长副本跳过")
+            return
+        want = max(1, int(round(self.target_seconds * self.fps)))
+        # 向上取整：宁可短一点，也不要压完比目标还长（差半秒就白设了）
+        stride = max(1, math.ceil(self.frames / want))
+        if stride <= 1:
+            self.notes.append(
+                f"原片 {self.frames} 帧已不超 {self.target_seconds:g} 秒，未另存定长副本"
+            )
+            return
+        out = src.with_name(f"{src.stem}_{int(round(self.target_seconds))}s{src.suffix}")
+        written = 0
+        try:
+            import imageio.v2 as imageio
+
+            reader = imageio.get_reader(str(src))
+            writer = imageio.get_writer(
+                str(out),
+                fps=float(self.fps),
+                codec="libx264",
+                quality=8,
+                macro_block_size=1,
+                ffmpeg_log_level="error",
+                output_params=["-pix_fmt", "yuv420p"],
+            )
+            try:
+                for index, data in enumerate(reader):
+                    if index % stride:
+                        continue
+                    writer.append_data(data)
+                    written += 1
+            finally:
+                writer.close()
+                reader.close()
+        except Exception as exc:  # noqa: BLE001 - 副本失败不该动原片
+            self.notes.append(f"定长副本未生成（{type(exc).__name__}: {str(exc)[:100]}）")
+            if out.is_file():
+                try:
+                    out.unlink()
+                except OSError:
+                    pass
+            return
+        self.timelapse = {
+            "path": str(out),
+            "bytes": out.stat().st_size if out.is_file() else 0,
+            "frames": written,
+            "seconds": round(written / self.fps, 1),
+            "target_seconds": round(self.target_seconds, 1),
+            "stride": stride,
+            "source_frames": self.frames,
+        }
+        self.notes.append(
+            f"定长副本：{written} 帧 / {self.timelapse['seconds']:g} 秒（每 {stride} 帧取 1）→ {out.name}"
+        )
+
     def _watch_motion(self, frame) -> None:
         """画面若长时间一模一样，说明录的不是正在跑的那个界面。
 
@@ -401,9 +671,15 @@ class RunRecorder(threading.Thread):
 
     # ---------------------------------------------------------------- 对外
     def stop(self, timeout: float = 8.0) -> dict[str, Any]:
+        """停录并等收尾。
+
+        收尾要做三件事：录片尾（`result_seconds`）、关窗口、写定长副本，所以等待
+        时间要把片尾与打包都算进去，否则调用方先拿到的是"还没写完"的摘要。
+        """
         self._stop_event.set()
         if self.is_alive():
-            self.join(timeout=timeout)
+            budget = float(timeout) + self.result_seconds + 60.0
+            self.join(timeout=budget)
         return self.summary()
 
     def summary(self) -> dict[str, Any]:
@@ -419,7 +695,17 @@ class RunRecorder(threading.Thread):
             "bytes": size,
             "notes": self.notes,
             "fonts": font_report(),
+            "log_overlay": {"enabled": self.log_overlay, "lines": self.log_lines},
         }
+        if self.result_seconds > 0:
+            info["result_page"] = {
+                "requested_seconds": self.result_seconds,
+                "url": self.results_url or self._results_url(),
+                "frames": self._result_frames,
+                "seconds": self._result_span,
+            }
+        if self.timelapse:
+            info["timelapse"] = self.timelapse
         if self.mode == "window" or self.requested_mode == "window":
             info["window_title"] = self.window_title
             info["window_title_hints"] = list(self.window_hints)

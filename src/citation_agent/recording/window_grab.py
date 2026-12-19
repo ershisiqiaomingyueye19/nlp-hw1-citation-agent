@@ -261,6 +261,49 @@ def _mean_abs_diff(a: Image.Image, b: Image.Image) -> float:
     return float((np.abs(la - lb) > 8).mean())
 
 
+# 同一个进程里除了浏览器主窗口，还有输入法、提示框这类占位窗口：标题就叫 "Default IME"，
+# 尺寸很小。只按 pid 抓会先抓到它们，PrintWindow 拿到的是空白，整轮录空。
+_PLACEHOLDER_TITLES = ("default ime", "msctfime ui", "ime")
+
+
+def find_own_window(
+    pid: int,
+    hints: str | list[str] | tuple[str, ...] = (),
+    *,
+    deadline: float = 12.0,
+    min_size: tuple[int, int] = (400, 300),
+) -> int | None:
+    """在自己刚起的进程里找它的浏览器窗口，找不到就等到超时。
+
+    过滤条件缺一不可：同一 pid、有标题、标题不是输入法一类占位窗口、尺寸像正常窗口。
+    标题命中 `hints` 的优先；都没有命中时退回第一个合格的窗口（app 窗口标题会随页面变）。
+    """
+    if isinstance(hints, str):
+        needles = [hints.strip().lower()] if hints.strip() else []
+    else:
+        needles = [str(h).strip().lower() for h in (hints or []) if str(h or "").strip()]
+    end = time.time() + max(1.0, float(deadline))
+    fallback: int | None = None
+    while time.time() < end:
+        for hwnd, title in list_windows(include_hidden=True):
+            if window_pid(hwnd) != pid:
+                continue
+            low = title.strip().lower()
+            if not low or low in _PLACEHOLDER_TITLES:
+                continue
+            width, height = window_size(hwnd)
+            if width < min_size[0] or height < min_size[1]:
+                continue
+            if any(piece in low for piece in needles):
+                return hwnd
+            if fallback is None:
+                fallback = hwnd
+        if fallback is not None:
+            return fallback
+        time.sleep(0.4)
+    return None
+
+
 def window_pid(hwnd: int | None) -> int:
     """窗口所属进程：自己起的录制窗口只会属于自己那个进程，避免误抓用户开的同标题窗口。"""
     if _user32 is None or not hwnd:

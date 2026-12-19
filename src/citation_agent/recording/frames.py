@@ -285,6 +285,41 @@ def render_frame(
     return img
 
 
+def draw_log_strip(
+    image: Image.Image,
+    lines: list[str],
+    *,
+    limit: int = 6,
+    title: str = "run.log",
+) -> Image.Image:
+    """在画面底部压一条终端样式的日志带，内容是 run.log 的实时尾部。
+
+    窗口模式拍的是浏览器，控制台输出不在画面里；而"这轮是不是真的在跑"最容易
+    被质疑的正是过程。把正在追加的日志一起拍进去，画面本身就带时间线与阶段名，
+    不需要另附说明。文本原样取自已落盘的文件，不在这里补写任何一行。
+    """
+    img = image.convert("RGB").copy()
+    rows = [row for row in (lines or [])][-max(1, int(limit)):]
+    if not rows:
+        rows = ["（run.log 尚未写入）"]
+    mono = _font(13, mono=True)
+    cjk_small = _font(12)
+    line_h = 17
+    head_h = 20
+    pad = 8
+    strip_h = head_h + line_h * len(rows) + pad
+    top = max(0, img.height - strip_h)
+    veil = Image.new("RGB", (img.width, img.height - top), (6, 10, 18))
+    img.paste(Image.blend(img.crop((0, top, img.width, img.height)), veil, 0.88), (0, top))
+    d = ImageDraw.Draw(img)
+    d.line([0, top, img.width, top], fill=(46, 160, 110), width=2)
+    _draw_mixed(d, 10, top + 3, f"终端 · tail -f {title}", mono, cjk_small, (120, 220, 170))
+    for i, row in enumerate(rows):
+        text = _fit_mixed(row.translate(_SAFE_GLYPH), mono, cjk_small, img.width - 20)
+        _draw_mixed(d, 10, top + head_h + i * line_h, text, mono, cjk_small, (198, 224, 190))
+    return img
+
+
 def png_bytes(img: Image.Image) -> bytes:
     import io
 

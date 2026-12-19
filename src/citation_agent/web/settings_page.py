@@ -86,8 +86,22 @@ def _radio_row(name: str, value: str, label: str, desc: str, checked: bool) -> s
     )
 
 
-def _panel(pid: str, title: str, lead: str, rows: str, extra_head: str = "") -> str:
+def _field_row(name: str, label: str, desc: str, value, *, unit: str, low: float, high: float) -> str:
+    """数值项单独一行：录像时长这类参数填数字比选档位更直接。"""
+    shown = "" if value in (None, "") else (f"{float(value):g}")
     return (
+        '<div class="row">'
+        '<div class="row-main">'
+        f'<div class="row-title"><b>{html.escape(label)}</b></div>'
+        f'<p class="row-desc">{html.escape(desc)}</p>'
+        "</div>"
+        f'<span class="num"><input type="number" name="{name}" min="{low:g}" max="{high:g}" step="1"'
+        f' value="{shown}" aria-label="{html.escape(label)}"><em>{html.escape(unit)}</em></span>'
+        "</div>"
+    )
+
+
+def _panel(pid: str, title: str, lead: str, rows: str, extra_head: str = "") -> str:    return (
         f'<section class="panel" id="{pid}">'
         f'<header><div class="panel-head"><h2>{title}</h2>{extra_head}</div>'
         f"<p>{lead}</p></header>"
@@ -145,6 +159,9 @@ def render_settings_page() -> str:
             "cache_mode_profile": current.get("cache_mode_profile", ""),
             "llm_mode": current["llm_mode"],
             "record_video": current.get("record_video", "off"),
+            "record_target_seconds": current.get("record_target_seconds", 0),
+            "record_result_seconds": current.get("record_result_seconds", 8),
+            "record_log_overlay": bool(current.get("record_log_overlay", True)),
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")
@@ -212,7 +229,41 @@ def render_settings_page() -> str:
         "rec",
         "运行录像",
         "把这一轮运行录成 <code>run_recording.mp4</code>，落在本轮输出目录；运行结束后在启动台与任务状态里直接给出播放入口。录像只记录过程，不参与判定。",
-        record_rows,
+        record_rows
+        + _group_head(
+            "片尾与副本",
+            "三项都可以单独关掉。定长副本按等距抽帧另存一份，原片照旧保留；片尾切到本轮结果页，"
+            "录的是服务真实吐出的页面；日志条把 run.log 的实时尾部压在画面底部。",
+        )
+        + _field_row(
+            "record_target_seconds",
+            "另存定长副本",
+            "把整段压到此时长（秒），多出一份 run_recording_<时长>s.mp4；0 表示不做。",
+            current.get("record_target_seconds", 0),
+            unit="秒",
+            low=0,
+            high=3600,
+        )
+        + _field_row(
+            "record_result_seconds",
+            "片尾展示结果页",
+            "运行结束后另开一个后台窗口打开本轮结果页并录这么久；只对「录看板窗口」生效，0 关闭。",
+            current.get("record_result_seconds", 8),
+            unit="秒",
+            low=0,
+            high=60,
+        )
+        + (
+            '<label class="row row-pick">'
+            '<div class="row-main">'
+            '<div class="row-title"><b>画面叠加运行日志</b></div>'
+            '<p class="row-desc">窗口/抓屏模式下，把 <code>run.log</code> 的实时尾部压一条在画面底部，'
+            "画面本身就能说明这一轮在跑什么；重绘模式本来就有日志，不受此项影响。</p>"
+            "</div>"
+            f'<input type="checkbox" name="record_log_overlay"'
+            f'{" checked" if current.get("record_log_overlay", True) else ""}>'
+            "</label>"
+        ),
         f'<span class="counter">当前 <b>{html.escape(record_label)}</b></span>',
     )}
     {_panel(
@@ -260,8 +311,14 @@ function payload(){{
   const cm = $('input[name=cache_mode]:checked');
   const lm = $('input[name=llm_mode]:checked');
   const rv = $('input[name=record_video]:checked');
+  const clip = $('input[name=record_target_seconds]');
+  const tail = $('input[name=record_result_seconds]');
+  const overlay = $('input[name=record_log_overlay]');
   return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto',
-    record_video: rv ? rv.value : 'off'}};
+    record_video: rv ? rv.value : 'off',
+    record_target_seconds: clip && clip.value !== '' ? Number(clip.value) : 0,
+    record_result_seconds: tail && tail.value !== '' ? Number(tail.value) : 8,
+    record_log_overlay: overlay ? overlay.checked : true}};
 }}
 
 function refresh(){{
@@ -284,7 +341,9 @@ function refresh(){{
 
 document.addEventListener('change', (e) => {{
   if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=cache_mode_fulltext],'
-    + ' input[name=cache_mode_profile], input[name=llm_mode], input[name=record_video]')){{ refresh(); }}
+    + ' input[name=cache_mode_profile], input[name=llm_mode], input[name=record_video],'
+    + ' input[name=record_target_seconds], input[name=record_result_seconds],'
+    + ' input[name=record_log_overlay]')){{ refresh(); }}
 }});
 
 async function post(body){{
@@ -370,6 +429,11 @@ spy();
 .row-note{margin:3px 0 0;font-size:11.5px;color:#94a3b8;line-height:1.55}
 .row-pick{cursor:pointer;align-items:center}
 .row-pick input{width:17px;height:17px;flex:none;accent-color:var(--brand);cursor:pointer}
+.num{display:flex;align-items:center;gap:6px;flex:none;margin-top:2px}
+.num input{width:88px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;
+  font-size:12.6px;text-align:right;background:#fff;color:var(--ink)}
+.num input:focus{outline:2px solid rgba(9,105,218,.2);border-color:var(--brand)}
+.num em{font-style:normal;font-size:11.8px;color:var(--muted)}
 .sw{position:relative;display:block;flex:none;width:36px;height:21px;margin-top:2px;cursor:pointer}
 .sw input{position:absolute;opacity:0;width:0;height:0}
 .sw i{display:block;width:36px;height:21px;border-radius:999px;background:#cfd8e3;transition:background .18s}
