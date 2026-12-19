@@ -1,0 +1,247 @@
+schema_version: "0.1.0"
+
+# 本文件的 scholar 字段已按官方页面核验（2026-12-09/12-11），出处与原文摘录见
+# docs/sources/verified_sources.md。核验结论：陈露为上海交通大学计算机学院副教授，
+# 不是北京邮电大学（原值有误，已更正）；ORCID 取自 dblp 作者记录并经 ORCID 接口核对。
+scholar:
+  name: 陈露
+  name_variants:
+    - Lu Chen          # ACL Anthology 与 arXiv 上三篇代表作的署名词形
+  homepage: https://cs.sjtu.edu.cn/en/jiaoshiml/chenlu.html   # 学院官方教师页；个人主页链接为 https://coai-sjtu.github.io
+  affiliation: 上海交通大学
+  orcid: "0000-0001-8687-4806"   # 来自 dblp 作者记录（pid 69/157-2）自带的 ORCID 链接，并经 ORCID 公共接口核验，见 docs/sources/verified_sources.md
+  year_from: 2015
+  year_to: 2026
+  focus: 方法采用优先
+  # 合作者名单不再写在这里：运行时从本次抓到的发表记录里派生（>=3 篇共同署名），
+  # 只作同名消歧的弱证据。人工先验会直接决定代表作确认，属于作业不允许的硬编码。
+  collaborators: []
+
+# 数据源开关（网页设置页与 CLI --enable-source/--disable-source 也能改，这里写默认值）。
+# 关掉的源一次请求都不发：候选池、施引枚举、按 DOI 补计数、身份核验该源的分支全部跳过，
+# 并在决策日志与 run_meta.sources 里写明"本轮没启用哪些源"。
+sources:
+  openalex: {enabled: true}
+  semantic_scholar: {enabled: true}
+  crossref: {enabled: true}
+  orcid: {enabled: true}
+  dblp: {enabled: true}
+  opencitations: {enabled: true}
+  # Clarivate Web of Science：需要机构订阅密钥（.env 的 CLARIVATE_API_KEY）。
+  # 代码已接入但尚未联调，按用户要求暂不投运，所以保持 false。
+  # 打开后没有密钥只会记一条"缺密钥、跳过"，不会伪造成功。
+  clarivate: {enabled: false}
+
+budget:
+  # 录像演示用的小预算：只缩小额度，不改任何判定口径与阈值。
+  # 目的是一条能在十几分钟内走完六个阶段、并把“预算耗尽”这条停止决策演示出来的真实运行。
+  # 报告里的数字不取这一轮，取完整的联网轮 live_1218_network_verify。
+  max_searches: 40
+  max_downloads: 30
+  max_identity_calls: 150
+  max_llm_calls: 130
+  max_wall_seconds: 1500
+
+http:
+  max_retries: 3
+  backoff_base: 2
+  timeout: 20
+  # 缓存口径（也可用命令行 --cache-mode 覆盖一次运行）：
+  #   network       默认。每个请求都真发，成功回写，失败才用过期缓存兜底并标注来源
+  #   prefer-cache  命中未过期缓存就不联网（省配额，可能拿到 TTL 内的旧响应）
+  #   cache-only    不发任何请求，只用既有缓存（断网演示用；报告会注明本轮未联网）
+  #   off           不读不写缓存，纯联网
+  # 这一份是录像用的演示额度：只缩小额度、不改判定口径，报告数字不取这一轮。
+  # 数据面走 cache-only（不发搜索请求），判定仍是 live（每条都真调模型）。
+  cache_mode: cache-only
+  # 两段细口径：留空即跟随 cache_mode。想让"核准作者身份"仍然联网时，把
+  # cache_mode_profile 写成 network；只想省全文流量时反过来写就行。
+  cache_mode_profile: ""
+  cache_mode_fulltext: ""
+  # 缓存有效期（秒）。network 模式下过期不影响联网，只影响 prefer-cache 的命中判定。
+  cache_ttl: 86400
+
+# C 线判定用的 LLM（OpenAI 兼容）。密钥只放 .env 的 LLM_API_KEY，不要写在这里。
+# 交大模型服务：deepseek-chat（快，约 1-2s/次）；deepseek-reasoner 也能用但单次约 35s。
+llm:
+  base_url: https://models.sjtu.edu.cn/api/v1
+  model: deepseek-chat
+  # 判定口径与取数口径互不相干：缓存模式管的是搜索 API，模型每条都真调。
+  # auto 会先吃判定缓存；需要"这次确实调了模型"的证据时用 live（默认）。
+  mode: live
+  timeout: 120
+  temperature: 0.0
+  # 客户端限速（只管"什么时候发"，不改任何一次判定的输入输出）：
+  # 实测该端点持续只能吃约 12–13 次/分钟——3 路齐发立刻 429；2 路齐发短突发也会撞，
+  # 撞完不管怎么降档，稳态都还是 12–13 次/分钟。说明配额是按分钟计的，堆线程没用。
+  # 所以直接按配额发：max_requests_per_minute=11（约 5.45s 一次），从第一发就不撞墙。
+  # max_inflight 是在飞上限（只用来重叠等待，2 就够），连续 20 次成功后最多抬到
+  # max_inflight_ceiling；真撞了 429 就全体共享冷却（cooldown_cap 秒封顶）并降档。
+  max_requests_per_minute: 11
+  max_inflight: 2
+  max_inflight_ceiling: 3
+  cooldown_cap: 20.0
+  # 只想手动设起跑间隔时用 min_interval（秒），给了上面每分钟上限就以它折算的间隔为准。
+  min_interval: 0.5
+
+collection:  # 不预置任何具体论文：作者档案由 ORCID 反查 OpenAlex /authors 解析，作品列表由接口返回。
+  # 留空时程序完全靠学者标识（姓名、ORCID、机构）自主检索；填了也只当消歧线索，
+  # 会写进决策日志，且不影响代表作排序。
+  anchor_doi: ""
+  anchor_evidence: ""
+  dblp_pid: ""
+  citation_year_from: 2015
+  citation_year_to: 2026
+  page_size: 100
+  max_pages: 20
+  crossref_checks: 200
+  title_lookups: 10
+  venue_terms: [ACL, EMNLP, NAACL, COLING, LREC, NeurIPS, ICASSP, INTERSPEECH, AAAI, IJCAI,
+                ICLR, ICML, "Association for Computational Linguistics", "Acoustics, Speech and Signal Processing"]
+  # 二级 venue：同属本领域、但通常被视为次一档或 Findings/期刊类，给 0.5 而不是 0，
+  # 避免"非一级会议 = 没有会议"这种二值化把整篇论文的 venue 分抹掉。
+  venue_terms_secondary: [Findings, TACL, TASLP, "Transactions on Audio", EACL, AACL, SIGDIAL,
+                  ICME, ASRU, SLT, IWSDS, "Computer Speech", "Speech Communication", IJCNLP]
+  focus_terms: [language, LLM, LLMs, dialogue, dialog, conversation, semantic, SQL, reading comprehension,
+                speech, text, reasoning, agent, retrieval, question answering, generation]
+
+selection:
+  # 代表作入选口径（界面可选，默认 score = 只收分数达标的，篇数不预设）：
+  #   score = 绝对分数门槛，不填就用 6.0（本轮第 4 名 6.39 与第 5 名 5.91 之间是最大断档，
+  #           6.0 落在断档里，与 band 选出同一批，可互为校验）；
+  #   band  = 分数曲线自然断点，断点之前为一档，无自由参数；
+  #   rank  = 分数前 N 名，默认 5，仅用于"就要前几名"的场景。
+  cutoff: score
+  score_floor: 6.0
+  max_rank: 5
+  # band 口径的两个常量：只在分数 ≥ 最高分 × band_window_share 的窗口内找落差，
+  # 落差 ≥ 最高分 × band_min_gap_share 才认定断档。
+  band_window_share: 0.5
+  band_min_gap_share: 0.05
+  perturbation: 0.2
+  scenarios: 13
+  stability_threshold: 0.66
+  # 被引口径：log = log1p(累计被引)；log_per_year = log1p(被引/发表年数)，抵消"老论文攒得久"。
+  # 两种读法在代表作评价里都成立，默认累计口径，同时在 ranking.json 报一次口径切换的对照。
+  citations_mode: log
+  # citations_reference_year: 2026   # 不填则取运行当年
+  weights:
+    citations: 1.0
+    corresponding: 0.5   # 通讯作者（数据源 is_corresponding 标记）；与一作同权
+    last_author: 0.5     # 末位作者；同时是通讯作者时不再重复计分
+    first_author: 0.5
+    venue: 0.5
+    focus: 0.4
+    review: -0.2         # 只轻微降权：综述也是学术产出，没有文献支持更重的惩罚
+
+judgment:
+  default_window: 1
+  window_ladder: [1, 3, paragraph]
+  # 连续“没有任何新增证据单元”的篇数上限（background/comparison 也算新增）。
+  # 早前按“新增正向”计数：真实引用里背景与基线占多数，十几篇后就被误判材料不足，
+  # 300+ 候选池只读了 19 篇，正向数自然为 0。
+  max_consecutive_no_evidence: 25
+  # 同一篇施引文献最多留几条证据单元：避免一篇文献的多处语境吃掉整个证据表。
+  max_points_per_source: 2
+  no_fulltext_ratio_stop: 0.8
+  vote_samples: 1  # 边界样本可调为 3；LLM 调用成本按倍数增加
+  # 首票判为正向（method_adopt / method_extend / result_positive）时追加采样并多数投票，
+  # 背景类不追加，避免全局 3 倍调用成本。
+  positive_vote_samples: 3
+  # 短引未覆盖完整句或含省略号时，正向类别降级为 unclear，防止半句支撑强势结论。
+  require_quote_complete: true
+  # 判定并发：串行时一轮 42 分钟里约 39 分钟只是在等模型回包（deepseek-chat 约 5–10s/次）。
+  # 这里 6 路只是"判定线程数"，真正的出口速率由下面 llm 段的客户端限速器管：
+  # 该端点实测持续只吃 ~12–13 次/分钟（3 路齐发立刻 429），所以线程多不等于请求多。
+  # 证据仍按来源顺序回收、编号与内容不变。
+  # parallel_window 是"同时在飞的来源数"，超出就先收队首，避免内存里堆满未落盘证据。
+  max_workers: 6
+  parallel_window: 6
+
+# 高声望引用者预筛：下载预算有限（160 篇），取全文前先用本地头衔名册 + 作者 ID 计量重排。
+# priority_citers 为可选的优先引用者姓名列表（scholar.priority_citers），留空表示不预设名单。
+retrieval:
+  prestige_enabled: true
+  high_prestige_quota: 8        # 每篇代表作最多少条高声望来源被稳定前置
+  author_lookup_max: 60         # 按 author id 查 OpenAlex/S2 计量的最大次数（计 max_identity_calls）
+  # 取全文并发：下载、GROBID 解析、定位、身份核验都在这条线上。
+  # 并发只把"等网络/等解析"重叠起来——请求速率仍由 HttpClient 的按域名限速器控制
+  # （S2 匿名池 1 RPS、OpenAlex 礼貌池同理），不会因为并发把站点打出 429。
+  # GROBID 在本机跑 4 线程解析不会拖垮机器；调到 1 即退回逐篇串行。
+  max_workers: 3
+
+identity:
+  # 头衔名单不随仓库分发：给 URL 时程序运行时下载并缓存；留空则只用动态声望(h-index)核验。
+  # 这里配两份公开名册，覆盖作业点名的“诺奖/图灵奖/院士/Fellow”：
+  # 1) ACL Wiki 的 Fellows 页（按年份列姓名，无机构 → 只能 name_only）；
+  # 2) Wikidata 奖项目录（带 employer，可与首页机构核对）。
+  # QID 均经 Wikidata wbsearchentities 核对（2026-12-17）：
+  #   Q59765913 ACL Fellow, Q18748042 AAAI Fellow, Q18748039 ACM Fellow,
+  #   Q185667 Turing Award, Q111734 IEEE Fellow, Q5442484 AAAS Fellow,
+  #   Q9384263 Academician of CAS, Q10873733 Member of CAE,
+  #   Q38104/Q44585/Q80061/Q37922/Q47170/Q35637 诺贝尔物理学/化学/生理学或医学/文学/经济学/和平奖,
+  #   Q84606034 NAE Member, Q63315195 NAS Member.
+  # 名单抓取失败不阻塞主流程，决策日志会记“哪份失败、为什么”。
+  titles_registry: ""
+  titles_registry_urls:
+    - url: https://aclweb.org/aclwiki/ACL_Fellows
+      parser: acl_fellow_html
+    - url: https://query.wikidata.org/sparql
+      parser: wikidata_awards
+      awards: [Q59765913, Q18748042, Q18748039, Q185667, Q111734, Q5442484,
+               Q9384263, Q10873733, Q38104, Q44585, Q80061, Q37922, Q47170, Q35637,
+               Q84606034, Q63315195]
+  titles_registry_ttl: 604800
+  # 姓名命中名册、但名册条目没有机构时，按作者 ORCID 去 Wikidata 反查获奖记录。
+  # 只对“已经命中名册”的作者调用，单轮上限 40 次；ORCID 全等属强标识，
+  # 查不到奖项就退回 name_only，不会用姓名冒充身份。
+  orcid_lookup_max: 40
+  # 机构别名（消歧线索，不是判定答案）：中文机构名 ↔ 接口与 PDF 里常见的英文名/缩写。
+  # 放在这里而不是代码里：换学者只改这一行，代码中不出现任何机构名。
+  affiliation_aliases:
+    上海交通大学: [Shanghai Jiao Tong University, SJTU]
+    上海创智学院: [Shanghai Innovation Institute]
+  # “高被引引用者”的 h-index 门槛。CS 领域资深作者普遍 40+，但对博士后/企业研究员偏严，
+  # 换学科或换学者时调这里，别改代码。
+  highly_cited_h_index: 40
+  # 本地人工同名表默认不启用：它是仓库内的人工判定，属于"预置答案"。
+  # 需要人工纠偏时再填路径，并在报告里单列"人工修正"；留空则只用运行时证据。
+  affiliation_overrides: ""
+
+# 论文之外的影响力（加分项）：GitHub 代码复用代理指标 + 模型/数据集托管 + 产业界引用
+ecosystem:
+  enabled: true
+  github: true
+  hosting: true          # 直连 huggingface.co 取不到会自动换 hf-mirror.com；两端都失败才记 unavailable
+  github_per_rep: 8      # 每篇代表作取前 N 个仓库统计星标
+
+# B 线：全文获取与结构化解析
+fulltext:
+  # GROBID 服务地址。留空 = 直连 PyMuPDF 纯文本兜底（无 ref 锚点，位置一律标近似）。
+  # 2026-12-17 起本机已起 GROBID（WSL2 的 Ubuntu-24.04 里跑 lfoppiano/grobid:0.8.1，
+  # 容器映射到 127.0.0.1:8070），所以这里填上地址：引用位置改用 TEI 的 <ref target=#b..>
+  # 锚点，页内定位比纯文本近似更硬。tools\grobid_smoke.py 四项自检已过（段落 15、锚点 8）。
+  # 想退回纯文本兜底，把这一行改回 "" 即可，代码不用动；服务没起来时也会记
+  # grobid_unavailable 并自动退回 PDF 解析，不会卡住整轮。
+  grobid_url: "http://127.0.0.1:8070"
+  grobid_timeout: 120   # GROBID 解析单篇 PDF 较慢，别调到 30s 以下
+  grobid_retries: 1
+  download_dir: data/fulltext
+  # 单篇 PDF 体积上限：会议论文集整本 PDF 常有几百 MB，超限直接放弃，换下一跳
+  max_bytes_mb: 80
+  per_source_seconds: 90
+
+report:
+  template: src/citation_agent/report/render/template.md
+  title: 陈露副教授代表作引用影响力调研报告
+  # 报告评测节并排展示：前两条是 116 条扩标集（LLM 为主集，关键词基线作对照），
+  # 后两条是原 46 条人工集，用于看扩标前后口径是否漂移。
+  # 路径指向 examples/ 下的副本——outputs/ 被 .gitignore 排除，只留 outputs 路径的话，
+  # 换台机器 clone 后报告第六节会静默消失。
+  eval_reports:
+    - examples/eval/eval_pdf_gold_plus/eval_report_llm.json
+    - examples/eval/eval_pdf_gold_plus/eval_report.json
+    - examples/eval/eval_pdf_gold/eval_report_llm.json
+    - examples/eval/eval_pdf_gold/eval_report.json
+  # 消融与对照（加分项 3）：由 evaluate --ablations 生成，存在即渲染进报告
+  ablation_report: outputs/eval/ablation_report.json

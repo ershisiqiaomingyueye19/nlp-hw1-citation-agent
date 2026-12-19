@@ -31,7 +31,7 @@ def _xml(content):
 
 def _dblp(client, pid, anchor, profile):
     """校验档案中的 DOI 和逐篇作者 PID，排除重复收录的 CoRR 版本。"""
-    root = _xml(client.get(f"https://dblp.org/pid/{pid}.xml", plain=True))
+    root = _xml(client.get(f"https://dblp.org/pid/{pid}.xml", plain=True, scope="profile"))
     if not any(normalize_doi(e.text) == anchor for e in root.findall("./r/*/ee")):
         return []
     papers = []
@@ -71,7 +71,7 @@ def _orcid_pool(client, profile) -> list[PaperRecord]:
     """
     if not profile.orcid:
         return []
-    root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True))
+    root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True, scope="profile"))
     papers: list[PaperRecord] = []
     for summary in root.findall(".//{*}work-summary"):
         title = (summary.findtext(".//{*}title/{*}title") or "").strip()
@@ -367,7 +367,7 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record, p
     policy = policy or policy_from_options(options)
     use_oa = is_enabled(policy, "openalex")
     use_s2 = is_enabled(policy, "semantic_scholar")
-    homepage = (client.get(profile.homepage, plain=True) if profile.homepage else None) or ""
+    homepage = (client.get(profile.homepage, plain=True, scope="profile") if profile.homepage else None) or ""
     titles = re.findall(
         r"<li>\s*<p>\s*<b>(.*?)</b>",
         re.sub(r"<!--.*?-->", "", homepage, flags=re.DOTALL),
@@ -507,12 +507,12 @@ def discover(client: SnapshotClient, profile: ScholarProfile, options, record, p
         before = len(records)
         pid = options.get("dblp_pid")
         if pid and profile.orcid and use_dblp:
-            page = client.get(f"https://dblp.org/pid/{pid}.html", plain=True) or ""
+            page = client.get(f"https://dblp.org/pid/{pid}.html", plain=True, scope="profile") or ""
             if profile.orcid in page:
                 titles = re.findall(r'<span class="title"[^>]*>(.*?)</span>', page, re.DOTALL)
                 listed.update(norm(html.unescape(re.sub("<[^>]+>", "", t))) for t in titles)
         if profile.orcid and use_orcid:
-            root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True))
+            root = _xml(client.get(f"https://pub.orcid.org/v3.0/{profile.orcid}/works", plain=True, scope="profile"))
             listed.update(
                 norm(t.text) for t in root.findall(".//{*}work-summary/{*}title/{*}title") if t.text
             )

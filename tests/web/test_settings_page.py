@@ -79,6 +79,48 @@ def test_settings_page_lists_every_source_with_a_toggle():
     assert "CLARIVATE_API_KEY" in html
 
 
+def test_settings_split_scopes_default_to_inherit_and_override_independently():
+    """两段细口径：默认留空跟随总口径；单独写就只影响自己那一段。"""
+    data = ui.load_settings()
+    assert data["cache_mode_profile"] == "" and data["cache_mode_fulltext"] == ""
+
+    saved = ui.save_settings(
+        {"cache_mode": "network", "cache_mode_fulltext": "cache-only", "cache_mode_profile": "prefer-cache"}
+    )
+    assert saved["cache_mode"] == "network"
+    assert saved["cache_mode_fulltext"] == "cache-only"
+    assert saved["cache_mode_profile"] == "prefer-cache"
+    assert ui.load_settings()["cache_mode_fulltext"] == "cache-only"
+
+    with pytest.raises(ValueError):
+        ui.save_settings({"cache_mode_fulltext": "offline"})
+
+
+def test_split_scopes_reach_the_command_line():
+    """设置页选的两段口径要真的落到这一轮命令行；留空就一个参数都不写。"""
+    base = web._yaml_defaults()
+    form = {"name": base["name"], "affiliation": base["affiliation"],
+            "homepage": base["homepage"], "orcid": base["orcid"]}
+    ui.save_settings({"cache_mode": "cache-only"})
+    args, _c, _o = web._build_command(dict(form))
+    assert args[args.index("--cache-mode") + 1] == "cache-only"
+    assert "--cache-mode-profile" not in args and "--cache-mode-fulltext" not in args
+
+    ui.save_settings({"cache_mode_profile": "network"})
+    args, _c, _o = web._build_command(dict(form))
+    assert args[args.index("--cache-mode-profile") + 1] == "network"
+    assert "--cache-mode-fulltext" not in args
+
+
+def test_settings_page_has_three_cache_groups():
+    html = render_settings_page()
+    for name in ("cache_mode", "cache_mode_fulltext", "cache_mode_profile"):
+        assert f'name="{name}"' in html
+    # 两段细口径都要有"跟随总口径"这个选项，不能逼人二选一
+    assert html.count('value=""') >= 2
+    assert "个人信息获取" in html and "相关论文全文下载" in html
+
+
 def test_launcher_only_summarises_settings_and_has_no_duplicate_controls():
     """取数口径只能在一处改：启动台留一行摘要，不再放 cmode/lmode 下拉框。"""
     from citation_agent.web.launcher import render_launcher

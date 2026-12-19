@@ -227,6 +227,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         overrides=overrides,
         cache_mode=args.cache_mode,
         llm_mode=args.llm_mode,
+        cache_mode_profile=getattr(args, "cache_mode_profile", None),
+        cache_mode_fulltext=getattr(args, "cache_mode_fulltext", None),
         sources=_source_overrides(args),
         identity_live=bool(getattr(args, "identity_live", False)),
     )
@@ -273,6 +275,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
 def _cmd_collect(args: argparse.Namespace) -> int:
     agent = CitationAgent(
         args.config, output_dir=args.out, cache_mode=args.cache_mode, llm_mode=args.llm_mode,
+        cache_mode_profile=getattr(args, "cache_mode_profile", None),
+        cache_mode_fulltext=getattr(args, "cache_mode_fulltext", None),
         sources=_source_overrides(args),
     )
     _apply_selection_overrides(agent, args)
@@ -586,6 +590,24 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
             "prefer-cache=命中未过期缓存就不联网；"
             "cache-only=一个请求都不发，只用缓存（演示断网用，会写进报告局限）；"
             "off=不读不写缓存，纯联网"
+        ),
+    )
+    parser.add_argument(
+        "--cache-mode-profile",
+        choices=["network", "fresh", "prefer-cache", "cache-only", "off"],
+        default=None,
+        help=(
+            "单独指定「个人信息获取」这一路的缓存口径（作者档案、ORCID/DBLP 发表记录、"
+            "机构页、头衔名册）；不填则跟随 --cache-mode。"
+        ),
+    )
+    parser.add_argument(
+        "--cache-mode-fulltext",
+        choices=["network", "fresh", "prefer-cache", "cache-only", "off"],
+        default=None,
+        help=(
+            "单独指定「相关论文全文下载」这一路的缓存口径（元数据检索、全文/PDF、"
+            "引文上下文）；不填则跟随 --cache-mode。"
         ),
     )
     parser.add_argument(

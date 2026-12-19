@@ -276,3 +276,50 @@ def test_entries_and_export_zip_are_plain_files(tmp_path):
     bundle = cache.export_zip(tmp_path / "out" / "cache.zip")
     assert bundle.is_file() and bundle.stat().st_size > 0
     assert len(cache.entries(limit=1)) == 1
+
+
+# ------------------------------------------------- 两段细口径（个人信息 / 全文）
+def test_scope_modes_route_each_path_independently(tmp_path, server, monkeypatch):
+    """同一轮里：全文只读缓存，个人信息仍可联网。
+
+    以前只有一个 cache_mode，全文与作者档案被绑在一起：想省全文流量就得连
+    「引用者是谁」一起断网，身份核验覆盖率跟着塌。这里直接数请求次数：
+    全文那一路一次都不该发出去，个人信息那一路照发。
+    """
+    client = HttpClient(
+        cache=DiskCache(tmp_path, ttl=3600),
+        timeout=5,
+        max_retries=0,
+        min_interval=0,
+        backoff_base=0.01,
+        cache_mode="cache-only",
+        scope_modes={"profile": "network", "fulltext": "cache-only"},
+    )
+    assert client.mode_for(None) == "cache-only"
+    assert client.mode_for("profile") == "network"
+    assert client.mode_for("fulltext") == "cache-only"
+    assert client.mode_for("nonsense") == "cache-only"
+
+    with pytest.raises(HttpError):
+        client.get_json(server + "/fulltext", scope="fulltext")
+    assert _JsonHandler.calls == 0, "全文这一路在 cache-only 下不许联网"
+
+    got = client.get_json(server + "/profile", scope="profile")
+    assert got == {"n": 1}
+    assert _JsonHandler.calls == 1
+    report = client.cache_report()
+    assert report["scope_modes"] == {"profile": "network", "fulltext": "cache-only"}
+
+
+def test_unset_scope_falls_back_to_global_mode(tmp_path):
+    client = HttpClient(
+        cache=DiskCache(tmp_path, ttl=3600),
+        timeout=5,
+        max_retries=0,
+        min_interval=0,
+        backoff_base=0.01,
+        cache_mode="prefer-cache",
+        scope_modes={"profile": "", "fulltext": ""},
+    )
+    assert client.mode_for("profile") == "prefer-cache"
+    assert client.mode_for("fulltext") == "prefer-cache"

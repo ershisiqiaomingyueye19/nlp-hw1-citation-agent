@@ -1091,6 +1091,17 @@ def _cache_limitation_lines(cache: dict[str, Any] | None) -> list[str]:
         )
     ]
     llm_mode = str(cache.get("llm_mode") or "auto")
+    # 两段细口径只在被单独指定时才多写一行：跟随时不必复述同一句话。
+    scope_lines = []
+    for key, label in (("cache_mode_fulltext", "论文全文下载"), ("cache_mode_profile", "个人信息获取")):
+        value = str(cache.get(key) or "")
+        if value and value != mode:
+            scope_lines.append(
+                "- 分段口径：{}单独设为 {}（`--{}`），其余部分仍按总口径。".format(
+                    label, MODE_LABEL.get(value, value), key.replace("_", "-")
+                )
+            )
+    lines.extend(scope_lines)
     lines.append(
         "- 判定调用口径：{}（`--llm-mode`）。真调模型 {} 次，判定缓存命中 {} 次。".format(
             LLM_MODE_LABEL.get(llm_mode, llm_mode),

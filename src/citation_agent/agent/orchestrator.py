@@ -109,6 +109,8 @@ class CitationAgent:
         llm_mode: str | None = None,
         sources: dict[str, bool] | None = None,
         identity_live: bool | None = None,
+        cache_mode_profile: str | None = None,
+        cache_mode_fulltext: str | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
         # 数据源开关必须在"建客户端"之前落进配置：关掉的源连客户端都不会创建。
@@ -135,6 +137,14 @@ class CitationAgent:
         # 默认联网优先，缓存只做兜底；换成 cache-only 这种"没联网就出结论"的模式时，
         # 模式名会写进 run_meta 与报告，读的人不会把它当成一次真实抓取。
         self.cache_mode = normalize_mode(cache_mode or self.config.get("http.cache_mode", "network"))
+        # 两段独立口径：个人信息获取（作者档案/ORCID/机构/名册）与论文全文下载可以各走各的。
+        # 留空即跟随全局 cache_mode，行为与之前完全一致。
+        self.profile_cache_mode = normalize_mode(
+            cache_mode_profile or self.config.get("http.cache_mode_profile") or self.cache_mode
+        )
+        self.fulltext_cache_mode = normalize_mode(
+            cache_mode_fulltext or self.config.get("http.cache_mode_fulltext") or self.cache_mode
+        )
         # LLM 判定口径与 HTTP 抓取口径分开：搜索接口有配额，模型接口没有。
         # 只认 auto / cache-only 两种（LLM 侧没有"缓存优先"的意义，也没有"off"）。
         self.llm_mode = normalize_llm_mode(llm_mode or self.config.get("llm.mode", "auto"))
@@ -182,6 +192,10 @@ class CitationAgent:
                 ),
                 max_retry_wait=float(self.config.get("http.max_retry_wait", 20)),
                 cache_mode=self.cache_mode,
+                scope_modes={
+                    "profile": self.profile_cache_mode,
+                    "fulltext": self.fulltext_cache_mode,
+                },
             )
             if self.source_policy.get("semantic_scholar", True):
                 self.s2 = SemanticScholarClient(self.http, self.budget)
@@ -221,6 +235,7 @@ class CitationAgent:
             self.http,
             self.budget,
             download_dir=self.download_dir,
+            cache_mode=self.fulltext_cache_mode,
         )
         # 全文轨迹按本轮输出目录名打标，统计脚本可只取本轮
         if hasattr(self.resolver, "run_id"):
@@ -1360,6 +1375,9 @@ class CitationAgent:
         return {
             "mode": self.cache_mode,
             "mode_label": MODE_LABEL.get(self.cache_mode, self.cache_mode),
+            # 两段独立口径：报告里要能说清"个人信息"和"论文全文"各是什么模式
+            "cache_mode_profile": self.profile_cache_mode,
+            "cache_mode_fulltext": self.fulltext_cache_mode,
             "llm_mode": self.llm_mode,
             "llm_mode_label": LLM_MODE_LABEL.get(self.llm_mode, self.llm_mode),
             "llm_live_calls": getattr(self.llm, "live_calls", 0),

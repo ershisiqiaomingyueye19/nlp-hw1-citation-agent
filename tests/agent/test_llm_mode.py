@@ -85,3 +85,29 @@ def test_live_mode_ignores_existing_llm_cache(tmp_path, monkeypatch):
     with pytest.raises(LLMError):  # 端点不可达：说明它确实去请求了，而不是回缓存
         live.chat_json_meta("sys", "user")
     assert live.cache_hits == 0
+
+def test_agent_wires_split_cache_scopes(tmp_path, monkeypatch):
+    """个人信息与全文各走各的口径，且都写进 run_meta 的缓存段。"""
+    from citation_agent.agent.orchestrator import CitationAgent
+
+    monkeypatch.setenv("LLM_API_KEY", "test-key-not-used")
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.invalid/v1")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+
+    agent = CitationAgent(
+        "configs/chenlu.yaml",
+        output_dir=tmp_path / "split",
+        cache_mode="cache-only",
+        cache_mode_profile="network",
+        llm_mode="cache-only",
+    )
+    assert agent.cache_mode == "cache-only"
+    assert agent.profile_cache_mode == "network"
+    assert agent.fulltext_cache_mode == "cache-only"  # 没单独指定 → 跟随总口径
+    assert agent.http.mode_for("profile") == "network"
+    assert agent.http.mode_for("fulltext") == "cache-only"
+    assert agent.http.mode_for(None) == "cache-only"
+    assert agent.resolver.local_only is True
+    meta = agent._cache_meta({})
+    assert meta["cache_mode_profile"] == "network"
+    assert meta["cache_mode_fulltext"] == "cache-only"

@@ -61,6 +61,15 @@ def _source_row(row: dict) -> str:
     )
 
 
+def _group_head(title: str, desc: str) -> str:
+    return (
+        '<div class="grp">'
+        f'<h3>{html.escape(title)}</h3>'
+        f'<p>{html.escape(desc)}</p>'
+        "</div>"
+    )
+
+
 def _radio_row(name: str, value: str, label: str, desc: str, checked: bool) -> str:
     return (
         '<label class="row row-pick">'
@@ -90,10 +99,25 @@ def render_settings_page() -> str:
     total = len(rows)
 
     source_rows = "".join(_source_row(row) for row in rows)
+    def scope_rows(name: str, value: str) -> str:
+        head = _radio_row(
+            name,
+            "",
+            "跟随上面的总口径",
+            "不单独指定时用总口径，跟以前完全一样。",
+            value == "",
+        )
+        return head + "".join(
+            _radio_row(name, mode, label, desc, value == mode)
+            for mode, (label, desc) in CACHE_LABELS.items()
+        )
+
     cache_rows = "".join(
         _radio_row("cache_mode", mode, label, desc, current["cache_mode"] == mode)
         for mode, (label, desc) in CACHE_LABELS.items()
     )
+    fulltext_rows = scope_rows("cache_mode_fulltext", current.get("cache_mode_fulltext", ""))
+    profile_rows = scope_rows("cache_mode_profile", current.get("cache_mode_profile", ""))
     llm_rows = "".join(
         _radio_row("llm_mode", mode, label, desc, current["llm_mode"] == mode)
         for mode, label, desc in LLM_LABELS
@@ -113,6 +137,8 @@ def render_settings_page() -> str:
         {
             "sources": {key: bool(current["sources"].get(key)) for key in ui.SOURCE_KEYS},
             "cache_mode": current["cache_mode"],
+            "cache_mode_fulltext": current.get("cache_mode_fulltext", ""),
+            "cache_mode_profile": current.get("cache_mode_profile", ""),
             "llm_mode": current["llm_mode"],
             "record_video": current.get("record_video", "off"),
         },
@@ -153,8 +179,22 @@ def render_settings_page() -> str:
     {_panel(
         "cache",
         "论文数据怎么取",
-        "四种口径互斥。默认“联网优先”：每次请求真发，失败才用旧缓存兜底并在产物里标注来源。",
-        cache_rows,
+        "总口径与两段细口径分开：总口径管没单独指定的部分；论文全文下载、个人信息获取可以各走各的。"
+        "默认“联网优先”：每次请求真发，失败才用旧缓存兜底并在产物里标注来源。",
+        _group_head("总口径", "没被下面两段单独指定时，全部按这一条走。")
+        + cache_rows
+        + _group_head(
+            "相关论文全文下载",
+            "检索、施引枚举、PDF 全文、引文上下文都在这一段。选“仅用缓存”时先把本地全文库盘一遍，"
+            "盘不到的篇目直接收口成“无全文”，不会逐篇再向接口试探。",
+        )
+        + fulltext_rows
+        + _group_head(
+            "个人信息获取",
+            "作者档案、ORCID/DBLP 发表记录、机构页、头衔名册。只想省全文流量、但仍要核准引用者身份时，"
+            "这里可以单独留成联网优先。",
+        )
+        + profile_rows,
         f'<span class="counter">当前 <b>{html.escape(cache_label)}</b></span>',
     )}
     {_panel(
@@ -239,7 +279,8 @@ function refresh(){{
 }}
 
 document.addEventListener('change', (e) => {{
-  if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=llm_mode], input[name=record_video]')){{ refresh(); }}
+  if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=cache_mode_fulltext],'
+    + ' input[name=cache_mode_profile], input[name=llm_mode], input[name=record_video]')){{ refresh(); }}
 }});
 
 async function post(body){{
@@ -311,6 +352,10 @@ spy();
 .panel>header p{margin:6px 0 0;color:var(--muted);font-size:12.3px;line-height:1.65}
 .counter{font-size:11.8px;color:var(--muted)}
 .counter b{color:var(--ink);font-weight:650}
+.grp{padding:12px 20px 8px;background:#f7f9fc;border-top:1px solid #eef1f4}
+.grp:first-child{border-top:0}
+.grp h3{margin:0;font-size:12.9px;letter-spacing:.01em}
+.grp p{margin:3px 0 0;font-size:11.8px;color:#7b8794;line-height:1.6;max-width:760px}
 .row{display:flex;align-items:flex-start;gap:18px;padding:13px 20px;border-top:1px solid #f0f3f6}
 .row:first-child{border-top:0}
 .row:hover{background:#fafcff}

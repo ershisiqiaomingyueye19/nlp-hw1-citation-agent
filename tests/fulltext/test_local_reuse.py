@@ -117,3 +117,37 @@ def test_tei_resolver_reuses_existing_tei_without_calling_grobid(tmp_path):
     assert Path(result.path).suffix == ".xml"
     # 复用到的 TEI 必须真能被解析出句子，否则等于交了个空文件
     assert load_document(result.path, "src-1").sentences
+
+def test_cache_only_local_miss_is_settled_without_any_request(tmp_path):
+    """cache-only 且本地库里没有：直接收口，一跳都不试。
+
+    旧行为是"本地没有 → 五跳候选地址逐条查缓存"，每篇四五个 URL，几百篇就是
+    上千次磁盘/快照试探，日志刷满 `改用 X 小时前的缓存响应`，时间全花在
+    证明"确实没有"上。这条测试数的是 http 被调了几次：必须是 0。
+    """
+    resolver = TeiResolver(
+        {"per_source_seconds": 5},
+        RecordingHttp(),
+        Budget(limits={}),
+        download_dir=tmp_path,
+        cache_mode="cache-only",
+    )
+    result = resolver.resolve(_source(title="Local Library Has No Copy"))
+    assert result.status == "no_fulltext"
+    assert result.reason_codes == ["cache_only_no_local"]
+    assert result.attempts and result.attempts[0].strategy == "local_library"
+    assert resolver.http.calls == []
+
+
+def test_fulltext_resolver_cache_only_local_miss_is_settled_early(tmp_path):
+    resolver = FulltextResolver(
+        {"per_source_seconds": 5},
+        RecordingHttp(),
+        Budget(limits={}),
+        download_dir=tmp_path,
+        cache_mode="cache-only",
+    )
+    result = resolver.resolve(_source(title="Local Library Has No Copy"))
+    assert result.status == "no_fulltext"
+    assert result.reason_codes == ["cache_only_no_local"]
+    assert resolver.http.calls == []

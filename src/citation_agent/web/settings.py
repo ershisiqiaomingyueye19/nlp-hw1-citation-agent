@@ -46,6 +46,10 @@ def default_settings() -> dict[str, Any]:
         "sources": default_policy(),
         # 默认口径：联网优先，失败才用缓存兜底；判定命中缓存就用。
         "cache_mode": "network",
+        # 两段独立口径：留空 = 跟随 cache_mode。拆开是因为「查作者是谁」和
+        # 「把论文全文拉下来」是两种完全不同的代价，混在一个开关里没法单独省钱。
+        "cache_mode_profile": "",
+        "cache_mode_fulltext": "",
         # 判定口径：缓存只管搜索 API，模型每条都真调，所以默认 live
         "llm_mode": "live",
         # 默认不录像：录像会多占一点 CPU 与磁盘，需要演示时在设置页打开
@@ -70,6 +74,9 @@ def load_settings() -> dict[str, Any]:
                 data["sources"][key] = bool(sources[key])
     if raw.get("cache_mode") in CACHE_MODES:
         data["cache_mode"] = raw["cache_mode"]
+    for key in ("cache_mode_profile", "cache_mode_fulltext"):
+        if raw.get(key) in CACHE_MODES:
+            data[key] = raw[key]
     if raw.get("llm_mode") in LLM_MODES:
         data["llm_mode"] = raw["llm_mode"]
     if raw.get("record_video") in RECORD_MODES:
@@ -91,6 +98,16 @@ def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
         if cache_mode not in CACHE_MODES:
             raise ValueError("取数口径只有四种：network / prefer-cache / cache-only / off")
         current["cache_mode"] = cache_mode
+    for key, label in (
+        ("cache_mode_profile", "个人信息获取"),
+        ("cache_mode_fulltext", "论文全文下载"),
+    ):
+        value = payload.get(key)
+        if value in (None, ""):
+            continue
+        if value not in CACHE_MODES:
+            raise ValueError(f"{label}的口径只有四种：network / prefer-cache / cache-only / off")
+        current[key] = value
     llm_mode = payload.get("llm_mode")
     if llm_mode not in (None, ""):
         if llm_mode not in LLM_MODES:

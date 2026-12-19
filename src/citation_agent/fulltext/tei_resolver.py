@@ -95,8 +95,9 @@ class TeiResolver(FulltextResolver):
         http: HttpClient | None,
         budget: Budget,
         download_dir: str | Path = "data/fulltext",
+        cache_mode: str = "network",
     ) -> None:
-        super().__init__(config, http, budget, download_dir=download_dir)
+        super().__init__(config, http, budget, download_dir=download_dir, cache_mode=cache_mode)
         self.trace_path = self.download_dir / "attempts.jsonl"
         # 轨迹文件是跨运行追加的；带上 run_id 才能在统计时只算本轮，
         # 否则历史运行（含早期手工语料）会混进本次成功率。
@@ -147,6 +148,13 @@ class TeiResolver(FulltextResolver):
         reuse = self.reuse_local(source)
         if reuse is not None:
             result = self._upgrade_to_tei(reuse, source)
+            self._record_trace(source, result, fixture=False)
+            return result
+
+        if self.local_only:
+            # 全文这一路设成 cache-only：本地库里没有就是没有，五跳一跳都不试。
+            # 旧写法会让每篇候选各问四五跳缓存（命中率极低），日志被刷满、时间也白花。
+            result = self.local_miss(source)
             self._record_trace(source, result, fixture=False)
             return result
 
@@ -219,6 +227,7 @@ class TeiResolver(FulltextResolver):
                     max_bytes=max_mb * 1024 * 1024,
                     deadline=deadline,
                     on_live=lambda: self.budget.spend("max_downloads"),
+                    scope="fulltext",
                 )
             except HttpError as exc:
                 reason = "paywall" if exc.status in (401, 402, 403) else "network"

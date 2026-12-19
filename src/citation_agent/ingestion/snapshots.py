@@ -68,7 +68,11 @@ class SnapshotClient:
             else {}
         )
 
-    def _mode(self) -> str:
+    def _mode(self, scope: str | None = None) -> str:
+        """快照层跟随 HTTP 层的分路口径：profile=个人信息，fulltext=论文全文。"""
+        mode_for = getattr(self.http, "mode_for", None)
+        if callable(mode_for):
+            return mode_for(scope)
         return getattr(self.http, "mode", "network")
 
     def _live_allowed(self, url: str) -> bool:
@@ -147,7 +151,7 @@ class SnapshotClient:
             if shared_path != path:
                 save_json(shared_path, record)
 
-    def get(self, url, params=None, *, body=None, plain=False):
+    def get(self, url, params=None, *, body=None, plain=False, scope=None):
         if self.stopped:
             return None
         # 快照键与脱敏规则解耦：键只由原始 URL 决定，脱敏后的 URL 只用于展示与索引。
@@ -163,7 +167,7 @@ class SnapshotClient:
         path = self.cache / f"{key}.json"
         found = None
         # fresh：不复用任何已有快照。network 会复用，报告里看不出这次到底有没有重抓。
-        if self._mode() not in {"off", "fresh"}:
+        if self._mode(scope) not in {"off", "fresh"}:
             for root in roots:
                 for name in (f"{key}.json", f"{legacy_key}.json"):
                     candidate = root / name
@@ -201,7 +205,7 @@ class SnapshotClient:
                     # 只有"联网优先/完全不用缓存"这两种口径才允许补请求。
                     # 之前这里不看口径：cache-only 轮里旧快照是一次 429 就照样补发请求，
                     # 既把"本轮不联网"变成假话，又白等重试退避（实测 59 次退避吞掉 138 秒）。
-                    refetch_allowed = self._mode() in {"network", "off", "fresh"}
+                    refetch_allowed = self._mode(scope) in {"network", "off", "fresh"}
                     if not self.replay and refetch_allowed and record.get("error") in transient:
                         record["resumed_at"] = datetime.now(timezone.utc).isoformat()
                         self._fetch(url, params, body, plain, record)
@@ -210,7 +214,7 @@ class SnapshotClient:
                 if self.budget.remaining("max_searches") <= 0:
                     raise BudgetExceeded("检索预算耗尽")
                 raise FileNotFoundError(f"重放缺少快照 {path.name} {public}")
-            elif self._mode() == "cache-only" and self._live_allowed(url):
+            elif self._mode(scope) == "cache-only" and self._live_allowed(url):
                 # 只有配置里显式放行（本轮为身份核验）才走这里：照样记账、照样写快照，
                 # 下一轮 cache-only 直接复用，不会反复消耗接口。
                 # 额度只在这里扣：命中缓存的身份查询仍记 free，真正发出去的才花配额，
@@ -230,10 +234,14 @@ class SnapshotClient:
                 }
                 self._fetch(url, params, body, plain, record)
                 self._save(key, path, record)
-            elif self._mode() == "cache-only":
+            elif self._mode(scope) == "cache-only":
                 # 仅用缓存口径：没有快照就按"取不到"记一次缺失，不偷偷联网补齐
                 self.misses += 1
-                logger.info("cache-only：没有可用快照，按取不到处理 %s", public[:120])
+                # 逐条 INFO 会在几百个 URL 上刷满日志；前 20 条给人看，之后进 debug。
+                # misses 计数照旧，报告里能数出"这一轮有多少请求因无快照而收口"。
+                (logger.info if self.misses <= 20 else logger.debug)(
+                    "cache-only：没有可用快照，按取不到处理 %s", public[:120]
+                )
                 return None
             else:
                 record = {

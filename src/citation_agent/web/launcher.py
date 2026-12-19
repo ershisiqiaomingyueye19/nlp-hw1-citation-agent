@@ -705,9 +705,15 @@ def render_launcher(default_scholar: dict, runs: list[dict], env: dict | None = 
         if record_mode != "off"
         else ""
     )
+    scope_bits = ""
+    for key, label in (("cache_mode_fulltext", "全文"), ("cache_mode_profile", "个人信息")):
+        value = settings.get(key, "")
+        if value:
+            scope_bits += f'<span>{label} {html.escape(CACHE_LABEL.get(value, value))}</span><em>·</em>'
     pref_html = (
         "<b>本机取数设置</b>"
         f'<span>{html.escape(CACHE_LABEL.get(settings["cache_mode"], "—"))}</span><em>·</em>'
+        f"{scope_bits}"
         f'<span>判定 {html.escape(LLM_LABEL.get(settings["llm_mode"], "—"))}</span><em>·</em>'
         f"{record_html}"
         f"<span>数据源 {len(on)}/{len(SOURCE_LABELS)}</span>"

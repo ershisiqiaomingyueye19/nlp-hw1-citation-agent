@@ -62,13 +62,22 @@ class HttpClient:
         user_agent: str | None = None,
         max_retry_wait: float = 20.0,
         cache_mode: str = "network",
+        scope_modes: dict[str, str] | None = None,
     ) -> None:
         self.cache = cache
         self.mode = normalize_mode(cache_mode)
+        # 分路的缓存口径：同一次运行里，"取作者档案"和"下论文全文"可以各走各的。
+        # 例如 profile=network 只为了补一次身份核验，fulltext=cache-only 表示全文只用本地已有件。
+        # 没在 scope_modes 里写的类别一律跟随 self.mode。
+        self.scope_modes = {
+            key: normalize_mode(value) for key, value in (scope_modes or {}).items() if value
+        }
         # 溯源计数：报告里"哪些数是这次真的抓到的"必须说清楚，不能拿缓存假装联网。
         self.live_requests = 0   # 成功返回的联网响应条数
         self.cache_hits = 0      # 未过期缓存直接顶上的条数（prefer-cache/cache-only）
-        self.stale_hits = 0      # 网络失败或 cache-only 时用过期的上次结果兜底的条数
+        self.stale_hits = 0
+        # 逐条 WARNING 的上限：超过就只记 debug，避免"每篇一条"刷屏
+        self.stale_log_limit = 20      # 网络失败或 cache-only 时用过期的上次结果兜底的条数
         self.cache_misses = 0    # cache-only 下确实没有缓存的条数
         # 身份核验补查白名单：cache-only 一律不联网的原则不变，只有这里列出的
         # 域名（作者档案）在显式开启时允许补一次真实请求，补完照常写进缓存。
@@ -102,6 +111,12 @@ class HttpClient:
         # 溯源计数会被多个抓取线程同时自增：`+=` 不是原子操作，不锁会少记。
         # 用 RLock：_record_stale 自己也会再调一次计数（_bump），普通锁会自锁死。
         self._stat_lock = threading.RLock()
+
+    def mode_for(self, scope: str | None = None) -> str:
+        """某一路径（scope）本轮的实际缓存口径；没单独配就跟随全局。"""
+        if not scope:
+            return self.mode
+        return self.scope_modes.get(scope, self.mode)
 
     def _throttle(self, url: str) -> None:
         host = urlparse(url).netloc
@@ -193,24 +208,36 @@ class HttpClient:
                     "reason": reason[:180],
                 }
             )
-        logger.warning(
+        # 逐条打 WARNING 会把运行日志淹掉（几百篇、每篇四五跳）。这里只对前若干条
+        # 开口，之后降到 debug：计数（stale_hits）与 fallbacks 明细一条不丢，
+        # 报告里能数出到底兜底了多少次，日志也不至于看不出别的东西。
+        quiet = "cache-only" in reason or self.stale_hits > self.stale_log_limit
+        log = logger.debug if quiet else logger.warning
+        log(
             "改用 %.1f 小时前的缓存响应（%s）：%s", age / 3600, reason[:60], redact_secrets(url)
         )
 
-    def _cache_hit(self, namespace: str, url: str, params: dict[str, Any] | None) -> Any | None:
+    def _cache_hit(
+        self,
+        namespace: str,
+        url: str,
+        params: dict[str, Any] | None,
+        mode: str | None = None,
+    ) -> Any | None:
         """按当前模式读缓存。返回 None 表示"该去联网"。"""
-        if self.cache is None or self.mode == "off":
+        mode = mode or self.mode
+        if self.cache is None or mode == "off":
             return None
         # 先按"没命中缓存"记，命中分支再翻过来：调用方据此判断这次有没有真发请求
         self.last_was_cached = False
         key = self._cache_key(namespace, url, params)
-        if self.mode in ("prefer-cache", "cache-only"):
+        if mode in ("prefer-cache", "cache-only"):
             fresh = self.cache.read(key)
             if fresh is not None:
                 self._bump("cache_hits")
                 self.last_was_cached = True
                 return fresh[0]
-        if self.mode == "cache-only":
+        if mode == "cache-only":
             stale = self.cache.read(key, allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[1], "cache-only 模式")
@@ -254,10 +281,16 @@ class HttpClient:
         return False
 
     def _network_fallback(
-        self, namespace: str, url: str, params: dict[str, Any] | None, error: Exception
+        self,
+        namespace: str,
+        url: str,
+        params: dict[str, Any] | None,
+        error: Exception,
+        mode: str | None = None,
     ) -> Any:
         """network 模式下请求失败：有上次的结果就顶上，没有就把原错误抛回去。"""
-        if self.cache is not None and self.mode in ("network", "fresh"):
+        mode = mode or self.mode
+        if self.cache is not None and mode in ("network", "fresh"):
             stale = self.cache.read(self._cache_key(namespace, url, params), allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[1], f"网络失败：{error}")
@@ -269,6 +302,7 @@ class HttpClient:
         """给 run_meta / cache_usage.json 的溯源快照。"""
         return {
             "mode": self.mode,
+            "scope_modes": dict(self.scope_modes),
             "live_requests": self.live_requests,
             "cache_hits": self.cache_hits,
             "stale_fallbacks": self.stale_hits,
@@ -283,13 +317,15 @@ class HttpClient:
         headers: dict[str, str] | None = None,
         cache_ttl: int | None = None,
         max_retries: int | None = None,
+        scope: str | None = None,
     ) -> Any:
         """取 JSON。四种模式的差别只在这里：先读缓存还是先联网、失败要不要兜底。
 
-        `cache_ttl` 参数保留只为兼容旧调用点：TTL 由 DiskCache 统一持有，
-        逐个调用点各传一个值会让"这条缓存到底多旧算过期"变成没法解释的事。
+        `scope` 用来走分路口径（profile = 作者档案 / 个人信息，fulltext = 论文全文）。
+        没配置分路时与全局一致。
         """
-        cached = self._cache_hit("http", url, params)
+        mode = self.mode_for(scope)
+        cached = self._cache_hit("http", url, params, mode)
         if cached is not None:
             return cached
         try:
@@ -297,10 +333,10 @@ class HttpClient:
                 "GET", url, params=params, headers=headers, max_retries=max_retries
             )
         except HttpError as exc:
-            return self._network_fallback("http", url, params, exc)
+            return self._network_fallback("http", url, params, exc, mode)
         data = response.json()
         self._bump("live_requests")
-        if self.cache is not None and self.mode != "off":
+        if self.cache is not None and mode != "off":
             self.cache.set(self._cache_key("http", url, params), data)
         return data
 
@@ -310,6 +346,7 @@ class HttpClient:
         headers: dict[str, str] | None = None,
         params: dict[str, Any] | None = None,
         max_retries: int | None = None,
+        scope: str | None = None,
     ) -> str:
         """取纯文本/HTML（如 ACL Fellow 名单页）。
 
@@ -317,7 +354,7 @@ class HttpClient:
         头衔名册一次能查几十个人的身份，网络抖动时用上次抓到的名单比整轮降级划算，
         但用过的每一次都会记进 fallbacks，报告里不会假装是这次抓的。
         """
-        cached = self._cache_hit("text", url, params)
+        cached = self._cache_hit("text", url, params, self.mode_for(scope))
         if cached is not None:
             return str(cached.get("text", "") if isinstance(cached, dict) else cached)
         try:
@@ -325,32 +362,33 @@ class HttpClient:
                 "GET", url, params=params, headers=headers, max_retries=max_retries
             )
         except HttpError as exc:
-            stale = self._network_fallback("text", url, params, exc)
+            stale = self._network_fallback("text", url, params, exc, self.mode_for(scope))
             return str(stale.get("text", "") if isinstance(stale, dict) else stale)
         response.encoding = response.encoding or "utf-8"
         text = response.text
         self._bump("live_requests")
-        if self.cache is not None and self.mode != "off":
+        if self.cache is not None and self.mode_for(scope) != "off":
             self.cache.set(self._cache_key("text", url, params), {"text": text})
         return text
 
-    def _bytes_hit(self, url: str) -> tuple[bytes, str] | None:
+    def _bytes_hit(self, url: str, mode: str | None = None) -> tuple[bytes, str] | None:
         """PDF 字节的缓存读取。返回 None 表示"该真去下载"。
 
         旧版 get_bytes 一个字节都不读缓存：cache-only 模式下它照样把 160 篇
         PDF 全部联网下了一遍，模式名与实际行为不符。现在和 JSON 同一套四模式。
         """
-        if self.cache is None or self.mode == "off":
+        mode = mode or self.mode
+        if self.cache is None or mode == "off":
             return None
         key = self._cache_key("pdf", url, None)
-        if self.mode in ("prefer-cache", "cache-only"):
+        if mode in ("prefer-cache", "cache-only"):
             hit = self.cache.read_blob(key)
             if hit is not None:
                 self._bump("cache_hits")
                 self.last_was_cached = True
                 logger.debug("PDF 缓存命中: %s", redact_secrets(url))
                 return hit[0], hit[1]
-        if self.mode == "cache-only":
+        if mode == "cache-only":
             stale = self.cache.read_blob(key, allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[2], "cache-only 模式（PDF）")
@@ -367,6 +405,7 @@ class HttpClient:
         max_bytes: int = 80 * 1024 * 1024,
         deadline: float | None = None,
         on_live: Callable[[], None] | None = None,
+        scope: str | None = None,
     ) -> tuple[bytes, str]:
         """流式下载并设三道硬闸：体积上限、总耗时上限、停滞检测。
 
@@ -379,7 +418,8 @@ class HttpClient:
         缓存命中的 PDF 不会吃掉额度（旧写法在调用前就 spend，缓存复用也会超额）。
         """
         self.last_was_cached = False
-        cached = self._bytes_hit(url)
+        mode = self.mode_for(scope)
+        cached = self._bytes_hit(url, mode)
         if cached is not None:
             return cached
         if on_live is not None:

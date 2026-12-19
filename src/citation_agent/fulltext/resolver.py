@@ -82,12 +82,27 @@ class FulltextResolver:
         http: HttpClient | None,
         budget: Budget,
         download_dir: str | Path = "data/fulltext",
+        cache_mode: str = "network",
     ) -> None:
         self.config = config
         self.http = http
         self.budget = budget
         self.download_dir = Path(download_dir)
         self.download_dir.mkdir(parents=True, exist_ok=True)
+        # 全文这一路的缓存口径（与"个人信息获取"分开配）。
+        # cache-only 时整条五跳可以直接跳过：本地库里没有这篇，就不该再逐跳去问缓存，
+        # 几百篇各问四五跳只是把磁盘查一遍再把异常吞掉，白耗时间还刷满日志。
+        self.cache_mode = cache_mode
+        self.local_only = cache_mode == "cache-only"
+
+    def local_miss(self, source: CitationSource) -> FulltextResult:
+        """cache-only 且本地库没有这篇：直接收口，不逐跳试探。"""
+        return FulltextResult(
+            source_id=source.source_id,
+            status="no_fulltext",
+            attempts=[FetchAttempt("local_library", "", "skipped", "cache_only:local_miss")],
+            reason_codes=["cache_only_no_local"],
+        )
 
     def reuse_local(self, source: CitationSource) -> FulltextResult | None:
         """上一次运行已经把这篇下到 data/fulltext、且文首标题对得上，就直接复用。
@@ -140,6 +155,8 @@ class FulltextResolver:
         reuse = self.reuse_local(source)
         if reuse is not None:
             return reuse
+        if self.local_only:
+            return self.local_miss(source)
 
         max_mb = int(self.config.get("max_bytes_mb", 80) or 80)
         # 单篇来源的总时限：五跳里只要有一跳是慢站，逐跳各给 120s 会让一篇吃掉十分钟，
@@ -174,6 +191,7 @@ class FulltextResolver:
                     # 只有真去联网的那一跳才计下载预算：命中 PDF 缓存不该吃掉额度，
                     # 否则缓存口径下"复用本地文件"反而把预算耗光（2026-12-17 实测 160 次全是缓存命中也照样超额）。
                     on_live=lambda: self.budget.spend("max_downloads"),
+                    scope="fulltext",
                 )
             except HttpError as exc:
                 reason = "paywall" if exc.status in (401, 402, 403) else "network"

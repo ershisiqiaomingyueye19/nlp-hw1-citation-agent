@@ -69,6 +69,7 @@ class SemanticScholarClient:
             f"{S2_BASE}/author/{author_id}/papers",
             params={"limit": limit, "fields": S2_PAPER_FIELDS},
             headers=self.headers,
+            scope="profile",
         )
         return [self._to_paper(item) for item in data.get("data", [])]
 
@@ -104,6 +105,7 @@ class SemanticScholarClient:
                 "fields": "name,affiliations,externalIds,paperCount,hIndex,citationCount",
             },
             headers=self.headers,
+            scope="profile",
         )
         results = data.get("data") or []
         if not results:
@@ -119,6 +121,7 @@ class SemanticScholarClient:
                 "fields": "name,affiliations,externalIds,paperCount,hIndex,citationCount",
             },
             headers=self.headers,
+            scope="profile",
         )
         if not data or not data.get("name"):
             raise LookupError(f"S2 未找到作者 ID: {author_id}")
@@ -245,11 +248,11 @@ class OpenAlexClient:
         self.consecutive_429 = 0
         self.exhausted = False
 
-    def _get(self, url: str, params: dict[str, Any]) -> Any:
+    def _get(self, url: str, params: dict[str, Any], scope: str | None = None) -> Any:
         if self.exhausted:
             raise LookupError("OpenAlex 本轮额度已耗尽，已停用该源")
         try:
-            data = self.http.get_json(url, params=params)
+            data = self.http.get_json(url, params=params, scope=scope)
         except Exception as exc:  # 429 由 HTTP 层抛上来，这里只负责熔断与降级
             code = getattr(getattr(exc, "response", None), "status_code", None)
             if code == 429:
@@ -314,7 +317,8 @@ class OpenAlexClient:
         """
         spend_call(self.budget, self.http, "max_identity_calls")
         params: dict[str, Any] = {"filter": f"display_name.search:{name}", "per-page": 1}
-        data = self._get(f"{OPENALEX_BASE}/authors", self._auth(params))
+        # 作者档案属「个人信息获取」，单独的分路口径
+        data = self._get(f"{OPENALEX_BASE}/authors", self._auth(params), scope="profile")
         results = data.get("results") or []
         if not results:
             raise LookupError(f"OpenAlex 未找到作者: {name}")
@@ -331,7 +335,7 @@ class OpenAlexClient:
             raise LookupError("OpenAlex author id 为空")
         # spend_call 在这里只做"缓存命中记 free"的一笔账；真实请求的扣费在下面补。
         spend_call(self.budget, self.http, "max_identity_calls")
-        data = self._get(f"{OPENALEX_BASE}/authors/{bare}", self._auth({}))
+        data = self._get(f"{OPENALEX_BASE}/authors/{bare}", self._auth({}), scope="profile")
         if not getattr(self.http, "last_was_cached", True):
             self.http.identity_live_requests = (
                 int(getattr(self.http, "identity_live_requests", 0)) + 1

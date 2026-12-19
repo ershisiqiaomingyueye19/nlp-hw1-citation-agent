@@ -260,7 +260,8 @@ def _fetch_json_with_retry(
     last: Exception | None = None
     for i in range(attempts):
         try:
-            return http.get_json(url, params=params, headers=headers)
+            # 头衔名册是身份核验材料，归「个人信息获取」这一路
+            return http.get_json(url, params=params, headers=headers, scope="profile")
         except Exception as exc:  # noqa: BLE001 - 由下面的状态判断决定是否重试
             last = exc
             status = getattr(exc, "status", None) or getattr(exc, "status_code", None)
@@ -311,6 +312,7 @@ def fetch_registry_sources(
                         "Accept": "text/html,application/xhtml+xml",
                         "User-Agent": "Mozilla/5.0 (compatible; citation-agent/0.1)",
                     },
+                    scope="profile",
                 )
                 got = parse_acl_fellows_html(markup, url)
             elif parser == "wikidata_awards":
@@ -344,7 +346,7 @@ def fetch_registry_sources(
                 if failed_awards and not per_award:
                     entry["status"] = "failed"
             else:
-                payload = http.get_json(url)
+                payload = http.get_json(url, scope="profile")
                 got = payload.get("people", []) if isinstance(payload, dict) else payload
                 got = list(got or [])
         except Exception as exc:  # noqa: BLE001 - 名单抓取失败不阻塞主流程

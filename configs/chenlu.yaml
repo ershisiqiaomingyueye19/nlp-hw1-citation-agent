@@ -50,6 +50,11 @@ http:
   #   off           不读不写缓存，纯联网
   # 作业要求"真实运行结果"，所以这里保持 network，别为了跑得快改成 cache-only。
   cache_mode: network
+  # 两段细口径：留空即跟随 cache_mode。只省全文流量就写
+  # cache_mode_fulltext: cache-only；只断全文、仍要核准作者身份就写
+  # cache_mode_profile: network。
+  cache_mode_profile: ""
+  cache_mode_fulltext: ""
   # 缓存有效期（秒）。network 模式下过期不影响联网，只影响 prefer-cache 的命中判定。
   cache_ttl: 86400
 

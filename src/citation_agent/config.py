@@ -49,6 +49,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # 作业要求"真实运行结果"，所以默认必须是 network；其余模式会写进 run_meta
         # 与报告"运行时局限"，不会被当成一次真实抓取。
         "cache_mode": env_value("CACHE_MODE", "network"),
+        # 分路口径：留空表示跟随 cache_mode。两路各自独立，
+        #   cache_mode_profile  = 个人信息获取（学者/引用者的作者档案、ORCID、机构、头衔名册）
+        #   cache_mode_fulltext = 相关论文全文下载（PDF/HTML 取全文，以及 PDF 字节缓存）
+        # 典型用法：--cache-mode cache-only --cache-mode-profile network
+        # 表示"全文一点不联网，只补一次作者档案"；反过来也能成立。
+        "cache_mode_profile": env_value("CACHE_MODE_PROFILE", ""),
+        "cache_mode_fulltext": env_value("CACHE_MODE_FULLTEXT", ""),
     },
     "budget": {
         "max_searches": 200,

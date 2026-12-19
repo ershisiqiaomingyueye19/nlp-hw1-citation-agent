@@ -203,6 +203,14 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
     if cache_mode and cache_mode != "network":
         # network 是默认值，不传参数即可；其余模式显式写进命令行，日志里能看到
         args += ["--cache-mode", cache_mode]
+    # 两段细口径：留空就是跟随总口径，不写参数；写了就单独覆盖这一段
+    for key, flag in (
+        ("cache_mode_profile", "--cache-mode-profile"),
+        ("cache_mode_fulltext", "--cache-mode-fulltext"),
+    ):
+        scope_mode = str(payload.get(key) or "").strip() or settings.get(key, "")
+        if scope_mode:
+            args += [flag, scope_mode]
     llm_mode = str(payload.get("llm_mode") or "").strip() or settings["llm_mode"]
     if llm_mode and llm_mode != "auto":
         args += ["--llm-mode", llm_mode]
@@ -283,6 +291,13 @@ def _validate_payload(payload: dict) -> str:
     cache_mode = payload.get("cache_mode")
     if cache_mode not in (None, "", "network", "fresh", "prefer-cache", "cache-only", "off"):
         return "数据抓取方式只有五种：network / fresh / prefer-cache / cache-only / off"
+    for key, label in (
+        ("cache_mode_profile", "个人信息获取"),
+        ("cache_mode_fulltext", "论文全文下载"),
+    ):
+        value = payload.get(key)
+        if value not in (None, "", "network", "fresh", "prefer-cache", "cache-only", "off"):
+            return f"{label}的抓取方式只有五种：network / fresh / prefer-cache / cache-only / off"
     llm_mode = payload.get("llm_mode")
     if llm_mode not in (None, "", "auto", "live", "cache-only"):
         return "判定调用口径只有三种：auto / live / cache-only"
