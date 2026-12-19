@@ -178,20 +178,13 @@ class LLMClient:
         return f"llm_{digest}"
 
     def _cached_get(self, key: str) -> dict[str, Any] | None:
-        if self._cache is None:
-            return None
-        try:
-            return self._cache.get(key)
-        except (OSError, ValueError, TypeError, json.JSONDecodeError):
-            return None
+        # 判定/打分是模型对网络材料的解读，不是网络材料本身，因此一律不落缓存、
+        # 也不读历史判定（2026-12-20 用户口径：缓存只存从网络取回的真实响应与全文）。
+        return None
 
     def _cached_set(self, key: str, value: dict[str, Any]) -> None:
-        if self._cache is None:
-            return
-        try:
-            self._cache.set(key, value)
-        except OSError:
-            logger.debug("LLM 缓存写入失败（不影响运行）")
+        # 同上：模型判定结果不写缓存，避免下一轮把"上次的判断"当成"这次读过"。
+        return
 
     def chat_json(
         self,

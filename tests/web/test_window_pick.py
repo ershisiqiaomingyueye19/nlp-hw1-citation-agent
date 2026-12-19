@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import pytest
 from PIL import Image
 
 from citation_agent.recording import window_grab

@@ -488,7 +488,6 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
     from .report.publish import load_eval_reports
     from .report.render.html import markdown_to_html
     from .report.render.markdown import render_report, runtime_limitations
-    from .schemas import DecisionRecord
 
     cfg = load_config(config_path)
     project_root = Path(config_path).resolve().parent.parent

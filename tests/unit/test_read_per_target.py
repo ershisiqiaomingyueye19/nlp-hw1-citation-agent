@@ -78,7 +78,8 @@ def test_settings_rejects_out_of_range_cap(tmp_path, monkeypatch):
 
 
 def test_command_carries_cap_when_positive(tmp_path, monkeypatch):
-    from citation_agent.web import forms, settings as ui, state
+    from citation_agent.web import forms, state
+    from citation_agent.web import settings as ui
 
     monkeypatch.setattr(ui.state, "DATA_ROOT", tmp_path)
     monkeypatch.setattr(state, "OUTPUT_ROOT", tmp_path / "outputs")

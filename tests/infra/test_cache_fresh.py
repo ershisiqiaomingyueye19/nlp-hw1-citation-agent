@@ -75,12 +75,19 @@ def test_fresh_ignores_existing_snapshot(tmp_path):
     warm.get("https://api.example.org/x", {"q": "1"})
     assert warm_http.live == 1
 
-    # network：第二次直接复用，不再发请求
+    # network：每次都真发请求，不再拿上一轮响应顶替（2026-12-20 起的口径）
     again_http = _Http("network")
     again = SnapshotClient(again_http, _Budget(), cache=cache, shared=shared)
     again.get("https://api.example.org/x", {"q": "1"})
-    assert again_http.live == 0
-    assert again.reused == 1
+    assert again_http.live == 1
+    assert again.reused == 0
+
+    # prefer-cache：命中已有快照就不发请求，复用的计入 reused
+    prefer_http = _Http("prefer-cache")
+    prefer = SnapshotClient(prefer_http, _Budget(), cache=cache, shared=shared)
+    prefer.get("https://api.example.org/x", {"q": "1"})
+    assert prefer_http.live == 0
+    assert prefer.reused == 1
 
     # fresh：同样的请求必须重新发出去
     fresh_http = _Http("fresh")

@@ -64,7 +64,7 @@ def test_agent_wires_llm_mode_independently_from_cache_mode(tmp_path, monkeypatc
 
 
 def test_live_mode_ignores_existing_llm_cache(tmp_path, monkeypatch):
-    """live 口径下同一段提示词不能直接吃缓存：否则"模型真的调了"就是假话。"""
+    """判定不缓存：缓存里预置的旧判定不得被采用，也不会被写回。"""
     from citation_agent.agent.llm import LLMClient, LLMError
     from citation_agent.utils.cache import DiskCache
 
@@ -75,14 +75,19 @@ def test_live_mode_ignores_existing_llm_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "test-model")
 
     seed = LLMClient(cache=cache, max_retries=0, timeout=1)
-    cache.set(seed._cache_key("sys", "user"), {"label": "背景提及"})
+    key = seed._cache_key("sys", "user")
+    cache.set(key, {"label": "背景提及"})
 
     auto = LLMClient(cache=cache, max_retries=0, timeout=1)
-    assert auto.chat_json_meta("sys", "user") == ({"label": "背景提及"}, True)
-    assert auto.cache_hits == 1 and auto.live_calls == 0
+    with pytest.raises(LLMError):  # 端点不可达 → 说明它确实去请求了，而不是回缓存
+        auto.chat_json_meta("sys", "user")
+    assert auto.cache_hits == 0
+    # 预置的那条仍在原地，但不参与任何判定；客户端也不会往里写新判定
+    assert cache.get(key) == {"label": "背景提及"}
+    assert cache.get(auto._cache_key("sys2", "user2")) is None
 
     live = LLMClient(cache=cache, max_retries=0, timeout=1, bypass_cache=True)
-    with pytest.raises(LLMError):  # 端点不可达：说明它确实去请求了，而不是回缓存
+    with pytest.raises(LLMError):
         live.chat_json_meta("sys", "user")
     assert live.cache_hits == 0
 

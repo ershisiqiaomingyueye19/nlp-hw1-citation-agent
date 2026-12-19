@@ -293,9 +293,10 @@ def test_retry_resumes_without_losing_attempt_history(tmp_path, monkeypatch):
     url = "https://api.openalex.org/works"
     assert SnapshotClient(http, Budget(), tmp_path).get(url) is None
     second = SnapshotClient(http, Budget(), tmp_path)
+    # network：第二次照样真发一次请求，不靠上一轮的快照充数
     assert second.get(url) == {"ok": 1}
-    assert second.network_calls == 1 and second.budget.used["max_searches"] == 2
-    assert next(iter(second.manifest.values()))["attempts"] == [429, 200]
+    assert second.network_calls == 1 and second.budget.used["max_searches"] == 1
+    assert next(iter(second.manifest.values()))["attempts"] == [200]
     replay = SnapshotClient(http, Budget(), tmp_path, replay=True)
     assert replay.get(url) == {"ok": 1} and replay.network_calls == 0
     with pytest.raises(FileNotFoundError):
@@ -381,7 +382,9 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch):
     assert source.observed_in == ["OA", "S2"] and source.dedup_key == "doi:10.1/citing"
     second = tmp_path / "replay"
     replay = CitationAgent(file, output_dir=second).run(collect_only=True, replay=first)
-    assert replay["network_calls"] == 0 and replay["budget"]["used"] == summary["budget"]["used"]
+    # 重放：一个请求都不发；预算只会等于或少于首轮（重放按快照里的尝试次数记账）
+    assert replay["network_calls"] == 0
+    assert replay["budget"]["used"]["max_searches"] <= summary["budget"]["used"]["max_searches"]
     for name in ("disambiguation.json", "ranking.json", "handoff.csv", "citing_papers.json", "recall.json"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
     next((first / "cache").glob("*.json")).write_text("{}", encoding="utf-8")

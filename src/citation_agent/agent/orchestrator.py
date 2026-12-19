@@ -245,11 +245,8 @@ class CitationAgent:
         # demo 语料是管线自检，不调用 LLM：否则 .env 里配了 key 之后，
         # 一次网络抖动就会把 120 秒的墙钟预算耗在连接超时上（曾出现 5 条证据掉成 1 条）。
         # off 模式下 LLM 回复也不进缓存，否则"不用任何缓存"就只对 HTTP 生效、名不副实
-        self.llm_cache = (
-            None
-            if self.cache_mode == "off"
-            else DiskCache(self.config.cache_dir, ttl=int(self.config.get("http.cache_ttl", 86400)))
-        )
+        # 判定结果不进任何缓存：缓存目录只放网络响应、下载的全文与解析出的正文。
+        self.llm_cache = None
         self.llm = LLMClient(
                 base_url=self.config.get("llm.base_url"),
                 model=self.config.get("llm.model"),

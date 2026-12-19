@@ -154,9 +154,14 @@ class FulltextResolver:
                 attempts=[FetchAttempt("fixture", fixture_path, "success")],
             )
 
-        reuse = self.reuse_local(source)
-        if reuse is not None:
-            return reuse
+        # 口径决定先后：缓存优先（cache-only / prefer-cache）先翻本地库；
+        # network / fresh 则先联网取，五跳全失败才回落到本地已有全文，
+        # 这样"优先联网、失败再用缓存"才名副其实（2026-12-20 实跑发现先查本地就等于缓存优先）。
+        cache_first = self.cache_mode in ("cache-only", "prefer-cache")
+        if cache_first:
+            reuse = self.reuse_local(source)
+            if reuse is not None:
+                return reuse
         if self.local_only:
             return self.local_miss(source)
 
@@ -217,6 +222,16 @@ class FulltextResolver:
                 attempts=attempts,
                 path=str(target),
             )
+
+        # 联网几跳全没取到：只有在"联网优先"口径下才回头用本地库的旧件兜底，
+        # 并把它记成 fallback，报告里能区分"本次真下载"与"本地库兜底"。
+        if not cache_first:
+            reuse = self.reuse_local(source)
+            if reuse is not None:
+                reuse.attempts = reuse.attempts + [
+                    FetchAttempt("local_library", reuse.path or "", "success", "fallback:local_cache")
+                ] + attempts
+                return reuse
 
         reasons = [a.reason for a in attempts if a.reason]
         return FulltextResult(

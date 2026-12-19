@@ -166,8 +166,12 @@ class SnapshotClient:
         roots = [self.cache] + ([self.shared] if self.shared is not None else [])
         path = self.cache / f"{key}.json"
         found = None
-        # fresh：不复用任何已有快照。network 会复用，报告里看不出这次到底有没有重抓。
-        if self._mode(scope) not in {"off", "fresh"}:
+        mode = self._mode(scope)
+        # 只有 prefer-cache / cache-only 才"先吃旧快照"；network 一律先发请求，
+        # 真失败才回落到旧快照（2026-12-20：原来 network 也复用快照，于是"联网优先"
+        # 的轮次整段召回都读的是上一轮响应，报告却写着联网，口径是假的）。
+        # fresh / off：不复用任何已有快照。
+        if mode not in {"off", "fresh"}:
             for root in roots:
                 for name in (f"{key}.json", f"{legacy_key}.json"):
                     candidate = root / name
@@ -180,7 +184,8 @@ class SnapshotClient:
             path = found
         try:
             self.budget.check_wall_clock()
-            if found is not None:
+            # 重放（--replay）本来就是"只读快照、一个请求都不发"，不受联网口径影响。
+            if found is not None and (self.replay or mode in {"prefer-cache", "cache-only"}):
                 self.reused += 1
                 payload = path.read_bytes()
                 if self.expected and self.expected.get(path.name) != hashlib.sha256(payload).hexdigest():
@@ -251,7 +256,23 @@ class SnapshotClient:
                     "time": datetime.now(timezone.utc).isoformat(),
                 }
                 self._fetch(url, params, body, plain, record)
-                self._save(key, path, record)
+                # 联网优先口径：这次确实发了请求；只有真失败（429／超时／连不上）
+                # 才回落到上一轮同一请求的快照，并留痕，报告里能数出"多少条是兜底来的"。
+                if mode == "network" and record.get("error") and found is not None:
+                    stale = json.loads(found.read_bytes())
+                    if redact_secrets(stale.get("url", "")) == public and stale.get("data") is not None:
+                        stale["fallback_from"] = "stale_snapshot"
+                        stale["live_error"] = record.get("error")
+                        record = stale
+                        path = found
+                        self.reused += 1
+                        logger.info(
+                            "联网失败，回落到旧快照 %s（%s）", public[:100], record.get("live_error")
+                        )
+                    else:
+                        self._save(key, path, record)
+                else:
+                    self._save(key, path, record)
         except BudgetExceeded as exc:
             self.stopped = str(exc)
             return None
