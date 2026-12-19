@@ -127,6 +127,77 @@ def _even(image):
     return arr[: h - (h % 2), : w - (w % 2)]
 
 
+def _pick_body_indices(body: int, want_body: int) -> list[int]:
+    """把 `want_body` 帧均匀铺在 `body` 帧上，保证取到的帧数正好是 `want_body`。
+
+    以前用 `index % stride` 抽帧，帧数只能是 `ceil(body/stride)`，整数 stride 使得
+    目标 300 秒的副本实际只有 286 秒，差出来的十几秒白丢。改成按比例定位：取第
+    `round(i*(body-1)/(want_body-1))` 帧，首末两帧都在，总数正好够。
+    """
+    if body <= 0:
+        return []
+    if want_body >= body:
+        return list(range(body))
+    if want_body == 1:
+        return [0]
+    step = (body - 1) / (want_body - 1)
+    return sorted({int(round(i * step)) for i in range(want_body)})
+
+
+def write_timelapse_copy(
+    src: Path,
+    out: Path,
+    *,
+    fps: float,
+    body_frames: int,
+    total_frames: int,
+    want_body: int,
+) -> dict[str, Any]:
+    """从已封口的原片重编码一份定长副本：过程等距抽帧，片尾整段原速保留。
+
+    只抽帧、不重排时间戳、不插重复帧，副本里每一帧都是原片里真实录到的一帧，
+    所以能跟原片逐帧对上。
+    """
+    import imageio.v2 as imageio
+
+    body = max(0, int(body_frames))
+    total = max(body, int(total_frames))
+    picks = _pick_body_indices(body, max(1, int(want_body)))
+    keep = set(picks)
+    written = body_kept = tail_kept = 0
+    reader = imageio.get_reader(str(src))
+    writer = imageio.get_writer(
+        str(out),
+        fps=float(fps),
+        codec="libx264",
+        quality=8,
+        macro_block_size=1,
+        ffmpeg_log_level="error",
+        output_params=["-pix_fmt", "yuv420p"],
+    )
+    try:
+        for index, data in enumerate(reader):
+            if index < body:
+                if index not in keep:
+                    continue
+                body_kept += 1
+            else:
+                tail_kept += 1
+            writer.append_data(data)
+            written += 1
+    finally:
+        writer.close()
+        reader.close()
+    stride = round(body / len(picks), 1) if picks else 1.0
+    return {
+        "written": written,
+        "body_kept": body_kept,
+        "tail_kept": tail_kept,
+        "stride": stride,
+        "total_frames": total,
+    }
+
+
 class RunRecorder(threading.Thread):
     def __init__(
         self,
@@ -640,38 +711,17 @@ class RunRecorder(threading.Thread):
         body = self._body_frames or self.frames
         tail = max(0, self.frames - body)
         want_body = max(1, want - tail)
-        # 向上取整：宁可短一点，也不要压完比目标还长（差半秒就白设了）
-        stride = max(1, math.ceil(body / want_body))
-        if stride <= 1 and tail == 0:
+        if body <= want_body and tail == 0:
             self.notes.append(
                 f"原片 {self.frames} 帧已不超 {self.target_seconds:g} 秒，未另存定长副本"
             )
             return
         out = src.with_name(f"{src.stem}_{int(round(self.target_seconds))}s{src.suffix}")
-        written = 0
         try:
-            import imageio.v2 as imageio
-
-            reader = imageio.get_reader(str(src))
-            writer = imageio.get_writer(
-                str(out),
-                fps=float(self.fps),
-                codec="libx264",
-                quality=8,
-                macro_block_size=1,
-                ffmpeg_log_level="error",
-                output_params=["-pix_fmt", "yuv420p"],
+            info = write_timelapse_copy(
+                src, out, fps=float(self.fps), body_frames=body,
+                total_frames=self.frames, want_body=want_body,
             )
-            try:
-                for index, data in enumerate(reader):
-                    # 片尾整段保留；过程按 stride 抽帧
-                    if index < body and index % stride:
-                        continue
-                    writer.append_data(data)
-                    written += 1
-            finally:
-                writer.close()
-                reader.close()
         except Exception as exc:  # noqa: BLE001 - 副本失败不该动原片
             self.notes.append(f"定长副本未生成（{type(exc).__name__}: {str(exc)[:100]}）")
             if out.is_file():
@@ -683,18 +733,19 @@ class RunRecorder(threading.Thread):
         self.timelapse = {
             "path": str(out),
             "bytes": out.stat().st_size if out.is_file() else 0,
-            "frames": written,
-            "seconds": round(written / self.fps, 1),
+            "frames": info["written"],
+            "seconds": round(info["written"] / self.fps, 1),
             "target_seconds": round(self.target_seconds, 1),
-            "stride": stride,
+            "stride": info["stride"],
             "source_frames": self.frames,
             "body_frames": body,
-            "body_kept": written - tail if written >= tail else 0,
-            "tail_kept": min(tail, written),
+            "body_kept": info["body_kept"],
+            "tail_kept": info["tail_kept"],
         }
         self.notes.append(
-            f"定长副本：{written} 帧 / {self.timelapse['seconds']:g} 秒"
-            f"（过程每 {stride} 帧取 1，片尾 {self.timelapse['tail_kept']} 帧原速保留）→ {out.name}"
+            f"定长副本：{info['written']} 帧 / {self.timelapse['seconds']:g} 秒"
+            f"（过程等距取 {info['body_kept']} 帧，约每 {info['stride']} 帧取 1；"
+            f"片尾 {info['tail_kept']} 帧原速保留）→ {out.name}"
         )
 
     def _watch_motion(self, frame) -> None:
