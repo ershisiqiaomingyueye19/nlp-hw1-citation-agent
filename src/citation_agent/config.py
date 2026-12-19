@@ -122,6 +122,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "parallel_window": 6,
     },
     "retrieval": {
+        # 每篇代表作最多读多少篇施引文献全文（0 = 不限，交给 budget.max_downloads 与收口规则）。
+        # 施引池里排在前面的几十篇之后基本都是点名式背景引用，读多了只花时间不增证据；
+        # 设成 20 这类值可让"4 篇代表作各读 20 篇"成为可控口径，而不是被总预算恰好截断。
+        "max_per_target": 0,
         # 下载前列出高声望引用者（头衔名册/高 h-index/priority_citers）的开关与配额
         "prestige_enabled": True,
         "high_prestige_quota": 8,

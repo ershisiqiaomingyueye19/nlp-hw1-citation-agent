@@ -258,6 +258,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
             _probe_sources()
     if args.allow_heuristic:
         agent.config.set("judgment.allow_heuristic", True)
+    per_target = getattr(args, "read_per_target", None)
+    if per_target is not None:
+        # 命令行 > 配置：这一轮只改读取额度，不动检索与判定参数
+        agent.config.set("retrieval.max_per_target", max(0, int(per_target)))
     _apply_selection_overrides(agent, args)
     profile = agent.config.get("scholar", {})
     print(f"目标学者：{profile.get('name', '')}（{profile.get('affiliation', '未填机构')}）", file=sys.stderr)
@@ -1001,6 +1005,13 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         default=None,
         help="配合 --repr-mode：score 填分数门槛（默认 6.0），rank 填前 N 名（默认 5），band 忽略",
+    )
+    run_parser.add_argument(
+        "--read-per-target",
+        type=int,
+        default=None,
+        metavar="N",
+        help="每篇代表作最多读多少篇施引文献全文（0 = 不限，只看总下载预算；默认取配置 retrieval.max_per_target）",
     )
     run_parser.add_argument(
         "--allow-heuristic",

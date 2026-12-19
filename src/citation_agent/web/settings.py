@@ -60,6 +60,8 @@ def default_settings() -> dict[str, Any]:
         "record_result_seconds": 8.0,
         # 画面底部叠 run.log 实时尾部，用来说明这一轮确实在跑
         "record_log_overlay": True,
+        # 每篇代表作最多读多少篇施引文献全文；0 = 不限，交给总下载预算与收口规则
+        "read_max_per_target": 0,
     }
 
 
@@ -95,6 +97,9 @@ def load_settings() -> dict[str, Any]:
         data["record_result_seconds"] = float(result)
     if isinstance(raw.get("record_log_overlay"), bool):
         data["record_log_overlay"] = raw["record_log_overlay"]
+    cap = raw.get("read_max_per_target")
+    if isinstance(cap, (int, float)) and 0 <= float(cap) <= 200:
+        data["read_max_per_target"] = int(cap)
     return data
 
 
@@ -152,6 +157,15 @@ def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
         current["record_result_seconds"] = seconds
     if isinstance(payload.get("record_log_overlay"), bool):
         current["record_log_overlay"] = payload["record_log_overlay"]
+    cap = payload.get("read_max_per_target")
+    if cap not in (None, ""):
+        try:
+            cap_value = int(float(cap))
+        except (TypeError, ValueError):
+            raise ValueError("每篇代表作读全文上限必须是整数篇数") from None
+        if cap_value < 0 or cap_value > 200:
+            raise ValueError("每篇代表作读全文上限需在 0 到 200 之间；0 表示不限")
+        current["read_max_per_target"] = cap_value
     if not any(current["sources"].values()):
         raise ValueError("至少要留一个数据源，否则没有任何取数入口")
     path = settings_path()

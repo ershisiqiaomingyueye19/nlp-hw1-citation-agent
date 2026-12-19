@@ -923,6 +923,23 @@ class CitationAgent:
                 sort_sources(target_sources)
                 promote_prestige_sources(target_sources, quota)
 
+        # 每篇代表作的读全文额度：默认 0 = 不限（由 budget.max_downloads 与收口规则决定）。
+        # 给上限的理由：施引池里排在前面的几十篇之后，绝大多数是"点个名"的背景引用，
+        # 读下去只增加耗时、不再增加证据单元；把额度写进 run_meta 与决策日志，
+        # 让"这一轮每篇代表作读了/没读多少"是可复核的，而不是靠预算恰好耗尽。
+        per_target_cap = int(self.config.get("retrieval.max_per_target", 0) or 0)
+        pairs, capped = _cap_per_target(pairs, per_target_cap)
+        if capped:
+            self._record(
+                trigger="按代表作设定读全文上限",
+                observation="；".join(f"{title[:28]}… 候选 {before} 篇→留 {after} 篇" for title, before, after in capped),
+                action=f"每篇代表作只读价值排序最前的 {per_target_cap} 篇，其余不再展开",
+                before="候选全部进入读取队列",
+                after=f"每篇最多 {per_target_cap} 篇（未展开部分仍计入施引候选与覆盖口径）",
+                phase="retrieve",
+            )
+            with self._coverage_lock:
+                coverage["per_target_capped"] = sum(b - a for _t, b, a in capped)
         min_similarity = float(self.config.get("anchor.min_title_similarity", 0.85))
         year_tolerance = int(self.config.get("anchor.year_tolerance", 1))
         max_points_per_source = int(self.config.get("judgment.max_points_per_source", 2))
@@ -1380,6 +1397,8 @@ class CitationAgent:
             "cache_mode_fulltext": self.fulltext_cache_mode,
             "llm_mode": self.llm_mode,
             "llm_mode_label": LLM_MODE_LABEL.get(self.llm_mode, self.llm_mode),
+            # 每篇代表作读全文的上限：产物里要能回查"这一轮是读了全部候选还是只读前 N 篇"
+            "read_max_per_target": int(self.config.get("retrieval.max_per_target", 0) or 0),
             "llm_live_calls": getattr(self.llm, "live_calls", 0),
             "llm_cache_hits": getattr(self.llm, "cache_hits", 0),
             # 判定请求的限速实况：被端点 429 压过几次、收尾时的并发与起跑间隔
@@ -1456,6 +1475,28 @@ class CitationAgent:
             return True
         wall_limit = float(self.config.get("budget.max_wall_seconds", 0))
         return bool(wall_limit and self.budget.elapsed_seconds() >= wall_limit)
+
+
+def _cap_per_target(
+    pairs: list[tuple[Any, list[Any]]], cap: int
+) -> tuple[list[tuple[Any, list[Any]]], list[tuple[str, int, int]]]:
+    """把每篇代表作的候选截到前 cap 篇（cap<=0 视为不限）。
+
+    截的是"读取队列"，不是"候选池"：`citing_papers.json` 与覆盖口径仍记全部施引候选，
+    报告里"候选 N 篇、读了 M 篇"两个数字才对得上。排序已按价值做过，
+    所以截断丢掉的是排在后面的低价值来源，不是随机丢。
+    """
+    if cap <= 0:
+        return pairs, []
+    capped: list[tuple[str, int, int]] = []
+    trimmed: list[tuple[Any, list[Any]]] = []
+    for target, sources in pairs:
+        if len(sources) > cap:
+            capped.append((str(getattr(target, "title", "")), len(sources), cap))
+            trimmed.append((target, sources[:cap]))
+        else:
+            trimmed.append((target, sources))
+    return trimmed, capped
 
 
 def _round_robin_pairs(pairs: list[tuple[Any, list[Any]]]) -> list[tuple[Any, list[Any]]]:

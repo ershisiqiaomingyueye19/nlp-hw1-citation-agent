@@ -162,6 +162,7 @@ def render_settings_page() -> str:
             "record_target_seconds": current.get("record_target_seconds", 0),
             "record_result_seconds": current.get("record_result_seconds", 8),
             "record_log_overlay": bool(current.get("record_log_overlay", True)),
+            "read_max_per_target": int(current.get("read_max_per_target", 0) or 0),
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")
@@ -210,6 +211,20 @@ def render_settings_page() -> str:
             "盘不到的篇目直接收口成“无全文”，不会逐篇再向接口试探。",
         )
         + fulltext_rows
+        + _group_head(
+            "读取额度",
+            "施引池里排在前面的几十篇之后，绝大多数只是点名式背景引用；给每篇代表作一个上限，"
+            "可以按“篇数”控制这一轮读多少，而不是被总下载预算恰好截断。被截掉的候选仍算在施引候选里。",
+        )
+        + _field_row(
+            "read_max_per_target",
+            "每篇代表作读全文上限",
+            "每篇代表作最多读多少篇施引文献全文；按价值排序取最前的若干篇，0 表示不限。",
+            current.get("read_max_per_target", 0),
+            unit="篇",
+            low=0,
+            high=200,
+        )
         + _group_head(
             "个人信息获取",
             "作者档案、ORCID/DBLP 发表记录、机构页、头衔名册。只想省全文流量、但仍要核准引用者身份时，"
@@ -309,16 +324,22 @@ function payload(){{
   const sources = {{}};
   all('.src-toggle').forEach(el => {{ sources[el.dataset.key] = el.checked; }});
   const cm = $('input[name=cache_mode]:checked');
+  const cf = $('input[name=cache_mode_fulltext]:checked');
+  const cp = $('input[name=cache_mode_profile]:checked');
   const lm = $('input[name=llm_mode]:checked');
   const rv = $('input[name=record_video]:checked');
   const clip = $('input[name=record_target_seconds]');
   const tail = $('input[name=record_result_seconds]');
   const overlay = $('input[name=record_log_overlay]');
+  const cap = $('input[name=read_max_per_target]');
   return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto',
+    cache_mode_fulltext: cf ? cf.value : '',
+    cache_mode_profile: cp ? cp.value : '',
     record_video: rv ? rv.value : 'off',
     record_target_seconds: clip && clip.value !== '' ? Number(clip.value) : 0,
     record_result_seconds: tail && tail.value !== '' ? Number(tail.value) : 8,
-    record_log_overlay: overlay ? overlay.checked : true}};
+    record_log_overlay: overlay ? overlay.checked : true,
+    read_max_per_target: cap && cap.value !== '' ? Number(cap.value) : 0}};
 }}
 
 function refresh(){{
@@ -343,7 +364,7 @@ document.addEventListener('change', (e) => {{
   if(e.target.matches('.src-toggle, input[name=cache_mode], input[name=cache_mode_fulltext],'
     + ' input[name=cache_mode_profile], input[name=llm_mode], input[name=record_video],'
     + ' input[name=record_target_seconds], input[name=record_result_seconds],'
-    + ' input[name=record_log_overlay]')){{ refresh(); }}
+    + ' input[name=record_log_overlay], input[name=read_max_per_target]')){{ refresh(); }}
 }});
 
 async function post(body){{
