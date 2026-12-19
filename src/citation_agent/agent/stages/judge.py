@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import copy
 import re
+import threading
 from typing import Any, Callable
 
 from ...fulltext.anchor import _looks_like_table
@@ -100,14 +102,44 @@ def _target_terms(target: Any) -> list[str]:
 # 同一批施引文献里作者名重复率很高（尤其通讯作者与常见姓名）。
 # 名字级缓存（含"查不到"的空结果）避免同一姓名被 S2 + OpenAlex 反复重查，
 # 一次 404 后面还要接 429 退避，没缓存时会把整轮预算耗在身份核验上。
+# 2026-12-20：缓存单位从“按篇”改成“按人”。key 依次取 OpenAlex 作者 id、
+# ORCID，最后才退化到归一化姓名；830 篇施引去重后作者数远小于篇数，
+# 同一个人出现在多少篇里都只发一次请求。并发（judgment.max_workers）下按 key
+# 加锁 double-check，否则多个线程会把同一个人各查一遍。
 _ONLINE_CACHE: dict[str, list[ExternalAuthor]] = {}
 _AUTHOR_ID_CACHE: dict[str, ExternalAuthor | None] = {}
+_PERSON_BY_ORCID: dict[str, str] = {}
+_PERSON_LOCKS: dict[str, threading.Lock] = {}
+_LOCK_GUARD = threading.Lock()
+_PERSON_STATS: dict[str, int] = {"hits": 0, "misses": 0}
 
 
 def reset_online_cache() -> None:
     """每轮运行开始时清空，避免跨运行复用旧档案。"""
     _ONLINE_CACHE.clear()
     _AUTHOR_ID_CACHE.clear()
+    _PERSON_BY_ORCID.clear()
+    _PERSON_LOCKS.clear()
+    _PERSON_STATS["hits"] = 0
+    _PERSON_STATS["misses"] = 0
+
+
+def person_cache_stats() -> dict[str, int]:
+    """按人缓存的命中/未命中，写进 coverage 以便核对“一轮每人只查一次”。"""
+    return {
+        "identity_person_cache_hits": _PERSON_STATS["hits"],
+        "identity_person_cache_misses": _PERSON_STATS["misses"],
+        "identity_person_cache_size": len(_AUTHOR_ID_CACHE) + len(_ONLINE_CACHE),
+    }
+
+
+def _person_lock(key: str) -> threading.Lock:
+    with _LOCK_GUARD:
+        lock = _PERSON_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _PERSON_LOCKS[key] = lock
+        return lock
 
 
 def _same_affiliation(a: str, b: str) -> bool:
@@ -124,13 +156,28 @@ def _same_affiliation(a: str, b: str) -> bool:
     return left in right or right in left
 
 
+def _copy_author(author: ExternalAuthor | None) -> ExternalAuthor | None:
+    """按人缓存里的档案会被调用方改写（机构、机构冲突说明），
+    所以每次取出都给副本，避免前一篇的改写串到后一篇。"""
+    return None if author is None else copy.deepcopy(author)
+
+
+def _cached_author_by_orcid(orcid: str) -> ExternalAuthor | None:
+    """同一人先按 OpenAlex id 查过、后面某篇只带 ORCID 时直接复用。"""
+    key = _PERSON_BY_ORCID.get(str(orcid or "").strip().lower())
+    if not key or key not in _AUTHOR_ID_CACHE:
+        return None
+    _PERSON_STATS["hits"] += 1
+    return _copy_author(_AUTHOR_ID_CACHE[key])
+
+
 def _author_by_id(
     openalex: Any,
     author_id: str,
     name: str,
     record_fn: Any = None,
 ) -> ExternalAuthor | None:
-    """按 OpenAlex 作者 id 取档案与计量。
+    """按 OpenAlex 作者 id 取档案与计量（缓存单位是“人”，不是“篇”）。
 
     id 来自引用文献自己的署名记录，因此"是不是同一个人"不靠姓名猜：
     这条路既能把覆盖率做上去，也不会把同名者的 h-index 安到别人头上。
@@ -138,14 +185,34 @@ def _author_by_id(
     bare = str(author_id or "").rsplit("/", 1)[-1].strip()
     if not bare:
         return None
-    if bare in _AUTHOR_ID_CACHE:
-        return _AUTHOR_ID_CACHE[bare]
+    key = f"oa:{bare}"
+    if key in _AUTHOR_ID_CACHE:
+        _PERSON_STATS["hits"] += 1
+        return _copy_author(_AUTHOR_ID_CACHE[key])
+    with _person_lock(key):
+        if key in _AUTHOR_ID_CACHE:  # 并发下另一个线程刚查完
+            _PERSON_STATS["hits"] += 1
+            return _copy_author(_AUTHOR_ID_CACHE[key])
+        _PERSON_STATS["misses"] += 1
+        external = _fetch_author_by_id(openalex, bare, name, record_fn)
+        _AUTHOR_ID_CACHE[key] = external
+        orcid = str(getattr(external, "orcid", "") or "").strip().lower()
+        if orcid:
+            _PERSON_BY_ORCID[orcid] = key
+        return _copy_author(external)
+
+
+def _fetch_author_by_id(
+    openalex: Any,
+    bare: str,
+    name: str,
+    record_fn: Any = None,
+) -> ExternalAuthor | None:
     try:
         record = openalex.lookup_author_by_id(bare)
     except BudgetExceeded:
         raise
     except Exception as exc:  # noqa: BLE001 - 查不到就退回姓名档，不阻塞判定
-        _AUTHOR_ID_CACHE[bare] = None
         _note_once(
             record_fn,
             f"oa_author_id:{getattr(exc, 'status', type(exc).__name__)}",
@@ -169,7 +236,6 @@ def _author_by_id(
     )
     # 档案里可能记着多段任职机构：全部带上，供"机构是否对得上"的比较使用
     external.affiliations = [str(x) for x in (record.get("affiliations") or []) if str(x).strip()]
-    _AUTHOR_ID_CACHE[bare] = external
     return external
 
 
@@ -184,9 +250,30 @@ def _online_externals(
     BudgetExceeded 必须向上抛，不能被当作“查询失败”吞掉。
     429/配额耗尽属于技术限制：降级为未核验，并把原因写进决策记录。
     """
-    cache_key = " ".join(name.lower().split())
+    cache_key = f"name:{' '.join(name.lower().split())}"
     if cache_key in _ONLINE_CACHE:
-        return list(_ONLINE_CACHE[cache_key])
+        _PERSON_STATS["hits"] += 1
+        return [_copy_author(a) for a in _ONLINE_CACHE[cache_key]]
+    with _person_lock(cache_key):
+        if cache_key in _ONLINE_CACHE:  # 并发下另一个线程刚查完
+            _PERSON_STATS["hits"] += 1
+            return [_copy_author(a) for a in _ONLINE_CACHE[cache_key]]
+        _PERSON_STATS["misses"] += 1
+        externals = _fetch_online_externals(name, s2, openalex, record_fn)
+        _ONLINE_CACHE[cache_key] = list(externals)
+        for ext in externals:
+            orcid = str(getattr(ext, "orcid", "") or "").strip().lower()
+            if orcid:
+                _PERSON_BY_ORCID.setdefault(orcid, cache_key)
+        return [_copy_author(a) for a in externals]
+
+
+def _fetch_online_externals(
+    name: str,
+    s2: Any,
+    openalex: Any,
+    record_fn: Any = None,
+) -> list[ExternalAuthor]:
     externals: list[ExternalAuthor] = []
     if s2 is not None:
         try:
@@ -247,7 +334,6 @@ def _online_externals(
                 after="未核验",
                 phase="identity",
             )
-    _ONLINE_CACHE[cache_key] = list(externals)
     return externals
 
 
@@ -380,6 +466,12 @@ def _verify_identity_cached(
                 if paper_insts:
                     profile.affiliation = paper_insts[0]
                 externals = [*externals, profile]
+        elif id_online and authored.get("orcid") and not any(ext.h_index for ext in externals):
+            # 这篇只带 ORCID、没有 OpenAlex id：如果同一人此前已按 id 查过，
+            # 直接复用那份档案，不再走一遍姓名检索。
+            cached_by_orcid = _cached_author_by_orcid(authored["orcid"])
+            if cached_by_orcid is not None:
+                externals = [*externals, cached_by_orcid]
         if not externals and name in online_targets:
             externals = _online_externals(name, s2, openalex, record_fn=record_fn)
         # 预筛阶段（prestige）已经按 author id 取过计量的作者，直接复用，不再重复请求

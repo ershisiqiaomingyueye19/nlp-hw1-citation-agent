@@ -66,7 +66,7 @@ from .stages.aggregate import (
     write_and_validate,
 )
 from .stages.collect import stage_collect
-from .stages.judge import reset_online_cache, stage_judge_point
+from .stages.judge import person_cache_stats, reset_online_cache, stage_judge_point
 from .stages.locate import stage_locate
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -1447,6 +1447,9 @@ class CitationAgent:
                 getattr(getattr(self, "http", None), "identity_live_requests", 0)
             )
             + int(getattr(snap, "identity_live_calls", 0)),
+            # 按人缓存：同一个人（OpenAlex 作者 id / ORCID 优先，姓名兜底）
+            # 一轮只查一次，hits/misses 直接说明省下了多少重复请求。
+            **person_cache_stats(),
             "identity_live_enabled": bool(getattr(snap, "allow_live_hosts", None)),
             # 一句话回答"这次到底有没有重新抓"：fresh 全部新抓 / mixed 新旧混用 /
             # reused 全部复用。network 默认会复用旧快照，光看 mode 容易误读成"全抓"。
