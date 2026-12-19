@@ -70,6 +70,7 @@ class PaperRecord:
     venue: str = ""
     doi: str = ""
     source: str = "semantic_scholar"
+    # 仅表示命中题名清单。ORCID 作品号见 source_ids，最终消歧结论见 CandidateDecision。
     is_whitelist: bool = False
     authors: list[str] = field(default_factory=list)
     institutions: list[str] = field(default_factory=list)

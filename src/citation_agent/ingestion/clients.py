@@ -251,7 +251,7 @@ class OpenAlexClient:
         try:
             data = self.http.get_json(url, params=params)
         except Exception as exc:  # 429 由 HTTP 层抛上来，这里只负责熔断与降级
-            code = getattr(getattr(exc, "response", None), "status_code", None)
+            code = getattr(exc, "status", None) or getattr(getattr(exc, "response", None), "status_code", None)
             if code == 429:
                 self.consecutive_429 += 1
                 if self.consecutive_429 >= 6:
@@ -259,6 +259,7 @@ class OpenAlexClient:
                 raise LookupError(
                     f"OpenAlex 429（连续 {self.consecutive_429} 次），本轮按未核验降级"
                 ) from exc
+            self.consecutive_429 = 0
             raise
         self.consecutive_429 = 0
         return data

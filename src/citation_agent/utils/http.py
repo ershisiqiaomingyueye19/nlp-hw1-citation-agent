@@ -134,6 +134,7 @@ class HttpClient:
         attempts = self.max_retries if max_retries is None else max(0, max_retries)
         started = time.monotonic()
         last_error: Exception | None = None
+        last_status = None
         for attempt in range(attempts + 1):
             self._throttle(url)
             attempt_timeout = self.timeout
@@ -146,6 +147,7 @@ class HttpClient:
                 response = self.session.request(method, url, timeout=attempt_timeout, **kwargs)
             except requests.RequestException as exc:
                 last_error = exc
+                last_status = None
                 logger.warning("HTTP 请求失败 (%s/%s): %s", attempt + 1, attempts + 1, exc)
             else:
                 if response.status_code < 400:
@@ -155,6 +157,7 @@ class HttpClient:
                         f"HTTP {response.status_code}: {response.text[:200]}",
                         status=response.status_code,
                     )
+                last_status = response.status_code
                 retry_after = response.headers.get("Retry-After")
                 delay = float(retry_after) if retry_after else self.backoff_base ** (attempt + 1)
                 if delay > self.max_retry_wait:
@@ -170,7 +173,9 @@ class HttpClient:
             if deadline is not None and (time.monotonic() - started) >= deadline:
                 break
             time.sleep(self.backoff_base ** (attempt + 1))
-        raise HttpError(f"重试耗尽: {redact_secrets(url)} ({redact_secrets(last_error or '')})")
+        raise HttpError(
+            f"重试耗尽: {redact_secrets(url)} ({redact_secrets(last_error or '')})", status=last_status
+        )
 
     # ---------------------------------------------------------------- 缓存策略
     def _cache_key(self, namespace: str, url: str, params: dict[str, Any] | None) -> str:
@@ -199,6 +204,9 @@ class HttpClient:
 
     def _cache_hit(self, namespace: str, url: str, params: dict[str, Any] | None) -> Any | None:
         """按当前模式读缓存。返回 None 表示"该去联网"。"""
+        if self.cache is None and self.mode == "cache-only" and not self._live_ok(url):
+            self._bump("cache_misses")
+            raise HttpError(f"cache-only 模式下没有可用缓存: {redact_secrets(url)}")
         if self.cache is None or self.mode == "off":
             return None
         # 先按"没命中缓存"记，命中分支再翻过来：调用方据此判断这次有没有真发请求

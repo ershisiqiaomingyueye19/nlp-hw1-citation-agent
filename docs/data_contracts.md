@@ -7,12 +7,12 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `name` | str | 是 | 目标学者姓名 |
-| `homepage` | str | 是 | 个人主页（核验后填写） |
-| `affiliation` | str | 是 | 机构 |
+| `homepage` | str | 条件必填 | 主页、ORCID、机构至少提供一项 |
+| `affiliation` | str | 条件必填 | 目标机构。只匹配目标作者本人的署名机构及配置中的别名 |
 | `year_from` / `year_to` | int | 是 | 候选论文发表年份，含两端。施引年份由 `collection.citation_year_from` 和 `collection.citation_year_to` 指定，缺省沿用此区间 |
 | `orcid` | str | 否 | 有则作为最强锚点 |
 | `name_variants` | list[str] | 否 | 姓名转写变体 |
-| `whitelist_titles` | list[str] | 在线必填 | 有公开来源的已核验题名，用于身份核对。代表作另行打分 |
+| `whitelist_titles` | list[str] | 否 | 有公开来源的已核验题名，用于身份核对。代表作另行打分 |
 | `collaborators` | list[str] | 否 | 已知合作者，用于消歧 |
 | `focus` | str | 否 | 关注方向，影响排序不影响判定 |
 | `budget` | dict | 否 | 覆盖默认预算 |
@@ -34,10 +34,10 @@
 | `is_review` | bool | 否 | 是否综述 |
 | `venue_tier` | float | 否 | 0~1 |
 | `focus_match` | float | 否 | 0~1 |
-| `is_whitelist` | bool | 否 | 是否命中核验清单、主页、DBLP 或 ORCID 题名 |
+| `is_whitelist` | bool | 否 | 是否命中核验清单、主页或 DBLP 题名。ORCID 按作品标识单独核验 |
 | `dedup_key` | str | A 交接必填 | 跨版本统一键 |
-| `source_ids` | dict[str, list[str]] | 否 | 各库的原始标识集合。OA 使用 W 开头的短 ID |
-| `citation_counts` | dict[str, int] | 否 | 按 OA、S2 分列被引量。缺失库省略，计数为零则保留 |
+| `source_ids` | dict[str, list[str]] | 否 | 各库的原始标识集合。OA 使用 W 开头的短 ID，ORCID 保存作品号 put-code |
+| `citation_counts` | dict[str, int] | 否 | 按库分列被引量。缺失库省略，零次保留。仅启用的 OA、S2 参与排名，WOS 供补充核查 |
 | `author_details` / `locations` | list[dict] | 否 | 各库署名及机构、候选版本链接及来源 |
 
 ## 3. 代表作 `RepresentativePaper`
@@ -47,8 +47,8 @@
 | `paper` | `PaperRecord` |
 | `score` | 基准权重下的总分 |
 | `components` | 各分项得分 |
-| `stability` | 分库计算进入 top-k 的场景比例，真实采集取可用库的最低值。某篇缺其中一个有效库的计数时该库比例按零处理 |
-| `selected` | 是否通过稳定性阈值 |
+| `stability` | 按分数、自然断点或名次规则分库计算入选比例，取有计数的库中较低的比例。计数为零与缺失分开处理 |
+| `selected` | 至少一库基准场景入选且稳定率达到阈值。两库均无计数的确认论文仅保留在白名单 |
 
 ## 4. 被引来源 `CitationSource`
 
@@ -66,9 +66,18 @@
 | `authors` | 否 | 作者列表（身份核验用） |
 | `venue` | 否 | 发表 venue |
 | `source_ids` / `author_details` / `locations` | 否 | 同 PaperRecord，保留多库版本信息 |
-| `observed_in` | 真实采集必填 | 实际报告该条引用关系的库，取 OA、S2 或两者 |
+| `observed_in` | 真实采集必填 | 实际报告该条引用关系的库，取 OA、S2 及可选 WOS |
+| `prestige_score` / `prestige_basis` / `author_prestige` | 否 | 引用者预筛信息，默认值分别为 0、空列表、空字典。默认值不能证明没有知名作者 |
 
 真实采集的 `citing_papers.json` 是按代表作分组的数组。每组含 `target`（PaperRecord）和 `sources`（CitationSource 数组）。同一篇施引论文可对应多篇代表作。跨组共用文件名安全的 `source_id`，逐对保留 `observed_in`。新增字段都提供默认值，旧运行目录仍可加载。可用 `scripts/check_collection.py` 核对落盘结果。
+
+`recall.json` 每组的 `target` 对应代表作键。附加的 `versions` 逐版本记录 OpenCitations 查询链接和范围内的施引 DOI 数，失败则记录 `error`。同一代表作各版本的施引 DOI 取并集，旧字段 `url` 仍为主记录查询地址。无可用分母时 `recall` 为 null。
+
+### 采集范围与重放
+
+- `scope.json.sources` 保存本次生效的数据源开关。核验脚本沿用这些开关，关闭的计数库不参与稳定率分母。WoS 的订阅请求不在元数据快照内，显式重放跳过该库。
+- `scope.json.enrichment_plan` 记录 DOI 补查计划。新版采集为 `orcid_work`。有旧版范围文件但缺此字段时沿用 `topic_gate`，使旧批次的请求可复现。该字段只影响补查范围，消歧、排序均重新计算。
+- `source_snapshot.json` 记录请求、响应文件及 SHA-256。OpenAlex 请求标识忽略邮箱、密钥，保留筛选条件、分页和请求体。共享库命中也归档到本轮 `cache/`。仅缓存模式下明确记录的 `cache-only miss` 没有响应文件，重放时复现缺失状态。其他缺页均按错误处理。
 
 ## 5. 引用点与语境包
 

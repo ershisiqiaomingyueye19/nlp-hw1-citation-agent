@@ -279,7 +279,7 @@ class CitationAgent:
 
     # ---------- 编排 ----------
 
-    def _preflight(self, profile: ScholarProfile) -> None:
+    def _preflight(self, profile: ScholarProfile, *, collect_only: bool = False) -> None:
         """真实运行前的输入体检：占位地址直接失败，ORCID 缺失给出降级告警。
 
         输入只需要学者消歧线索（姓名 / 主页 / ORCID / 机构）与调查范围；
@@ -323,7 +323,8 @@ class CitationAgent:
                 after="姓名 + 机构弱锚点（同名风险与漏检率上升）",
                 phase="preflight",
             )
-        if not getattr(self.llm, "api_key", None) and not self.config.get(
+        # 仅采集及其快照重放会在判定之前返回，无需大模型密钥。
+        if not collect_only and not getattr(self.llm, "api_key", None) and not self.config.get(
             "judgment.allow_heuristic", False
         ):
             problems.append(
@@ -621,9 +622,9 @@ class CitationAgent:
     def run(self, *, collect_only: bool = False, replay: str | Path | None = None) -> dict[str, Any]:
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
-        self._preflight(profile)
+        self._preflight(profile, collect_only=collect_only)
         # 进度快照写在本轮输出目录：页面轮询读它，命令行则把阶段横幅打在 stdout。
-        progress = Progress(self.output_dir)
+        progress = Progress(self.output_dir, echo=not collect_only)
         progress.stage("prepare", f"检索 {profile.name or '目标学者'} 的作者档案与候选论文", note="七源交叉 + ORCID 锚定")
         coverage = {
             "candidate_total": 0,
@@ -703,11 +704,12 @@ class CitationAgent:
         # cache-only 轮必然空库，旧代码于是偷偷联网补请求（"不联网"名不副实）。
         shared_cache = resolve(self.config.get("snapshots_dir", "data/snapshots"))
         client = SnapshotClient(
-            self.http, self.budget, cache, replay=bool(replay), shared=shared_cache
+            self.http, self.budget, cache, replay=bool(replay), shared=shared_cache,
+            output_cache=self.output_dir / "cache",
         )
         # 身份核验补查：cache-only 轮默认不联网，只有显式开启时才放行"作者档案"这几个域名。
         # 补到的响应照常写进共享快照库，下一轮 cache-only 直接复用，不会反复消耗接口。
-        if self.identity_live and self.cache_mode == "cache-only" and not replay:
+        if self.identity_live and self.cache_mode == "cache-only" and not replay and not collect_only:
             client.allow_live_hosts = {
                 "api.openalex.org",
                 "api.semanticscholar.org",
@@ -723,7 +725,7 @@ class CitationAgent:
         # 留住实例：cache_usage 要报"检索请求真的发了多少、复用了多少旧快照"
         self._snapshot_client = client
         decisions, representatives, audit = prepare(
-            client, profile, self.config, self._record, clarivate=self.clarivate
+            client, profile, self.config, self._record, clarivate=None if replay else self.clarivate
         )
         progress.tick(
             f"候选论文 {len(representatives)} 篇，进入代表作打分",
@@ -759,6 +761,7 @@ class CitationAgent:
                                        representatives, audit, pairs, coverage, self._record)
             budget_interrupted = bool(client.stopped)
             if collect_only:
+                progress.finish(f"采集结束，{len(selected)} 篇代表作，{summary['pairs']} 对施引关系")
                 return summary
         if not selected:
             # 换学者时可能出现"机构与姓名都没对上任何候选"（例如超常见姓名 + 机构英文名缺失）。

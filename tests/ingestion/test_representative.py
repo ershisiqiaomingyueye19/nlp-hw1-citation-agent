@@ -86,11 +86,12 @@ def test_degenerate_flat_scores_have_no_band():
     assert sum(r.selected for r in reps) == 1
 
 
-def test_missing_source_does_not_zero_stability():
+@pytest.mark.parametrize("source", ["OA", "S2"])
+def test_missing_source_does_not_zero_stability(source):
     """只在某一个库里有引文计数的论文，稳定率按有的那个库算，不能被当成 0 直接淘汰。"""
     lone = _paper("lone", 400, "last")
     lone.dedup_key = "lone"
-    lone.citation_counts = {"OA": 400}
+    lone.citation_counts = {source: 400}
     peer = _paper("peer", 380, "last")
     peer.dedup_key = "peer"
     peer.citation_counts = {"OA": 380, "S2": 380}
@@ -107,6 +108,7 @@ def test_missing_source_does_not_zero_stability():
     reps, audit = select_across_sources([lone, peer], config)
     by_id = {r.paper.paper_id: r for r in reps}
     assert by_id["lone"].stability > 0
+    assert set(by_id) == {"lone", "peer"}
     assert audit["sources_scored"]["lone"] == 1
     assert audit["sources_scored"]["peer"] == 2
 

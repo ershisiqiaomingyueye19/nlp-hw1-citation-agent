@@ -193,15 +193,6 @@ def collect_incoming(client, targets, options, profile, coverage, record, clariv
         scope["after_dedup"] = len(sources)
         scope["both"] = sum(len(s.observed_in) >= 2 for s in sources)
         pairs.append((target, sources))
-        if progress:
-            progress.advance(
-                1,
-                counters={
-                    "代表作": target_index + 1,
-                    "累计候选被引": len(raw),
-                    "累计独立来源": len({s.source_id for _, rows in pairs for s in rows}),
-                },
-            )
         if len(scope["in_scope_raw"]) < 2 or len(sources) < 20:
             record(
                 trigger="单源或施引材料不足",
@@ -214,6 +205,18 @@ def collect_incoming(client, targets, options, profile, coverage, record, clariv
     coverage["candidate_total"] = len(raw)
     coverage["after_dedup"] = sum(len(rows) for _, rows in pairs)
     coverage["unique_sources"] = len({row.source_id for _, rows in pairs for row in rows})
+    if progress:
+        # 归并跨代表作版本后才有准确的关系对数和独立来源数。
+        progress.tick(
+            "施引版本归并结束",
+            done=len(pairs),
+            counters={
+                "代表作": len(pairs),
+                "累计候选施引": len(raw),
+                "施引关系": coverage["after_dedup"],
+                "累计独立来源": coverage["unique_sources"],
+            },
+        )
     return pairs
 
 
@@ -231,21 +234,36 @@ def compare_recall(client, pairs, options, profile, policy=None):
                 {"target": target.dedup_key, "recall": None, "error": client.stopped or "no_doi"}
             )
             continue
-        path = "https://opencitations.net/index/api/v2/citations/doi:" + target.doi
-        data = client.get(path)
-        result = {"target": target.dedup_key, "url": path, "recall": None}
+        base = "https://opencitations.net/index/api/v2/citations/doi:"
+        # 代表作可能由预印本建档，题名回查还会带回正式版本。对照两版并去重施引 DOI。
+        dois = {target.doi}
+        dois.update(
+            normalize_doi(loc["doi"]) for loc in target.locations
+            if loc.get("version") == "publishedVersion" and loc.get("doi")
+        )
+        result = {"target": target.dedup_key, "url": base + target.doi, "recall": None, "versions": []}
         comparisons.append(result)
-        if not isinstance(data, list):
-            result["error"] = client.stopped or "unavailable"
-            continue
         lower = max(target.year, options.get("citation_year_from", profile.year_from))
         upper = options.get("citation_year_to", profile.year_to)
         baseline = set()
-        for item in data:
-            year = (item.get("creation") or "")[:4]
-            match = re.search(r"(?:^|\s)doi:(\S+)", item.get("citing") or "")
-            if match and year.isdigit() and lower <= int(year) <= upper:
-                baseline.add(normalize_doi(match[1]))
+        for doi in [target.doi, *sorted(dois - {target.doi})]:
+            version = {"url": base + doi}
+            result["versions"].append(version)
+            data = client.get(version["url"])
+            if not isinstance(data, list):
+                version["error"] = client.stopped or "unavailable"
+                continue
+            identifiers = set()
+            for item in data:
+                year = (item.get("creation") or "")[:4]
+                match = re.search(r"(?:^|\s)doi:(\S+)", item.get("citing") or "")
+                if match and year.isdigit() and lower <= int(year) <= upper:
+                    identifiers.add(normalize_doi(match[1]))
+            version["count"] = len(identifiers)
+            baseline.update(identifiers)
+        if all("error" in v for v in result["versions"]):
+            result["error"] = client.stopped or "unavailable"
+            continue
         found = {s.doi for s in rows if s.doi}
         found.update(v["doi"] for s in rows for v in s.locations if v.get("doi"))
         hits = baseline & found

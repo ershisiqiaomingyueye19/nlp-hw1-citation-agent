@@ -77,6 +77,25 @@ def _combine(rows):
     )
 
 
+def _preprint_team_match(a: PaperRecord, b: PaperRecord) -> bool:
+    """仅补充同题、相邻年份的预印本与正式版。容许首位姓名倒序或名字缩写。"""
+    if not (arxiv_id(a) or arxiv_id(b)) or bool(_published_doi(a)) == bool(_published_doi(b)):
+        return False
+    if len(a.authors) != len(b.authors) or len(a.authors) < 5:
+        return False
+    left, right = a.authors[0].split(), b.authors[0].split()
+    if len(left) < 2 or len(right) < 2:
+        return False
+    first_matches = norm(a.authors[0]) in {norm(b.authors[0]), norm(" ".join(reversed(right)))}
+    abbreviated = (
+        norm(left[-1]) == norm(right[-1])
+        and norm(left[0])[:1] == norm(right[0])[:1]
+        and min(len(norm(left[0])), len(norm(right[0]))) == 1
+    )
+    shared = (set(map(norm, a.authors)) & set(map(norm, b.authors))) - {""}
+    return (first_matches or abbreviated) and len(shared) * 3 >= 2 * len(a.authors)
+
+
 def merge_papers(records: list[PaperRecord]) -> list[PaperRecord]:
     parent = list(range(len(records)))
     published = [{_published_doi(p)} - {""} for p in records]
@@ -122,7 +141,7 @@ def merge_papers(records: list[PaperRecord]) -> list[PaperRecord]:
                 if p.doi and previous.doi and p.doi != previous.doi:
                     a, b = set(map(norm, p.authors)), set(map(norm, previous.authors))
                     same_team = a == b or (len(a & b) >= 3 and (a < b or b < a) and len(a ^ b) == 1)
-                    if not same_team:
+                    if not same_team and not _preprint_team_match(p, previous):
                         continue
                 elif not first_matches:
                     continue

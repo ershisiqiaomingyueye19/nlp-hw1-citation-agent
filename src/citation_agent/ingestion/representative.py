@@ -19,6 +19,7 @@ from datetime import date
 from itertools import product
 
 from ..schemas import PaperRecord, RepresentativePaper
+from .sources import ranking_sources, source_policy
 
 DEFAULT_WEIGHTS: dict[str, float] = {
     "citations": 1.0,
@@ -317,6 +318,7 @@ def _definition_sensitivity(candidates, weights, mode, ref_year, window_share, m
     alt_order = [k for k, _ in sorted(alt_scores.items(), key=lambda kv: (-kv[1], kv[0]))]
     base_set, _ = band_keys(base_scores, window_share, min_gap_share)
     alt_set, _ = band_keys(alt_scores, window_share, min_gap_share)
+    alt_ranks = {key: rank for rank, key in enumerate(alt_order, 1)}
     return {
         "mode": mode,
         "alternate_mode": alt,
@@ -324,9 +326,9 @@ def _definition_sensitivity(candidates, weights, mode, ref_year, window_share, m
         "base_band": base_order and [k for k in base_order if k in base_set],
         "alternate_band": alt_order and [k for k in alt_order if k in alt_set],
         "rank_changes": [
-            {"key": key, "base": base_order.index(key) + 1, "alternate": alt_order.index(key) + 1}
-            for key in alt_set or base_set
-            if key in base_order and key in alt_order and base_order.index(key) != alt_order.index(key)
+            {"key": key, "base": rank, "alternate": alt_ranks[key]}
+            for rank, key in enumerate(base_order, 1)
+            if key in (alt_set or base_set) and rank != alt_ranks[key]
         ],
     }
 
@@ -348,7 +350,7 @@ def select_across_sources(papers, config):
         params.get("max_rank", DEFAULT_MAX_RANK),
     )
     rankings, by_source, bands, band_diag = {}, {}, {}, {}
-    for source in ("OA", "S2"):
+    for source in ranking_sources(source_policy(config)):
         candidates = [
             replace(p, citation_count=p.citation_counts[source])
             for p in papers
@@ -375,8 +377,12 @@ def select_across_sources(papers, config):
     index = {p.dedup_key: p for p in papers}
     sources_scored: dict[str, int] = {}
     base_band = set().union(*[b.get("base", set()) for b in bands.values()]) if bands else set()
-    for key in rankings.get(primary, {}).get("base", []):
-        p = index[key]
+    # 保留所有有计数的论文。仅遍历主库会漏掉只在另一库收录的已确认论文。
+    # 展示分以主库计数优先，缺失时用另一库。入选仍按分库扰动结果决定。
+    for key in sorted(set().union(*by_source.values())):
+        paper = index[key]
+        source = next(s for s in rankings if key in by_source[s])
+        p = replace(paper, citation_count=paper.citation_counts[source])
         score, components = score_paper(p, weights, mode, ref_year)
         # 只在"确实收录了这篇论文"的库里算稳定率。原来 min() 把缺失当 0，
         # 于是只在 OpenAlex 有、S2 没索引的论文稳定率必然 0，永远进不了代表作——
@@ -386,6 +392,7 @@ def select_across_sources(papers, config):
         sources_scored[key] = len(rates)
         selected = key in base_band and stability >= params["stability_threshold"]
         reps.append(RepresentativePaper(p, round(score, 4), components, round(stability, 4), selected))
+    reps.sort(key=lambda r: (-r.score, r.paper.dedup_key))
     primary_candidates = [
         replace(p, citation_count=p.citation_counts[primary]) for p in papers if primary in p.citation_counts
     ]

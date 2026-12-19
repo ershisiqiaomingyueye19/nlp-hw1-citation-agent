@@ -7,15 +7,22 @@ import csv
 import hashlib
 import json
 import tempfile
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from citation_agent.agent.orchestrator import CitationAgent
+from citation_agent.config import load_config
+from citation_agent.ingestion.representative import select_across_sources
+from citation_agent.ingestion.sources import ranking_sources
 from citation_agent.schemas import CitationSource, PaperRecord
+from citation_agent.utils.text import normalize_title
 
 FILES = [
     "disambiguation.json",
     "whitelist.json",
     "ranking.json",
+    "ranking.csv",
+    "representative_ranking.json",
     "representatives.json",
     "handoff.csv",
     "citing_papers.json",
@@ -37,10 +44,27 @@ def fingerprints(folder):
 
 def check_data(folder):
     scope = read(folder / "scope.json")
-    confirmed = {row["dedup_key"] for row in read(folder / "whitelist.json")}
+    decisions = read(folder / "disambiguation.json")
+    whitelist = read(folder / "whitelist.json")
+    confirmed = {row["dedup_key"] for row in whitelist}
+    if len(decisions) != scope["candidates"] or Counter(r["state"] for r in decisions) != scope["states"]:
+        raise ValueError("消歧三态统计与范围记录不一致")
+    if confirmed != {r["dedup_key"] for r in decisions if r["state"] == "confirmed"}:
+        raise ValueError("白名单与消歧确认集合不一致")
+    first, last = scope["publication_years"]
+    if any(not first <= r["year"] <= last for r in whitelist):
+        raise ValueError("确认论文超出发表年份范围")
+    ranked = read(folder / "ranking.json")
+    enabled = set(ranking_sources(scope.get("sources")))
+    scored = {
+        r["dedup_key"]: len(enabled.intersection(r["citation_counts"]))
+        for r in whitelist if enabled.intersection(r["citation_counts"])
+    }
+    if ranked["sources_scored"] != scored:
+        raise ValueError("总排名与启用库的逐篇计数来源不一致")
     selected = {row["paper"]["dedup_key"] for row in read(folder / "representatives.json")}
-    if not selected or not selected <= confirmed:
-        raise ValueError("代表作必须来自确认论文")
+    if (enabled and not selected) or not selected <= scored.keys() or selected != set(ranked["selected"]):
+        raise ValueError("代表作必须来自有计数的确认论文且与排名一致")
     targets = {}
     keys = set()
     unique = set()
@@ -82,6 +106,51 @@ def check_data(folder):
     return scope
 
 
+def selection_controls(folder, config):
+    """固定同一份已确认论文，单独改变排序参数，不再请求任何接口。"""
+    papers = [PaperRecord.from_dict(row) for row in read(folder / "whitelist.json")]
+    cfg = load_config(config)
+    settings = cfg.get("selection")
+    policy = read(folder / "scope.json").get("sources")
+    sources = {k: {"enabled": v} for k, v in policy.items()} if policy else cfg.get("sources")
+    controls = {
+        "all_weights": {"scenarios": 1 + 2 * len(settings["weights"])},
+        "band": {"cutoff": "band"},
+        "top_three": {"cutoff": "rank", "max_rank": 3},
+        "alternate_citations": {
+            "citations_mode": "log_per_year" if settings["citations_mode"] == "log" else "log"
+        },
+    }
+    result = {}
+    for name, overrides in controls.items():
+        params = {**settings, **overrides}
+        chosen, audit = select_across_sources(papers, {"selection": params, "sources": sources})
+        result[name] = {
+            "overrides": overrides,
+            "scenarios": list(audit["weights"]),
+            "selected": {r.paper.dedup_key: r.stability for r in chosen if r.selected},
+        }
+    return result
+
+
+def version_review(folder):
+    """同一代表作下，列出同题而 DOI 不同的候选，交给全文核查，避免重复计入支持。"""
+    review = []
+    for group in read(folder / "citing_papers.json"):
+        by_title = defaultdict(list)
+        for source in group["sources"]:
+            if source["doi"]:
+                by_title[normalize_title(source["title"])].append(source)
+        for rows in by_title.values():
+            if len({s["doi"] for s in rows}) > 1:
+                review.append({
+                    "target": group["target"]["dedup_key"],
+                    "title": rows[0]["title"],
+                    "dois": sorted(s["doi"] for s in rows),
+                })
+    return review
+
+
 def compare(folder, config):
     scope = check_data(folder)
     original = fingerprints(folder)
@@ -89,7 +158,8 @@ def compare(folder, config):
     with tempfile.TemporaryDirectory() as temp:
         for label in ("full", "half"):
             target = Path(temp) / label
-            agent = CitationAgent(config, output_dir=target)
+            # CLI 的 --disable-source 覆盖不会回写原 YAML，不能在复核时重新打开。
+            agent = CitationAgent(config, output_dir=target, sources=scope.get("sources"))
             if label == "half":
                 agent.budget.halve()
             summary = agent.run(collect_only=True, replay=folder)
@@ -107,6 +177,8 @@ def compare(folder, config):
                 "budget_stop": summary["budget_stop"],
                 "different_files": different,
             }
+    report["selection_controls"] = selection_controls(folder, config)
+    report["version_review"] = version_review(folder)
     return report
 
 
