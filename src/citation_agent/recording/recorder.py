@@ -9,6 +9,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -21,6 +25,12 @@ VIDEO_NAME = "run_recording.mp4"
 META_NAME = "recording.json"
 # window 模式的兜底标题片段：页面切到看板/启动台时标题里不再有 "Citation Agent"
 WINDOW_TITLE_HINTS = ("Citation Agent", "代表作", "看板", "启动台", "用户配置")
+# 录不到活动页面时另开一个专供录制的窗口：edge 的常见安装位置
+EDGE_PATHS = (
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+)
+DEFAULT_RECORD_URL = "http://127.0.0.1:8914/launcher.html"
 
 
 class _Writer:
@@ -110,6 +120,17 @@ class RunRecorder(threading.Thread):
         ) + WINDOW_TITLE_HINTS
         self._hwnd: int | None = None
         self._window_seen = ""
+        self._geometry: dict[str, Any] = {}
+        self._candidates: list[dict] = []
+        self._last_thumb: bytes | None = None
+        self._still = 0
+        self._still_noted = False
+        self._rehomed = False
+        # 专供录制的窗口（另开的 edge app 窗口）：跑完要收掉，不留垃圾进程
+        self._spawned_window = False
+        self._spawn_proc: subprocess.Popen | None = None
+        self._spawn_profile: Path | None = None
+        self.record_url = os.environ.get("CITATION_RECORD_URL") or DEFAULT_RECORD_URL
         self.missed = 0
         self.fps = max(0.5, min(10.0, float(fps or 3.0)))
         self.max_seconds = max(5.0, float(max_seconds or 2400.0))
@@ -129,6 +150,11 @@ class RunRecorder(threading.Thread):
             return
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.started_at = time.time()
+        if self.requested_mode == "window":
+            try:
+                self._hwnd = self._pick_target_window()
+            except Exception as exc:  # noqa: BLE001 - 选窗口失败不该拦住运行
+                self.notes.append(f"选录制窗口失败：{type(exc).__name__}")
         self._writer = _Writer(self.path, self.fps)
         if self._writer.note:
             self.notes.append(self._writer.note)
@@ -151,6 +177,7 @@ class RunRecorder(threading.Thread):
                     if frame is not None:
                         frame = self._stamp(frame)
                         self._writer.write(frame)
+                        self._watch_motion(frame)
                 except Exception as exc:  # noqa: BLE001 - 单帧失败跳过
                     if len(self.notes) < 6:
                         self.notes.append(f"取帧失败：{type(exc).__name__}")
@@ -161,6 +188,7 @@ class RunRecorder(threading.Thread):
                 self._writer.close()
                 if self._writer.note and self._writer.note not in self.notes:
                     self.notes.append(self._writer.note)
+            self._close_spawned_window()
             self._write_meta()
 
     # ---------------------------------------------------------------- 取帧
@@ -180,6 +208,93 @@ class RunRecorder(threading.Thread):
             self.notes.append("抓屏不可用（无桌面会话或被拒绝），已改为按进度重绘")
         return self._render_frame()
 
+    # ---------------------------------------------------------------- 目标窗口
+    def _pick_target_window(self) -> int | None:
+        """先用现成的窗口；都不是"活"的，就另开一个专供录制。
+
+        浏览器一个窗口只画活动标签：运行页在看板窗口的另一个标签里时，标题命中的那个
+        是静态看板，录满一轮全是同一帧。已有窗口里挑不出在刷新的，就自己开一个显示
+        运行页的 app 窗口（最小化后再压到最底层，不抢焦点），保证录到的是运行中的界面。
+        """
+        from . import window_grab
+
+        if not window_grab.available():
+            return None
+        hwnd, rows = window_grab.pick_live_window(self.window_hints)
+        self._candidates = rows
+        if hwnd and any((r.get("diff") or 0) >= 0.001 for r in rows):
+            return hwnd
+        spawned = self._spawn_capture_window()
+        return spawned or hwnd
+
+    def _spawn_capture_window(self) -> int | None:
+        from . import window_grab
+
+        edge = next((p for p in EDGE_PATHS if Path(p).is_file()), None)
+        if edge is None:
+            self.notes.append("没找到 Edge，无法另开录制窗口")
+            return None
+        try:
+            self._spawn_profile = Path(tempfile.mkdtemp(prefix="ca-rec-"))
+            args = [
+                f"--app={self.record_url}",
+                "--start-minimized",
+                "--window-size=1600,1000",
+                f"--user-data-dir={self._spawn_profile}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                # 录制的窗口在后台，默认会被 Chromium 判定为被遮挡而降帧，这里关掉
+                "--disable-backgrounding-occluded-windows",
+                "--disable-features=CalculateNativeWinOcclusion",
+            ]
+            self._spawn_proc = subprocess.Popen(
+                [edge, *args],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            self.notes.append(f"另开录制窗口失败：{type(exc).__name__}")
+            return None
+        deadline = time.time() + 20
+        hwnd = None
+        want_pid = self._spawn_proc.pid if self._spawn_proc else 0
+        while time.time() < deadline:
+            # --start-minimized 起的窗口在还原前不算"可见"，这里连隐藏的一起找；
+            # 再按进程号核对一遍，别误抓用户自己开的同标题窗口
+            for cand, title in window_grab.list_windows(include_hidden=True):
+                if "citation agent" not in title.lower():
+                    continue
+                if want_pid and window_grab.window_pid(cand) != want_pid:
+                    continue
+                hwnd = cand
+                break
+            if hwnd:
+                break
+            time.sleep(0.5)
+        if hwnd is None:
+            self.notes.append("另开的录制窗口没出现，回退到已有窗口")
+            return None
+        # 还原但不激活，并压到 z 序底部：用户当前的窗口还在最上面
+        window_grab.ensure_capturable(hwnd)
+        self._spawned_window = True
+        self.notes.append(f"已另开录制窗口（不激活）：{self.record_url}")
+        return hwnd
+
+    def _close_spawned_window(self) -> None:
+        if self._spawn_proc is not None:
+            try:
+                self._spawn_proc.terminate()
+                self._spawn_proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    self._spawn_proc.kill()
+                except OSError:
+                    pass
+            self._spawn_proc = None
+        if self._spawn_profile is not None:
+            shutil.rmtree(self._spawn_profile, ignore_errors=True)
+            self._spawn_profile = None
+
     def _grab_window(self):
         from . import window_grab
 
@@ -188,7 +303,9 @@ class RunRecorder(threading.Thread):
             self.notes.append("当前系统不支持按窗口抓帧，已改为按进度重绘")
             return self._render_frame()
         if self._hwnd is None:
-            self._hwnd = window_grab.find_window(self.window_hints)
+            # 同一份 Edge 里运行页与看板可能各占一个标签，标题命中的那个未必在动；
+            # 先比一比谁在刷新，再决定录哪个（结果写进 recording.json 备查）。
+            self._hwnd, self._candidates = window_grab.pick_live_window(self.window_hints)
         frame = window_grab.grab(self._hwnd) if self._hwnd else None
         if frame is None and self._hwnd:
             # 被最小化时先静默还原（不激活、压到 z 序底部），再抓一次
@@ -196,26 +313,34 @@ class RunRecorder(threading.Thread):
                 frame = window_grab.grab(self._hwnd)
         if frame is None:
             # 重开浏览器后标题还在、句柄变了：重新找一次
-            self._hwnd = window_grab.find_window(self.window_hints)
+            self._hwnd, self._candidates = window_grab.pick_live_window(self.window_hints)
             frame = window_grab.grab(self._hwnd) if self._hwnd else None
         if frame is None or window_grab.looks_blank(frame):
             return None
         self._window_seen = window_grab.title_of(self._hwnd)
+        self._geometry = {
+            "source": [frame.width, frame.height],
+            "window": list(window_grab.window_size(self._hwnd)),
+            "dpi": window_grab.window_dpi(self._hwnd),
+            "dpi_awareness": window_grab.dpi_state().get("awareness", ""),
+        }
         return self._fit(frame)
 
     @staticmethod
     def _fit(image):
-        """等比缩到 1280 宽并裁到 720 高；不够高就补底色，保证每帧同尺寸。"""
+        """等比缩到能整个放进 1280×720，四周补底色。
+
+        以前是按宽度拉满再裁到 720 高，16:10 的窗口底部一截（状态栏、日志尾）会被切掉；
+        录像要能当证据，画面里就不能有被裁掉的部分，宁可两侧留底色。
+        """
         from PIL import Image
 
         shot = image.convert("RGB")
-        ratio = W / shot.width
-        shot = shot.resize((W, max(2, int(shot.height * ratio))))
-        canvas = shot.crop((0, 0, W, min(H, shot.height)))
-        if canvas.height < H:
-            pad = Image.new("RGB", (W, H), (11, 18, 32))
-            pad.paste(canvas, (0, 0))
-            return pad
+        scale = min(W / shot.width, H / shot.height)
+        size = (max(2, round(shot.width * scale)), max(2, round(shot.height * scale)))
+        shot = shot.resize(size, Image.LANCZOS)
+        canvas = Image.new("RGB", (W, H), (11, 18, 32))
+        canvas.paste(shot, ((W - size[0]) // 2, (H - size[1]) // 2))
         return canvas
 
     def _render_frame(self):
@@ -248,6 +373,32 @@ class RunRecorder(threading.Thread):
     def _stamp(frame):
         return frame
 
+    def _watch_motion(self, frame) -> None:
+        """画面若长时间一模一样，说明录的不是正在跑的那个界面。
+
+        浏览器每个窗口只有一个活动标签，标题只跟着活动标签走；运行页和看板各占一个
+        标签时，标题命中的可能是静态看板，录满一整轮也全是同一帧。这里按 64×36 的
+        灰度缩略图比对：连续不动先记一笔，再尝试换到真的在刷新的那个窗口。
+        """
+        thumb = frame.convert("L").resize((64, 36)).tobytes()
+        if thumb != self._last_thumb:
+            self._last_thumb = thumb
+            self._still = 0
+            return
+        self._still += 1
+        if self._still == 60 and not self._still_noted:
+            self.notes.append(f"画面已连续 {self._still} 帧无变化（可能录到了静态页或被遮挡）")
+            self._still_noted = True
+        if self._still == 90 and not self._rehomed:
+            self._rehomed = True
+            from . import window_grab
+
+            hwnd, rows = window_grab.pick_live_window(self.window_hints)
+            if hwnd and hwnd != self._hwnd:
+                self._hwnd = hwnd
+                self._candidates = rows
+                self.notes.append(f"画面无变化，已改录正在刷新的窗口：{window_grab.title_of(hwnd)}")
+
     # ---------------------------------------------------------------- 对外
     def stop(self, timeout: float = 8.0) -> dict[str, Any]:
         self._stop_event.set()
@@ -274,6 +425,13 @@ class RunRecorder(threading.Thread):
             info["window_title_hints"] = list(self.window_hints)
             info["window_title_found"] = self._window_seen
             info["missed_frames"] = self.missed
+            if self._geometry:
+                info["window_geometry"] = self._geometry
+            if self._candidates:
+                info["window_candidates"] = self._candidates
+            info["window_spawned"] = self._spawned_window
+            if self._spawned_window:
+                info["window_url"] = self.record_url
             if not self.frames and not self._hwnd:
                 info["notes"] = info["notes"] + ["没找到目标窗口，一帧都没录到（检查浏览器是否开着）"]
         if self._writer is not None and self._writer._png_dir is not None:

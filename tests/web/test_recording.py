@@ -118,7 +118,9 @@ def test_find_window_tries_hints_in_order(monkeypatch):
     from citation_agent.recording import window_grab
 
     monkeypatch.setattr(
-        window_grab, "list_windows", lambda: [(11, "别的窗口"), (22, "陈露 代表作影响力看板")]
+        window_grab,
+        "list_windows",
+        lambda include_hidden=False: [(11, "别的窗口"), (22, "陈露 代表作影响力看板")],
     )
     assert window_grab.find_window(["Citation Agent", "代表作"]) == 22
     assert window_grab.find_window("代表作") == 22

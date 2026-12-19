@@ -11,12 +11,44 @@
 from __future__ import annotations
 
 import ctypes
+import time
 from ctypes import wintypes
 from pathlib import Path
 
 from PIL import Image
 
 PW_RENDERFULLCONTENT = 0x00000002
+
+# ---------------------------------------------------------------- DPI 感知
+# GetWindowRect 的返回值取决于本进程的 DPI 感知级别：DPI-unaware 的进程拿到的是
+# 按系统缩放比折回的逻辑像素（150% 下 2582×1550 的窗口只报 1721×1033），而
+# PrintWindow 是按窗口真实尺寸往这块小位图上画的——结果只有窗口左上角被拍进来，
+# 右侧栏与底部日志整条丢失。所以在任何测量之前先把感知设成 per-monitor v2。
+_DPI_AWARENESS = "unknown"
+
+
+def _enable_dpi_awareness() -> str:
+    """返回最终生效的感知级别；已经在 manifest 里声明过就如实报告，不改写。"""
+    if _user32 is None:
+        return "unavailable"
+    try:
+        # -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        if _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            return "per-monitor-v2"
+    except (AttributeError, OSError):
+        pass
+    try:
+        # 2 = PROCESS_PER_MONITOR_DPI_AWARE（Win8.1 起）
+        if ctypes.windll.shcore.SetProcessDpiAwareness(2) in (0, -2147024891):
+            return "per-monitor"
+    except (AttributeError, OSError):
+        pass
+    try:
+        if _user32.SetProcessDPIAware():
+            return "system"
+    except (AttributeError, OSError):
+        pass
+    return "unaware"
 
 
 class _RECT(ctypes.Structure):
@@ -52,6 +84,10 @@ if _user32 is not None:  # 只声明用到的那几个，避免 64 位句柄被�
                                  ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
     _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
     _gdi32.DeleteDC.argtypes = [wintypes.HDC]
+    _user32.GetDpiForWindow.argtypes = [wintypes.HWND]
+    _user32.GetDpiForWindow.restype = wintypes.UINT
+
+    _DPI_AWARENESS = _enable_dpi_awareness()
 
 
 class _BITMAPINFOHEADER(ctypes.Structure):
@@ -89,15 +125,36 @@ def available() -> bool:
     return _user32 is not None
 
 
-def list_windows() -> list[tuple[int, str]]:
-    """所有可见且有标题的顶层窗口，按 z 序（前面的在前）。"""
+def dpi_state() -> dict:
+    """把感知级别与主屏分辨率记进录像元数据，方便事后判断画面为什么是这个尺寸。"""
+    info = {"awareness": _DPI_AWARENESS}
+    if _user32 is not None:
+        info["screen"] = [_user32.GetSystemMetrics(0), _user32.GetSystemMetrics(1)]
+    return info
+
+
+def window_dpi(hwnd: int | None) -> int:
+    if _user32 is None or not hwnd:
+        return 0
+    try:
+        return int(_user32.GetDpiForWindow(hwnd))
+    except (AttributeError, OSError):
+        return 0
+
+
+def list_windows(include_hidden: bool = False) -> list[tuple[int, str]]:
+    """所有有标题的顶层窗口，按 z 序（前面的在前）。
+
+    `include_hidden=True` 用于找自己刚起的录制窗口：--start-minimized 起的窗口在
+    还原之前不算"可见"，但仍要能被找到，否则等待逻辑会以为它没出现。
+    """
     if _user32 is None:
         return []
     out: list[tuple[int, str]] = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def _cb(hwnd, _lparam):
-        if _user32.IsWindowVisible(hwnd):
+        if include_hidden or _user32.IsWindowVisible(hwnd):
             length = _user32.GetWindowTextLengthW(hwnd)
             if length > 0:
                 buf = ctypes.create_unicode_buffer(length + 1)
@@ -110,7 +167,9 @@ def list_windows() -> list[tuple[int, str]]:
     return out
 
 
-def find_window(needle: str | list[str] | tuple[str, ...]) -> int | None:
+def find_window(
+    needle: str | list[str] | tuple[str, ...], include_hidden: bool = False
+) -> int | None:
     """按标题片段找窗口；传多个片段时按优先级依次尝试。
 
     页面标题会随看板/启动台切换而变（"Citation Agent" 只是其中一种），
@@ -123,12 +182,92 @@ def find_window(needle: str | list[str] | tuple[str, ...]) -> int | None:
     needles = [str(n).strip().lower() for n in needles if str(n or "").strip()]
     if not needles:
         return None
-    windows = list_windows()
+    windows = list_windows(include_hidden=include_hidden)
     for piece in needles:
         for hwnd, title in windows:
             if piece in title.lower():
                 return hwnd
     return None
+
+
+def find_windows(needle: str | list[str] | tuple[str, ...]) -> list[tuple[int, str]]:
+    """所有标题命中任一候选片段的窗口，按片段优先级排列（同一片段内保持 z 序）。"""
+    if isinstance(needle, str):
+        needles = [needle]
+    else:
+        needles = list(needle or [])
+    needles = [str(n).strip().lower() for n in needles if str(n or "").strip()]
+    windows = list_windows()
+    out: list[tuple[int, str]] = []
+    seen: set[int] = set()
+    for piece in needles:
+        for hwnd, title in windows:
+            if hwnd in seen:
+                continue
+            if piece in title.lower():
+                out.append((hwnd, title))
+                seen.add(hwnd)
+    return out
+
+
+def pick_live_window(needle, *, probe_seconds: float = 2.5) -> tuple[int | None, list[dict]]:
+    """在候选窗口里挑"正在变化"的那一个。
+
+    浏览器一个窗口只有一个活动标签，标题也只跟着活动标签走：运行页和看板常常在同一个
+    Edge 的不同标签里，按标题命中的可能是静态看板，录下来就是 722 帧一模一样的画面。
+    这里对每个候选隔 `probe_seconds` 取两张图比差异，差异最大的那个才是活的界面；
+    全都不变时退回标题优先级的第一个，并在各自条目里写明。
+    """
+    candidates = find_windows(needle)
+    rows: list[dict] = []
+    best_hwnd, best_diff = None, -1.0
+    first_ok: int | None = None
+    for hwnd, title in candidates:
+        first = grab(hwnd)
+        if first is None and ensure_capturable(hwnd):
+            first = grab(hwnd)
+        if first is None:
+            rows.append({"title": title, "diff": None, "note": "抓不到画面"})
+            continue
+        if first_ok is None:
+            first_ok = hwnd
+        time.sleep(probe_seconds)
+        second = grab(hwnd)
+        if second is None:
+            rows.append({"title": title, "diff": None, "note": "第二次抓帧失败"})
+            continue
+        diff = _mean_abs_diff(first, second)
+        rows.append({"title": title, "diff": round(diff, 3)})
+        if diff > best_diff:
+            best_hwnd, best_diff = hwnd, diff
+    if best_hwnd is not None and best_diff < 0.001:
+        # 全都没变化：多半在等页面刷新或切错了标签，保留能抓到画面的第一个
+        return first_ok, rows
+    return best_hwnd, rows
+
+
+def _mean_abs_diff(a: Image.Image, b: Image.Image) -> float:
+    """两图的差异占比（0–1）：灰化后统计变化超过 8 个灰阶的像素比例。
+
+    用"平均亮度差"会低估活页面：进度条和计数只占很小一块，全图均值只有 0.001，
+    跟静止页几乎分不开。改成看"有多少像素变了"，静态页严格是 0。
+    """
+    import numpy as np
+
+    if a.size != b.size:
+        return 1.0
+    la = np.asarray(a.convert("L"), dtype=np.int16)
+    lb = np.asarray(b.convert("L"), dtype=np.int16)
+    return float((np.abs(la - lb) > 8).mean())
+
+
+def window_pid(hwnd: int | None) -> int:
+    """窗口所属进程：自己起的录制窗口只会属于自己那个进程，避免误抓用户开的同标题窗口。"""
+    if _user32 is None or not hwnd:
+        return 0
+    pid = wintypes.DWORD(0)
+    _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return int(pid.value)
 
 
 def title_of(hwnd: int | None) -> str:

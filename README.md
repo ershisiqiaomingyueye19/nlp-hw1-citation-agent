@@ -308,10 +308,13 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_1218_ti
 |---|---|---|
 | `off`（默认） | 不录像，不产文件，不多占 CPU | 日常复跑 |
 | `render` | 每帧读本轮的 `progress.json` 与 `run.log`，重绘 1280×720 画面：阶段、进度条、计数、日志尾行都取自这一轮真实文件 | 后台、锁屏、远程会话 |
-| `window` | 用 `PrintWindow` 向指定标题的窗口直接要位图，录的是浏览器里那一页真实界面；窗口被别的窗口盖住照样能录，全程不置顶、不抢焦点 | 要"真实页面"又不想被打断 |
+| `window` | 用 `PrintWindow` 向目标窗口直接要位图，录的是浏览器里那一页真实界面；窗口被别的窗口盖住照样能录，全程不置顶、不抢焦点 | 要"真实页面"又不想被打断 |
 | `screen` | 抓主屏，缩到 1280 宽后裁切；抓不到桌面时自动退回 `render`，并在 `recording.json` 里写明原因 | 现场演示 |
 
 - **开关在网页上**：`运行设置 → 运行录像`，四个单选项落到 `data/ui_settings.json` 的 `record_video`，下一轮运行生效；单次覆盖用命令行 `--record-video window`，两者是同一个参数。`window` 模式默认按标题片段 `--record-window "Citation Agent"` 找窗口，页面标题就是这一串。
+- **画面要么完整，要么不交**：进程启动时先按 per-monitor v2 声明 DPI 感知。不声明的话 `GetWindowRect` 会按系统缩放折回逻辑像素（150% 下 2582×1550 的窗口只报 1721×1033），而 `PrintWindow` 按真实尺寸往小位图上画，结果只拍到窗口左上角、右侧栏与底部日志整条丢失。抓到的帧等比缩进 1280×720 并居中补底色，不裁任何一边；`recording.json` 的 `window_geometry` 记下位图尺寸、窗口尺寸、DPI 与感知级别，尺寸对不上能当场看出来。
+- **先确认录的是"在动"的那一页**：浏览器一个窗口只画活动标签，标题命中的很可能正是静态看板。开录前对每个候选窗口隔 2.5 秒取两帧、比"变了多少像素"（灰化后差超 8 个灰阶的像素占比），挑在刷新的那个；全都不动就自己开一个只显示运行页的 app 窗口（`--start-minimized` 起，还原时 `SW_SHOWNOACTIVATE` 并压到 z 序底部，不抢焦点），跑完自动关掉并清掉临时 profile。判断依据写进 `recording.json` 的 `window_candidates`、`window_spawned`、`window_url`。
+- **不把静止画面当录像交出去**：连续 60 帧一模一样会在 `notes` 里记一笔，90 帧还没动就换一个正在刷新的窗口重录；画面尺寸与窗口尺寸不一致同样能在 `window_geometry` 里查到。
 - **录像不等于占桌面**：`window` 模式只读目标窗口的位图，窗口可以待在后台；万一它被最小化，抓帧前会用 `SW_SHOWNOACTIVATE` 静默还原并按到 z 序底部，焦点仍在你正在用的窗口上。真抓不到（窗口关了）就记 `missed_frames`，不拿黑图充数。
 - **产物落在本轮目录**：`run_recording.mp4` 与同名口径的 `recording.json`（帧数、秒数、所用字体、`missed_frames`、降级原因），`run_meta.json` 里也带一份 `recording`；任务跑完后启动台与 `/api/job` 会给出"运行录像（mp4）"入口。
 - **开销**：默认 2 fps（`--record-fps` 可调 0.5–10，网页上按 1 fps 提交）。实测一次 62 秒的缓存轮多花约 20 秒 CPU；一次 35 分钟的联网轮按 2 fps 约多 10 分钟量级，嫌慢就 `--record-fps 1`。
