@@ -64,6 +64,11 @@ def default_settings() -> dict[str, Any]:
         "record_log_overlay": True,
         # 每篇代表作最多读多少篇施引文献全文；0 = 不限，交给总下载预算与收口规则
         "read_max_per_target": 0,
+        # 判定调度（只影响"怎么请求模型"，不改判定规则与打分公式）：
+        # 本地预筛选：语境里连目标论文锚点都没有时不调模型，直接记 unclear
+        "llm_prefilter": False,
+        # 批量判定：同一篇代表作的多条候选合并进一次请求；1 = 逐条
+        "llm_batch_size": 1,
     }
 
 
@@ -107,6 +112,11 @@ def load_settings() -> dict[str, Any]:
     cap = raw.get("read_max_per_target")
     if isinstance(cap, (int, float)) and 0 <= float(cap) <= 200:
         data["read_max_per_target"] = int(cap)
+    if isinstance(raw.get("llm_prefilter"), bool):
+        data["llm_prefilter"] = raw["llm_prefilter"]
+    batch = raw.get("llm_batch_size")
+    if isinstance(batch, (int, float)) and 1 <= int(batch) <= 10:
+        data["llm_batch_size"] = int(batch)
     return data
 
 
@@ -182,6 +192,17 @@ def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
         if cap_value < 0 or cap_value > 200:
             raise ValueError("每篇代表作读全文上限需在 0 到 200 之间；0 表示不限")
         current["read_max_per_target"] = cap_value
+    if isinstance(payload.get("llm_prefilter"), bool):
+        current["llm_prefilter"] = payload["llm_prefilter"]
+    batch = payload.get("llm_batch_size")
+    if batch not in (None, ""):
+        try:
+            batch_value = int(float(batch))
+        except (TypeError, ValueError):
+            raise ValueError("批量判定条数必须是整数") from None
+        if batch_value < 1 or batch_value > 10:
+            raise ValueError("批量判定条数需在 1 到 10 之间；1 表示逐条")
+        current["llm_batch_size"] = batch_value
     if not any(current["sources"].values()):
         raise ValueError("至少要留一个数据源，否则没有任何取数入口")
     path = settings_path()

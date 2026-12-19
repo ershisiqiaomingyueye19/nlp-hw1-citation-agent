@@ -40,6 +40,32 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_retries": 4,
         "backoff_base": 1.5,
         "min_interval": 1.1,
+        # 按域名分档的请求间隔（秒/请求）。全局 min_interval 仍是最严兜底：
+        # 没在这里列出的域名一律按 1.1s 走。下面这几个值取的是各家公开配额的
+        # 一半到三分之一，不是压满：
+        #   Semantic Scholar 匿名池 1 RPS        → 1.1s（比配额还保守，撞 429 会拖慢整轮）
+        #   OpenAlex 礼貌池 10 RPS               → 0.15s（≈6.7 RPS）
+        #   Crossref 礼貌池 50 RPS               → 0.2s（5 RPS）
+        #   ORCID 公共接口 24 RPS                → 0.2s（5 RPS）
+        #   OpenCitations / DBLP / Wikidata      → 0.3 / 0.5 / 1.0s
+        #   arXiv 官方要求"每 3 秒一次"          → 3.0s
+        # 真撞到 429/503 时，HttpClient 只把撞墙那个域名的间隔翻倍（封顶 5s），
+        # 其它站点不受牵连，下一轮也不会比现在更密。
+        "min_interval_by_host": {
+            "api.semanticscholar.org": 1.1,
+            "api.openalex.org": 0.15,
+            "api.crossref.org": 0.2,
+            "pub.orcid.org": 0.2,
+            "api.orcid.org": 0.2,
+            "opencitations.net": 0.3,
+            "dblp.org": 0.5,
+            "export.arxiv.org": 3.0,
+            "arxiv.org": 3.0,
+            "www.wikidata.org": 1.0,
+            "query.wikidata.org": 1.0,
+            "api.github.com": 1.0,
+        },
+        "slowdown_cap": 5.0,
         "cache_ttl": 86400,
         # 缓存口径，四种：
         #   network（默认）每次真联网，成功回写，失败才用过期缓存兜底并标注
@@ -123,6 +149,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # 结果按来源顺序回收，编号与内容不随并发度变化。
         "max_workers": 6,
         "parallel_window": 6,
+        # 本地预筛选（默认关）：语境里完全找不到目标论文的锚点（标题词、作者-年份、
+        # 引用标记）时，直接判 unclear 且不计一次模型调用。开了会少调模型、跑得更快，
+        # 但跳过的是"模型本来也可能判出点什么"的边角语境；要不要开由运行设置决定。
+        "prefilter": False,
+        # 批量判定：把同一篇代表作的多条候选合并进一次请求（1 = 逐条，保持原样）。
+        # 端点按分钟限流，合并能把"每分钟 11 条候选"提到"每分钟 11×N 条候选"；
+        # 单条解析失败会自动回退成逐条重判，不影响证据完整性。
+        "batch_size": 1,
     },
     "retrieval": {
         # 每篇代表作最多读多少篇施引文献全文（0 = 不限，交给 budget.max_downloads 与收口规则）。

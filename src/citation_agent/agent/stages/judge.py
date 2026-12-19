@@ -21,6 +21,9 @@ from ...judgment.identity import (
     verify_identity,
 )
 from ...judgment.identity import _norm as _norm_name
+from ...judgment.prefetch import point_key as prefetch_point_key
+from ...judgment.prefetch import request_batch as prefetch_request_batch
+from ...judgment.prefilter import should_skip as prefilter_should_skip
 from ...judgment.review import apply_review
 from ...schemas import CitationPoint, CitationSource, EvidenceItem, PaperRecord, new_evidence_id
 from ...utils.text import (
@@ -49,6 +52,19 @@ def _note_once(record_fn: Any, key: str, **kwargs: Any) -> None:
         return
     _LIMIT_NOTED.add(key)
     record_fn(**kwargs)
+
+
+def _mark_prefiltered(judgment: Any, reason: str) -> None:
+    """预筛选命中的条目：强制记 unclear，并在 reason 里写明"没调模型"。
+
+    不保留 heuristic 给出的三维标签——那只是关键词撞出来的，不是对这篇论文的判读，
+    留着会被下游当成真实支持单元统计进去。
+    """
+    judgment.labels = {"object": "none", "function": "background", "stance": "unclear"}
+    judgment.category = "unclear"
+    judgment.source = "prefilter"
+    judgment.reason = f"{reason}（本地预筛选，未调用模型）"
+    judgment.extra = {**judgment.extra, "prefiltered": True}
 
 
 def _note_benchmark_demotion(
@@ -622,6 +638,52 @@ def _quote_names_target(quote: str, point: Any, target: Any, document: Any) -> b
     return bool(surname and year and surname in body and year in body)
 
 
+def prefetch_source_points(
+    source: CitationSource,
+    target: PaperRecord,
+    points: list[CitationPoint],
+    document: Any,
+    llm: Any,
+    config: Any,
+) -> int:
+    """把这一篇代表作的多条候选合并成若干次请求，答案先存进 prefetch 表。
+
+    只在 `judgment.batch_size > 1` 时生效：同一篇的语境彼此相邻、目标论文相同，
+    合并进一次请求不会让模型失去判断依据，却能把"端点每分钟 11 次"变成
+    "每分钟 11×N 条候选"。返回真正提交进合并请求的条数（0 表示没走批量）。
+    """
+    if llm is None or not getattr(llm, "available", False):
+        return 0
+    if config is None:
+        return 0
+    try:
+        batch_size = int(config.get("judgment.batch_size", 1) or 1)
+    except (TypeError, ValueError):
+        batch_size = 1
+    if batch_size <= 1 or len(points) < 2:
+        return 0
+
+    level = config.get("judgment.default_window", 1)
+    hint = _target_hint(target)
+    bundles: list[Any] = []
+    keys: list[tuple[str, str, int]] = []
+    for point in points:
+        bundle = build_context(document, point, level)
+        bundle.target_hint = hint
+        bundles.append(bundle)
+        keys.append(prefetch_point_key(source.source_id, point, level))
+
+    submitted = 0
+    for start in range(0, len(bundles), batch_size):
+        chunk = bundles[start : start + batch_size]
+        chunk_keys = keys[start : start + batch_size]
+        # 落单的一条交给逐条判定：为一条单发一次批量请求，调用次数只多不少
+        if len(chunk) < 2:
+            continue
+        submitted += int(prefetch_request_batch(chunk, chunk_keys, llm))
+    return submitted
+
+
 def stage_judge_point(
     source: CitationSource,
     target: PaperRecord,
@@ -649,6 +711,7 @@ def stage_judge_point(
     identity_result: Any = None,
     record_fn: Any = None,
     affiliation_overrides: dict[str, dict[str, str]] | None = None,
+    prefetch_key: tuple[str, str, int] | None = None,
 ) -> EvidenceItem:
     """对单个引用语境做三维判定，带 unclear 扩窗回退与四类证据复核。
 
@@ -666,17 +729,31 @@ def stage_judge_point(
     terms = _target_terms(target)
     bundle = build_context(document, point, level)
     bundle.target_hint = hint
+
+    # 本地预筛选（默认关）：语境里连标题词、作者-年份、引用标记都没有时，
+    # 不花一次模型调用，直接记 unclear。条目仍在证据表里、原因可回查。
+    use_llm = llm
+    prefiltered_reason = ""
+    if config is not None and bool(config.get("judgment.prefilter", False)):
+        skip, why = prefilter_should_skip(bundle, target, point)
+        if skip:
+            use_llm = None
+            prefiltered_reason = why
+
     judgment = classify(
         bundle,
-        llm,
+        use_llm,
         verify_text=document_text,
         vote_samples=vote_samples,
         positive_vote_samples=positive_vote_samples,
         target_terms=terms,
+        prefetch_key=prefetch_key,
     )
+    if prefiltered_reason:
+        _mark_prefiltered(judgment, prefiltered_reason)
     _note_benchmark_demotion(judgment, source, point, record_fn)
 
-    while judgment.category == "unclear":
+    while judgment.category == "unclear" and not prefiltered_reason:
         next_level = policy.next_window(level) if policy else None
         if next_level is None:
             break

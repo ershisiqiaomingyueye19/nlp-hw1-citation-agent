@@ -253,28 +253,19 @@ def _fallback_classify_system() -> str:
     return CLASSIFY_SYSTEM + _QUOTE_FALLBACK_RULE
 
 
-def _llm_judgment(
+def _judgment_from_payload(
+    payload: dict[str, Any],
     bundle: ContextBundle,
-    llm: Any,
     verify_text: str | None,
     *,
     relaxed_quote: bool = False,
+    classify_cached: bool = False,
 ) -> Judgment | None:
-    """单次 LLM 判定；输出不合法或短引无法回查时返回 None。
+    """把模型回复校验成 Judgment。
 
-    relaxed_quote=True 是第三次兜底：短引被改写时退回触发句本身（必在原文），
-    只用 LLM 给的三维标签，不再接受改写过的短引。
+    批量判定与逐条判定共用这一段：标签是否合法、短引能否在原文字面回查，
+    两条路径的判据必须完全一致，否则同一个模型答出来的东西会因为"走哪条路"而不同。
     """
-    from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
-
-    system = _fallback_classify_system() if relaxed_quote else CLASSIFY_SYSTEM
-    # 并发判定时 last_cache_hit 会被别的线程覆盖，优先用 chat_json_meta 的返回值标记 provenance
-    chat_meta = getattr(llm, "chat_json_meta", None)
-    if callable(chat_meta):
-        payload, classify_cached = chat_meta(system, classify_user_prompt(bundle))
-    else:
-        payload = llm.chat_json(system, classify_user_prompt(bundle))
-        classify_cached = bool(getattr(llm, "last_cache_hit", False))
     labels = _validate_labels(payload)
     quote = str(payload.get("quote", "")).strip()
     if labels is None or not quote:
@@ -311,6 +302,57 @@ def _llm_judgment(
             "quote_complete": quote_complete,
             "classify_cached": classify_cached,
         },
+    )
+
+
+def _llm_judgment(
+    bundle: ContextBundle,
+    llm: Any,
+    verify_text: str | None,
+    *,
+    relaxed_quote: bool = False,
+    prefetch_key: tuple[str, str, int] | None = None,
+) -> Judgment | None:
+    """单次 LLM 判定；输出不合法或短引无法回查时返回 None。
+
+    prefetch_key 命中时先用批量判定已经拿到的答案，校验不过再照常真发请求：
+    批量只省调用次数，不放松任何一条校验。
+    relaxed_quote=True 是第三次兜底：短引被改写时退回触发句本身（必在原文），
+    只用 LLM 给的三维标签，不再接受改写过的短引。
+    """
+    from ..agent.prompts import CLASSIFY_SYSTEM, classify_user_prompt
+
+    if prefetch_key is not None:
+        from . import prefetch
+
+        cached_payload = prefetch.peek(prefetch_key)
+        if cached_payload is not None:
+            taken = _judgment_from_payload(
+                cached_payload,
+                bundle,
+                verify_text,
+                relaxed_quote=relaxed_quote,
+                classify_cached=False,
+            )
+            if taken is not None:
+                prefetch.take(prefetch_key)
+                taken.extra = {**taken.extra, "batch_prefetched": True}
+                return taken
+
+    system = _fallback_classify_system() if relaxed_quote else CLASSIFY_SYSTEM
+    # 并发判定时 last_cache_hit 会被别的线程覆盖，优先用 chat_json_meta 的返回值标记 provenance
+    chat_meta = getattr(llm, "chat_json_meta", None)
+    if callable(chat_meta):
+        payload, classify_cached = chat_meta(system, classify_user_prompt(bundle))
+    else:
+        payload = llm.chat_json(system, classify_user_prompt(bundle))
+        classify_cached = bool(getattr(llm, "last_cache_hit", False))
+    return _judgment_from_payload(
+        payload,
+        bundle,
+        verify_text,
+        relaxed_quote=relaxed_quote,
+        classify_cached=classify_cached,
     )
 
 
@@ -354,15 +396,28 @@ def _sample_judgments(
     llm: Any,
     verify_text: str | None,
     count: int,
+    *,
+    prefetch_key: tuple[str, str, int] | None = None,
 ) -> tuple[list[Judgment], Judgment | None]:
-    """采样 count 次；单次 LLM 异常立即返回 heuristic 兜底（与旧行为一致）。"""
+    """采样 count 次；单次 LLM 异常立即返回 heuristic 兜底（与旧行为一致）。
+
+    只有首票的第一次尝试允许用批量预取答案：多票采样本来就是"再看一遍"，
+    后面的票必须真发请求，否则投票等于自己跟自己对。
+    """
     from ..ingestion.budget import BudgetExceeded
 
     votes: list[Judgment] = []
-    for _ in range(max(1, count)):
+    for sample in range(max(1, count)):
         for _attempt in range(2):
             try:
-                judgment = _llm_judgment(bundle, llm, verify_text)
+                judgment = _llm_judgment(
+                    bundle,
+                    llm,
+                    verify_text,
+                    prefetch_key=(
+                        prefetch_key if (sample == 0 and _attempt == 0) else None
+                    ),
+                )
             except BudgetExceeded:
                 raise
             except Exception as exc:  # LLM 不可用时降级为 heuristic，而不是让整条流水线崩溃
@@ -390,12 +445,15 @@ def classify(
     vote_samples: int = 1,
     positive_vote_samples: int = 1,
     target_terms: list[str] | None = None,
+    prefetch_key: tuple[str, str, int] | None = None,
 ) -> Judgment:
     """优先 LLM 判定；短引必须能在原文中找到，否则判 unclear（重试一次）。
 
     vote_samples > 1 时对同一语境多次采样并多数投票，票数并列记 unclear。
     positive_vote_samples > 1 时，首票为正向类别的条目自动追加采样并多数投票，
     避免对全部背景证据都多花调用，同时降低正向证据的判强风险。
+    prefetch_key 指向批量判定提前拿到的答案：命中且校验通过就用它当首票，
+    否则这里会照常发一次真实请求。
     预算耗尽（BudgetExceeded）必须向上抛，由编排层收口，不能静默降级。
     """
     if llm is None or not getattr(llm, "available", False):
@@ -411,7 +469,9 @@ def classify(
     from ..ingestion.budget import BudgetExceeded
 
     requested = max(1, int(vote_samples or 1))
-    votes, fallback = _sample_judgments(bundle, llm, verify_text, requested)
+    votes, fallback = _sample_judgments(
+        bundle, llm, verify_text, requested, prefetch_key=prefetch_key
+    )
     if fallback is not None:
         return fallback
 

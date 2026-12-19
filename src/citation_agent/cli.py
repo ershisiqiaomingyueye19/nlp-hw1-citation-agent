@@ -263,6 +263,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if per_target is not None:
         # 命令行 > 配置：这一轮只改读取额度，不动检索与判定参数
         agent.config.set("retrieval.max_per_target", max(0, int(per_target)))
+    if getattr(args, "llm_prefilter", None):
+        # 只在这一轮打开本地预筛选；命令行不写就按配置（默认关）
+        agent.config.set("judgment.prefilter", True)
+    batch_size = getattr(args, "llm_batch_size", None)
+    if batch_size is not None:
+        agent.config.set("judgment.batch_size", max(1, min(10, int(batch_size))))
     _apply_selection_overrides(agent, args)
     profile = agent.config.get("scholar", {})
     print(f"目标学者：{profile.get('name', '')}（{profile.get('affiliation', '未填机构')}）", file=sys.stderr)
@@ -1054,6 +1060,25 @@ def main(argv: list[str] | None = None) -> int:
         help=(
             "每篇代表作最多取到多少篇施引文献的正文（0 = 不限；默认取配置 retrieval.max_per_target）。"
             "额度按“真的拿到正文”计：拿不到正文的候选不占额度，满额后才跳过该篇后面的候选"
+        ),
+    )
+    run_parser.add_argument(
+        "--llm-prefilter",
+        action="store_true",
+        default=None,
+        help=(
+            "开启本地预筛选：语境里既没有目标论文的标题词、也没有作者-年份与引用标记时，"
+            "直接记 unclear 且不计一次模型调用（默认关；关掉时与原来完全一致）"
+        ),
+    )
+    run_parser.add_argument(
+        "--llm-batch-size",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "批量判定：把同一篇代表作的多条候选合并成一次模型请求（1 = 逐条，默认取配置 "
+            "judgment.batch_size）。只减少调用次数，不改变任何一条的校验与降级路径"
         ),
     )
     run_parser.add_argument(

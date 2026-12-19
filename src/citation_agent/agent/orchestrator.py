@@ -40,6 +40,7 @@ from ..judgment.identity import (
     title_registry_from_payload,
 )
 from ..judgment.policy import DecisionLog, PolicyEngine
+from ..judgment.prefetch import stats as prefetch_stats
 from ..judgment.titles import fetch_orcid_awards, fetch_registry_sources
 from ..paths import resolve, run_dir
 from ..schemas import (
@@ -66,7 +67,13 @@ from .stages.aggregate import (
     write_and_validate,
 )
 from .stages.collect import stage_collect
-from .stages.judge import person_cache_stats, reset_online_cache, stage_judge_point
+from .stages.judge import (
+    person_cache_stats,
+    prefetch_point_key,
+    prefetch_source_points,
+    reset_online_cache,
+    stage_judge_point,
+)
 from .stages.locate import stage_locate
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -196,6 +203,9 @@ class CitationAgent:
                     "profile": self.profile_cache_mode,
                     "fulltext": self.fulltext_cache_mode,
                 },
+                # 按域名分档：S2 1.1s、OpenAlex 0.15s、Crossref 0.2s…… 没配的仍走全局 1.1s
+                min_interval_by_host=self.config.get("http.min_interval_by_host") or {},
+                slowdown_cap=float(self.config.get("http.slowdown_cap", 5.0)),
             )
             if self.source_policy.get("semantic_scholar", True):
                 self.s2 = SemanticScholarClient(self.http, self.budget)
@@ -1174,6 +1184,16 @@ class CitationAgent:
                     source_deltas.append(0)
                 else:
                     items: list[tuple[Any, list[dict[str, Any]]]] = []
+                    # 批量判定（设置页可调，默认 1 = 逐条）：先把这一篇的多条候选合并成
+                    # 若干次请求，答案存进 prefetch 表；随后逐条 submit 时命中就直接用。
+                    # 合并失败只会退回逐条，不改变任何一条的校验路径。
+                    batch_level = self.config.get("judgment.default_window", 1)
+                    try:
+                        prefetch_source_points(
+                            source, target, prepared.points, prepared.document, self.llm, self.config
+                        )
+                    except Exception:  # noqa: BLE001 - 批量是加速项，失败就回退逐条
+                        pass
                     for point_index, point in enumerate(prepared.points):
                         records: list[dict[str, Any]] = []
                         future = judge_pool.submit(
@@ -1198,6 +1218,9 @@ class CitationAgent:
                             identity_result=prepared.identity,
                             record_fn=_recorder(records),
                             affiliation_overrides=affiliation_overrides,
+                            prefetch_key=prefetch_point_key(
+                                source.source_id, point, batch_level
+                            ),
                         )
                         items.append((future, records))
                     pending.append({"target": target, "source": source, "items": items})
@@ -1433,11 +1456,20 @@ class CitationAgent:
             "llm_inflight_cap": getattr(self.llm, "pacing_state", lambda: {})().get("inflight_cap"),
             "llm_min_interval": getattr(self.llm, "pacing_state", lambda: {})().get("min_interval"),
             "llm_model": str(getattr(self.llm, "model", "") or ""),
+            # 判定调度：批量条数、预筛选开关，以及批量实际省下的调用（写进 run_meta，
+            # 两轮对照时能分清"变快是因为批量"还是"因为材料变少"）
+            "llm_batch_size": int(self.config.get("judgment.batch_size", 1) or 1),
+            "llm_prefilter": bool(self.config.get("judgment.prefilter", False)),
+            **{f"llm_batch_{k}": v for k, v in prefetch_stats().items()},
             "prompt_version": PROMPT_VERSION,
             "http_live_requests": getattr(getattr(self, "http", None), "live_requests", 0),
             "http_cache_hits": getattr(getattr(self, "http", None), "cache_hits", 0),
             "http_stale_fallbacks": getattr(getattr(self, "http", None), "stale_hits", 0),
             "http_cache_misses": getattr(getattr(self, "http", None), "cache_misses", 0),
+            # 按域名限速的实际档位与降速次数：核对"这一轮到底按谁的限额在走"
+            "http_host_intervals": getattr(
+                getattr(self, "http", None), "interval_report", lambda: {}
+            )(),
             # 采集层的原始响应快照：真正发出去的检索请求 vs 复用旧快照 vs 按口径不补请求
             "snapshot_live_fetches": getattr(snap, "live_fetches", 0),
             "snapshot_reused": getattr(snap, "reused", 0),

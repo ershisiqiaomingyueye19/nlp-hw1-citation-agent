@@ -47,6 +47,9 @@ class HttpError(RuntimeError):
 class _HostLimiter:
     min_interval: float
     last_called: float = 0.0
+    # 初始档位：429 之后只往上抬，不会因为"这一轮运气好"就缩回比配置更密
+    base_interval: float = 0.0
+    slowdowns: int = 0
 
 
 class HttpClient:
@@ -63,6 +66,8 @@ class HttpClient:
         max_retry_wait: float = 20.0,
         cache_mode: str = "network",
         scope_modes: dict[str, str] | None = None,
+        min_interval_by_host: dict[str, float] | None = None,
+        slowdown_cap: float = 5.0,
     ) -> None:
         self.cache = cache
         self.mode = normalize_mode(cache_mode)
@@ -103,6 +108,16 @@ class HttpClient:
         self.session.headers.update({"User-Agent": user_agent})
         self._limiters: dict[str, _HostLimiter] = {}
         self._min_interval = min_interval
+        # 按域名分档：各家的公开配额差了两个数量级——S2 匿名池 1 RPS，OpenAlex 礼貌池
+        # 10 RPS，Crossref 礼貌池 50 RPS。原来所有域名统一 1.1s，等于是拿最严的那家去
+        # 卡最松的那家，采集阶段九成时间花在空等上。这里按"公开配额的一半"落档，
+        # 命中 429 再逐个域名向上回调（_slow_down），不会把站点打疼。
+        self._min_interval_by_host = {
+            str(host).strip().lower(): max(0.0, float(value))
+            for host, value in (min_interval_by_host or {}).items()
+            if str(host).strip()
+        }
+        self._slowdown_cap = max(1.0, float(slowdown_cap))
         # 并发抓取时 `_throttle` 必须按域名串行：
         # 两个线程同时读到"离上次已过 1.0s"就会一起放行，实际速率翻倍，
         # 结果是被站点限流（429）反而更慢。锁只按域名，不同站点仍可并行。
@@ -118,16 +133,62 @@ class HttpClient:
             return self.mode
         return self.scope_modes.get(scope, self.mode)
 
+    def interval_for(self, url: str) -> float:
+        """这条 URL 该按多长的间隔放行：先按域名精确命中，再退到子域后缀，最后用全局值。"""
+        try:
+            host = (urlparse(url).hostname or "").lower()
+        except ValueError:
+            return self._min_interval
+        if host in self._min_interval_by_host:
+            return self._min_interval_by_host[host]
+        # api.openalex.org / openalex.org 这类配一层就能覆盖子域
+        for pattern, value in self._min_interval_by_host.items():
+            if host == pattern or host.endswith("." + pattern):
+                return value
+        return self._min_interval
+
     def _throttle(self, url: str) -> None:
         host = urlparse(url).netloc
+        interval = self.interval_for(url)
         with self._limiter_lock:
-            limiter = self._limiters.setdefault(host, _HostLimiter(self._min_interval))
+            limiter = self._limiters.get(host)
+            if limiter is None:
+                limiter = _HostLimiter(interval, base_interval=interval)
+                self._limiters[host] = limiter
             host_lock = self._host_locks.setdefault(host, threading.Lock())
         with host_lock:
             wait = limiter.min_interval - (time.monotonic() - limiter.last_called)
             if wait > 0:
                 time.sleep(wait)
             limiter.last_called = time.monotonic()
+
+    def _slow_down(self, url: str) -> None:
+        """被站点限流后只调慢这一个域名：翻倍，封顶 slowdown_cap，绝不反向提速。
+
+        这是"按域名放开"的刹车：某家真的比公开配额更严时，第一次 429 就自动退回去，
+        不会出现"放开后一路撞墙、比原来更慢"的结果。
+        """
+        host = urlparse(url).netloc
+        with self._limiter_lock:
+            limiter = self._limiters.get(host)
+            if limiter is None:
+                return
+            limiter.slowdowns += 1
+            # 只翻倍、不跳档：0.15s 的域名撞一次变 0.3s，再撞变 0.6s，封顶 slowdown_cap
+            limiter.min_interval = min(
+                self._slowdown_cap, max(limiter.min_interval * 2.0, 0.05)
+            )
+
+    def interval_report(self) -> dict[str, Any]:
+        """当前各域名的实际间隔与降速次数，供 run_meta 核对"有没有按限额走"。"""
+        with self._limiter_lock:
+            return {
+                host: {
+                    "interval": round(limiter.min_interval, 3),
+                    "slowdowns": limiter.slowdowns,
+                }
+                for host, limiter in sorted(self._limiters.items())
+            }
 
     def _request(
         self,
@@ -171,6 +232,9 @@ class HttpClient:
                         status=response.status_code,
                     )
                 retry_after = response.headers.get("Retry-After")
+                if response.status_code in (429, 503):
+                    # 只调慢撞墙的这个域名；别的站点不受牵连
+                    self._slow_down(url)
                 delay = float(retry_after) if retry_after else self.backoff_base ** (attempt + 1)
                 if delay > self.max_retry_wait:
                     # 服务端给的 Retry-After 可能是几万秒（配额耗尽），不能真的睡
@@ -308,6 +372,7 @@ class HttpClient:
             "stale_fallbacks": self.stale_hits,
             "cache_misses": self.cache_misses,
             "fallbacks": list(self.fallbacks),
+            "host_intervals": self.interval_report(),
         }
 
     def get_json(

@@ -164,6 +164,8 @@ def render_settings_page() -> str:
             "record_hold_seconds": current.get("record_hold_seconds", 5),
             "record_log_overlay": bool(current.get("record_log_overlay", True)),
             "read_max_per_target": int(current.get("read_max_per_target", 0) or 0),
+            "llm_prefilter": bool(current.get("llm_prefilter", False)),
+            "llm_batch_size": int(current.get("llm_batch_size", 1) or 1),
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")
@@ -238,7 +240,37 @@ def render_settings_page() -> str:
         "llm",
         "判定调用",
         "只控制“判定引用性质”这一步怎么请求模型；不改变判定规则与打分公式。",
-        llm_rows,
+        llm_rows
+        + _group_head(
+            "本地预筛选",
+            "语境里既没有目标论文的标题词、也没有“作者-年份”与引用标记时，不花一次模型调用，"
+            "直接记 unclear 并把原因写进证据表。开了跑得更快，会跳过这类边角语境；默认关闭。",
+        )
+        + (
+            '<label class="row row-pick">'
+            '<div class="row-main">'
+            '<div class="row-title"><b>开启本地预筛选</b></div>'
+            '<p class="row-desc">只省调用次数，不改判定规则：被跳过的条目仍在证据表里，状态是 unclear，'
+            "报告与看板都看得到。</p>"
+            "</div>"
+            f'<input type="checkbox" name="llm_prefilter"'
+            f'{" checked" if current.get("llm_prefilter", False) else ""}>'
+            "</label>"
+        )
+        + _group_head(
+            "批量判定",
+            "把同一篇代表作的多条候选合并进一次请求。模型端点按分钟限流，合并能把“每分钟 11 条候选”"
+            "提到“每分钟 11×N 条候选”；某一条解析失败会自动退回逐条重判，不影响证据完整性。",
+        )
+        + _field_row(
+            "llm_batch_size",
+            "一次请求合并几条候选",
+            "1 表示逐条判定，与原来完全一致；调大只减少请求次数，判定规则与校验路径一字未改。",
+            current.get("llm_batch_size", 1),
+            unit="条",
+            low=1,
+            high=10,
+        ),
         f'<span class="counter">当前 <b>{html.escape(llm_label)}</b></span>',
     )}
     {_panel(
@@ -343,6 +375,8 @@ function payload(){{
   const hold = $('input[name=record_hold_seconds]');
   const overlay = $('input[name=record_log_overlay]');
   const cap = $('input[name=read_max_per_target]');
+  const pf = $('input[name=llm_prefilter]');
+  const bs = $('input[name=llm_batch_size]');
   return {{sources: sources, cache_mode: cm ? cm.value : 'network', llm_mode: lm ? lm.value : 'auto',
     cache_mode_fulltext: cf ? cf.value : '',
     cache_mode_profile: cp ? cp.value : '',
@@ -351,7 +385,9 @@ function payload(){{
     record_result_seconds: tail && tail.value !== '' ? Number(tail.value) : 8,
     record_hold_seconds: hold && hold.value !== '' ? Number(hold.value) : 5,
     record_log_overlay: overlay ? overlay.checked : true,
-    read_max_per_target: cap && cap.value !== '' ? Number(cap.value) : 0}};
+    read_max_per_target: cap && cap.value !== '' ? Number(cap.value) : 0,
+    llm_prefilter: pf ? pf.checked : false,
+    llm_batch_size: bs && bs.value !== '' ? Number(bs.value) : 1}};
 }}
 
 function refresh(){{
@@ -377,7 +413,8 @@ document.addEventListener('change', (e) => {{
     + ' input[name=cache_mode_profile], input[name=llm_mode], input[name=record_video],'
     + ' input[name=record_target_seconds], input[name=record_result_seconds],'
     + ' input[name=record_hold_seconds],'
-    + ' input[name=record_log_overlay], input[name=read_max_per_target]')){{ refresh(); }}
+    + ' input[name=record_log_overlay], input[name=read_max_per_target],'
+    + ' input[name=llm_prefilter], input[name=llm_batch_size]')){{ refresh(); }}
 }});
 
 async function post(body){{

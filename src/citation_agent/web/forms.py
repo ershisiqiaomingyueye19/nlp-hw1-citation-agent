@@ -246,6 +246,21 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
             cap_value = 0
         if cap_value > 0:
             args += ["--read-per-target", str(cap_value)]
+    # 判定调度：本地预筛选与批量条数。默认关 / 逐条，只有偏离默认才写进命令行，
+    # 这样日志里能看出"这一轮为什么跑得不一样"。
+    prefilter = payload.get("llm_prefilter")
+    if not isinstance(prefilter, bool):
+        prefilter = bool(settings.get("llm_prefilter"))
+    if prefilter:
+        args += ["--llm-prefilter"]
+    batch = payload.get("llm_batch_size", settings.get("llm_batch_size", 1))
+    if batch not in (None, ""):
+        try:
+            batch_value = int(float(batch))
+        except (TypeError, ValueError):
+            batch_value = 1
+        if batch_value > 1:
+            args += ["--llm-batch-size", str(min(10, batch_value))]
     # 设置页的数据源开关：只有与默认不同的项才写进命令行，日志里能看出这一轮差在哪
     args += ui_settings.command_overrides(settings)
     return args, config, out
@@ -346,4 +361,12 @@ def _validate_payload(payload: dict) -> str:
             return "每篇代表作读全文上限必须是整数篇数"
         if cap_value < 0 or cap_value > 200:
             return "每篇代表作读全文上限需在 0 到 200 之间；0 表示不限"
+    batch = payload.get("llm_batch_size")
+    if batch not in (None, ""):
+        try:
+            batch_value = int(float(batch))
+        except (TypeError, ValueError):
+            return "批量判定条数必须是整数"
+        if batch_value < 1 or batch_value > 10:
+            return "批量判定条数需在 1 到 10 之间；1 表示逐条"
     return ""
