@@ -43,6 +43,7 @@ class LLMClient:
         budget_spend: Callable[[str, int], None] | None = None,
         cache: DiskCache | None = None,
         cache_only: bool = False,
+        bypass_cache: bool = False,
         max_inflight: int = 2,
         min_interval: float = 0.5,
         inflight_ceiling: int = 3,
@@ -62,6 +63,9 @@ class LLMClient:
         # 仅用缓存模式：判定结果只从缓存取，取不到就报错由上层降级为"未核验"。
         # 不加这个开关的话，"不联网"只对 HTTP 成立，LLM 请求照发，模式名就成了谎话。
         self.cache_only = cache_only
+        # 每轮真调口径：跳过缓存读，但仍然回写——这样"这次确实调了模型"可核对，
+        # 下一轮 auto 又能直接用上这批结果。
+        self.bypass_cache = bool(bypass_cache)
         # 本次进程内的缓存命中/真实调用计数（报告与 run_meta 用）
         self.cache_hits = 0
         self.live_calls = 0
@@ -221,7 +225,7 @@ class LLMClient:
             self.last_cache_hit = False
         # 缓存命中：不消耗预算
         cache_key = self._cache_key(system, user)
-        if use_cache:
+        if use_cache and not self.bypass_cache:
             cached = self._cached_get(cache_key)
             if cached is not None:
                 logger.debug("LLM 缓存命中")

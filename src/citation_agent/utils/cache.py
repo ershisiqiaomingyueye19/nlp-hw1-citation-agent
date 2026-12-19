@@ -63,22 +63,26 @@ MODE_LABEL = {
     "off": "不用缓存（纯联网）",
 }
 
-# LLM 判定侧只有两种口径：模型接口没有搜索配额，没必要再分"缓存优先/不用缓存"。
-LLM_MODES = ("auto", "cache-only")
+# LLM 判定侧三种口径：auto 命中缓存就用；live 每轮真调模型（论文数据仍可全走缓存）；
+# cache-only 只用缓存、未命中按未核验降级（完全断网）。
+LLM_MODES = ("auto", "live", "cache-only")
 
 LLM_MODE_LABEL = {
     "auto": "命中缓存就用，未命中真调模型",
+    "live": "每轮真调模型（跳过判定缓存，写入新结果）",
     "cache-only": "只用缓存，未命中按未核验降级（完全断网）",
 }
 
 
 def normalize_llm_mode(value: Any) -> str:
-    """LLM 口径归一：auto / cache-only。非法值报错，不静默回退。"""
+    """LLM 口径归一：auto / live / cache-only。非法值报错，不静默回退。"""
     if value is None:
         return "auto"
     text = str(value).strip().lower()
-    if text in ("", "auto", "on", "live", "network"):
+    if text in ("", "auto", "on", "network"):
         return "auto"
+    if text in ("live", "always", "no-cache", "nocache"):
+        return "live"
     if text in ("cache-only", "cache", "offline"):
         return "cache-only"
     raise ValueError(f"未知 LLM 判定口径: {value}（可选 {'、'.join(LLM_MODES)}）")

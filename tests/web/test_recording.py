@@ -99,3 +99,28 @@ def test_off_mode_records_nothing(tmp_path):
     info = rec.stop()
     assert info["mode"] == "off"
     assert not (tmp_path / "run_recording.mp4").exists()
+
+
+def test_window_mode_keeps_fallback_titles(tmp_path):
+    """页面切到看板后标题里没有「Citation Agent」，还得能找到同一个窗口。"""
+    from citation_agent.recording.recorder import WINDOW_TITLE_HINTS, RunRecorder
+
+    rec = RunRecorder(tmp_path, mode="window")
+    assert rec.window_hints[0] == "Citation Agent"
+    assert set(WINDOW_TITLE_HINTS) <= set(rec.window_hints)
+
+    custom = RunRecorder(tmp_path, mode="window", window_title="我的看板")
+    assert custom.window_hints[0] == "我的看板"
+    assert "代表作" in custom.window_hints
+
+
+def test_find_window_tries_hints_in_order(monkeypatch):
+    from citation_agent.recording import window_grab
+
+    monkeypatch.setattr(
+        window_grab, "list_windows", lambda: [(11, "别的窗口"), (22, "陈露 代表作影响力看板")]
+    )
+    assert window_grab.find_window(["Citation Agent", "代表作"]) == 22
+    assert window_grab.find_window("代表作") == 22
+    assert window_grab.find_window([]) is None
+    assert window_grab.find_window(["查无此窗"]) is None

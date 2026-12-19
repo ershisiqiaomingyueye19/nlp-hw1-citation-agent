@@ -210,6 +210,14 @@ def _build_command(payload: dict) -> tuple[list[str], Path, Path]:
     record_mode = str(payload.get("record_video") or "").strip() or settings.get("record_video", "off")
     if record_mode and record_mode != "off":
         args += ["--record-video", record_mode]
+        # 帧率与时长上限只在明确给了才写：默认 2 fps / 2400 秒由 CLI 兜底
+        for key, flag in (("record_fps", "--record-fps"), ("record_max_seconds", "--record-max-seconds")):
+            value = payload.get(key)
+            if value not in (None, ""):
+                args += [flag, str(float(value))]
+    window_title = str(payload.get("record_window") or "").strip()
+    if window_title:
+        args += ["--record-window", window_title]
     # 设置页的数据源开关：只有与默认不同的项才写进命令行，日志里能看出这一轮差在哪
     args += ui_settings.command_overrides(settings)
     return args, config, out
@@ -276,9 +284,9 @@ def _validate_payload(payload: dict) -> str:
     if cache_mode not in (None, "", "network", "fresh", "prefer-cache", "cache-only", "off"):
         return "数据抓取方式只有五种：network / fresh / prefer-cache / cache-only / off"
     llm_mode = payload.get("llm_mode")
-    if llm_mode not in (None, "", "auto", "cache-only"):
-        return "判定调用口径只有两种：auto / cache-only"
+    if llm_mode not in (None, "", "auto", "live", "cache-only"):
+        return "判定调用口径只有三种：auto / live / cache-only"
     record_mode = payload.get("record_video")
-    if record_mode not in (None, "", "off", "render", "screen"):
-        return "运行录像只有三种：不录 / 按进度重绘 / 抓主屏"
+    if record_mode not in (None, "", "off", "render", "window", "screen"):
+        return "运行录像只有四种：不录 / 按进度重绘 / 录看板窗口 / 抓主屏"
     return ""

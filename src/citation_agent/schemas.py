@@ -263,6 +263,26 @@ class DecisionRecord:
         return asdict(self)
 
 
+# 决策按“这件事把流程推向哪里”归四类：中间证据不够就去补、人是同名的就核、
+# 判错了就改判、材料到了上限就停。归类只由 phase 决定，报告与看板共用这一份，
+# 避免同一批 decisions.jsonl 在两个地方被讲成两种故事。
+DECISION_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "补查与召回": ("resolve", "preflight", "retrieve", "locate", "collect", "select", "ecosystem"),
+    "身份核验": ("identity", "disambiguate"),
+    "过滤修正": ("review", "judge"),
+    "停止决策": ("stop",),
+}
+DECISION_CATEGORY_ORDER = tuple(DECISION_CATEGORIES)
+
+
+def decision_category(phase: str) -> str:
+    """把一条决策落到四类之一；认不出的 phase 归到补查，绝不丢条目。"""
+    for name, phases in DECISION_CATEGORIES.items():
+        if phase in phases:
+            return name
+    return DECISION_CATEGORY_ORDER[0]
+
+
 def new_evidence_id(index: int) -> str:
     # 三位起：超过 99 条时 E01…E99,E100 的字符串顺序会乱（E100 排在 E10 后面），
     # 校验器按字典序比对就会报"编号不连续"。102 条的实测运行踩过这个坑。

@@ -12,12 +12,14 @@ import pytest
 from citation_agent.utils.cache import LLM_MODES, normalize_llm_mode
 
 
-def test_normalize_llm_mode_accepts_two_values_and_rejects_junk():
+def test_normalize_llm_mode_accepts_three_values_and_rejects_junk():
     assert normalize_llm_mode(None) == "auto"
     assert normalize_llm_mode("") == "auto"
     assert normalize_llm_mode("AUTO") == "auto"
+    assert normalize_llm_mode("live") == "live"
+    assert normalize_llm_mode("no-cache") == "live"
     assert normalize_llm_mode("cache-only") == "cache-only"
-    assert set(LLM_MODES) == {"auto", "cache-only"}
+    assert set(LLM_MODES) == {"auto", "live", "cache-only"}
     with pytest.raises(ValueError):
         normalize_llm_mode("prefer-cache")
 
@@ -47,3 +49,39 @@ def test_agent_wires_llm_mode_independently_from_cache_mode(tmp_path, monkeypatc
         llm_mode="cache-only",
     )
     assert strict.llm.cache_only is True
+
+    # 论文数据全走缓存，但每条判定都真调模型：缓存不参与读取
+    live = CitationAgent(
+        "configs/chenlu.yaml",
+        output_dir=tmp_path / "c",
+        cache_mode="cache-only",
+        llm_mode="live",
+    )
+    assert live.cache_mode == "cache-only"
+    assert live.llm.cache_only is False
+    assert live.llm.bypass_cache is True
+    assert agent.llm.bypass_cache is False
+
+
+def test_live_mode_ignores_existing_llm_cache(tmp_path, monkeypatch):
+    """live 口径下同一段提示词不能直接吃缓存：否则"模型真的调了"就是假话。"""
+    from citation_agent.agent.llm import LLMClient, LLMError
+    from citation_agent.utils.cache import DiskCache
+
+    cache = DiskCache(tmp_path / "cache")
+    monkeypatch.setenv("LLM_API_KEY", "test-key-not-used")
+    # 指向本地一个必然拒绝连接的端口：要断得干脆，不能让用例挂在 DNS 或退避上
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:1/v1")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+
+    seed = LLMClient(cache=cache, max_retries=0, timeout=1)
+    cache.set(seed._cache_key("sys", "user"), {"label": "背景提及"})
+
+    auto = LLMClient(cache=cache, max_retries=0, timeout=1)
+    assert auto.chat_json_meta("sys", "user") == ({"label": "背景提及"}, True)
+    assert auto.cache_hits == 1 and auto.live_calls == 0
+
+    live = LLMClient(cache=cache, max_retries=0, timeout=1, bypass_cache=True)
+    with pytest.raises(LLMError):  # 端点不可达：说明它确实去请求了，而不是回缓存
+        live.chat_json_meta("sys", "user")
+    assert live.cache_hits == 0

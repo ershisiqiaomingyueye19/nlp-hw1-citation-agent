@@ -22,7 +22,7 @@ def _isolated_data_root(tmp_path, monkeypatch):
 def test_settings_default_when_file_absent():
     data = ui.load_settings()
     assert data["cache_mode"] == "network"
-    assert data["llm_mode"] == "auto"
+    assert data["llm_mode"] == "live"
     assert data["sources"]["clarivate"] is False
     assert data["sources"]["openalex"] is True
     assert not ui.settings_path().exists()

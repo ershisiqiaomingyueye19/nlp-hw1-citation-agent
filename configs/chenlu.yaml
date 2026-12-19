@@ -58,6 +58,9 @@ http:
 llm:
   base_url: https://models.sjtu.edu.cn/api/v1
   model: deepseek-chat
+  # 判定口径与取数口径互不相干：缓存模式管的是搜索 API，模型每条都真调。
+  # auto 会先吃判定缓存；需要"这次确实调了模型"的证据时用 live（默认）。
+  mode: live
   timeout: 120
   temperature: 0.0
   # 客户端限速（只管"什么时候发"，不改任何一次判定的输入输出）：

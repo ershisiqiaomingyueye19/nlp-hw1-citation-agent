@@ -245,6 +245,7 @@ class CitationAgent:
                 budget_spend=self.budget.spend,
                 cache=self.llm_cache,
                 cache_only=self.llm_mode == "cache-only",
+                bypass_cache=self.llm_mode == "live",
                 max_inflight=int(self.config.get("llm.max_inflight", 3)),
                 min_interval=float(self.config.get("llm.min_interval", 0.4)),
                 inflight_ceiling=int(self.config.get("llm.max_inflight_ceiling", 5)),

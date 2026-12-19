@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import html
 import math
+import re
 from collections import Counter
 from datetime import date
 
 from ...ingestion.representative import COMPONENT_LABEL
+from ...schemas import DECISION_CATEGORY_ORDER, decision_category
 
 CATEGORY_LABEL = {
     "method_adopt": "方法采用",
@@ -381,6 +383,77 @@ def _eminence_chip(item) -> str:
     return (
         f'<span class="chip eminence">高被引 h-index {h_index}'
         f'（{_e(identity.get("metric_source") or "S2")}）</span>'
+    )
+
+
+def _decision_block(decisions) -> str:
+    """决策轨迹：把 decisions.jsonl 讲成"看到什么→做了什么→结论怎么变"。
+
+    分类只取自 schemas.decision_category，与报告第十章同一口径；这里按类别给
+    身份核验、过滤修正、停止决策加上不同底色，好让读者一眼看出哪条来自中间证据。
+    """
+    if not decisions:
+        return "<p class='muted'>本轮没有留下决策记录：材料一次到位，也没有改判或提前收口的环节。</p>"
+
+    def _order(record) -> tuple[int, str]:
+        digits = re.sub(r"\D", "", str(getattr(record, "decision_id", "")))
+        return (int(digits) if digits else 0, str(getattr(record, "decision_id", "")))
+
+    def _as_dict(record):
+        if isinstance(record, dict):
+            return record
+        return record.to_dict() if hasattr(record, "to_dict") else dict(record)
+
+    items = [_as_dict(record) for record in decisions]
+    buckets: dict[str, list[dict]] = {name: [] for name in DECISION_CATEGORY_ORDER}
+    for item in items:
+        buckets[decision_category(str(item.get("phase", "")))].append(item)
+
+    chips = "".join(
+        f"<span class='dchip{' on' if buckets[name] else ''}'>{name}<b>{len(buckets[name])}</b></span>"
+        for name in DECISION_CATEGORY_ORDER
+    )
+    tone = {"身份核验": "id", "过滤修正": "rv", "停止决策": "st"}
+    # 一次联网轮能积到几百条，全铺在页面上只会变成流水账：每类按编号取最早若干条、
+    # 且优先覆盖不同 trigger，剩下的交给 decisions.jsonl 与报告第十章。
+    quota = {"补查与召回": 10, "身份核验": 10, "过滤修正": 10, "停止决策": 5}
+    picked: list[dict] = []
+    for name in DECISION_CATEGORY_ORDER:
+        seen: set[str] = set()
+        taken = 0
+        for item in sorted(buckets[name], key=_order):
+            trig = str(item.get("trigger") or "")
+            if trig in seen:
+                continue
+            seen.add(trig)
+            picked.append(item)
+            taken += 1
+            if taken >= quota.get(name, 8):
+                break
+    cards = []
+    for item in sorted(picked, key=_order):
+        category = decision_category(str(item.get("phase", "")))
+        cards.append(
+            f"<div class='dcard {tone.get(category, '')}'>"
+            f"<div class='dhead'><b>{_e(item.get('decision_id'))}</b>"
+            f"<span class='dtag'>{_e(category)}</span>"
+            f"<span class='dtrig'>{_e(item.get('trigger'))}</span></div>"
+            f"<div class='dobs'>{_e(item.get('observation'))}</div>"
+            f"<div class='dact'>{_e(item.get('action'))}"
+            f"<em>{_e(item.get('before'))} → {_e(item.get('after'))}</em></div>"
+            "</div>"
+        )
+    shown = len(picked)
+    note = (
+        f"本轮共 {len(items)} 条，这里每类挑 {shown} 条中不同触发条件的最早几条展示；"
+        f"其余全部在本轮 <code>decisions.jsonl</code> 里，报告第十章按同一分类列出全表。"
+        if shown < len(items)
+        else "本轮全部决策都在上面，报告第十章按同一分类列出全表。"
+    )
+    return (
+        f"<div class='dchips'>{chips}</div>"
+        f"<div class='dtl'>{''.join(cards)}</div>"
+        f"<p class='footnote'>{note}</p>"
     )
 
 
@@ -773,6 +846,30 @@ h4{font-size:14px;margin:18px 0 8px}
 .table tbody tr:hover td{background:#f6f9ff}
 
 .snippet{color:#42505f;margin:2px 0;font-size:11.8px}
+/* ---------- 决策轨迹 ---------- */
+.dchips{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
+.dchip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:11.8px;color:var(--muted);
+  background:#fbfcfe}
+.dchip b{margin-left:6px;font-size:12.6px;color:#1d2430}
+.dchip.on{background:#f2f7ff;border-color:#cfe0ff;color:#2b4d86}
+.dchip.on b{color:#1f3f76}
+.dtl{border-left:2px solid var(--line);margin:0 0 0 6px;padding-left:14px;display:grid;gap:10px}
+.dcard{position:relative;background:#fcfdff;border:1px solid var(--line);border-radius:11px;padding:9px 12px}
+.dcard:before{content:"";position:absolute;left:-21px;top:14px;width:8px;height:8px;border-radius:50%;
+  background:#9fb4d0;box-shadow:0 0 0 3px #eef3fb}
+.dcard.id{background:#f7fbff;border-color:#d3e4ff}
+.dcard.id:before{background:#4f80d6}
+.dcard.rv{background:#fffaf3;border-color:#f2e2c8}
+.dcard.rv:before{background:#d69a3c}
+.dcard.st{background:#fbf7ff;border-color:#e6d8f5}
+.dcard.st:before{background:#8b5cc7}
+.dhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dhead b{font-size:12px;color:#5a6a80;font-weight:650;letter-spacing:.02em}
+.dtag{font-size:11px;border-radius:6px;padding:1px 7px;background:#eef3fb;color:#3c5d8f}
+.dtrig{font-size:13px;font-weight:650;color:#1d2430}
+.dobs{font-size:12.3px;color:#42505f;line-height:1.75;margin-top:5px}
+.dact{font-size:12.3px;color:#20303f;margin-top:4px}
+.dact em{font-style:normal;color:#6b7f95;font-size:11.8px;margin-left:6px}
 .repos{margin:8px 0 0;padding-left:18px;font-size:12.8px;line-height:1.9}
 .repos a{text-decoration:none}
 .muted{color:var(--muted);font-size:12.5px}
@@ -1180,6 +1277,7 @@ def render_dashboard(
     ecosystem: dict | None = None,
     eval_results=None,
     snippet_leads: list[dict] | None = None,
+    decisions=None,
 ) -> str:
     selected = [r for r in representatives if r.selected]
     positive = sum(
@@ -1324,6 +1422,11 @@ def render_dashboard(
         <button type="button" id="active-src-clear" title="取消">✕</button></span>
     </div>
     {_evidence_cards(representatives, evidence, sources)}
+  </section>
+
+  <section id="decisions">
+    <div class="sec-head"><h2>决策轨迹</h2><span class="hint">中间证据看到什么 · 系统因此做了什么</span></div>
+    {_decision_block(decisions)}
   </section>
 
   <section>

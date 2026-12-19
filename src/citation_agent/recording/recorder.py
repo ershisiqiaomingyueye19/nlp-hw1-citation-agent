@@ -16,9 +16,11 @@ from typing import Any
 
 from .frames import H, W, font_report, log_tail, render_frame
 
-RECORD_MODES = ("off", "render", "screen")
+RECORD_MODES = ("off", "render", "window", "screen")
 VIDEO_NAME = "run_recording.mp4"
 META_NAME = "recording.json"
+# window 模式的兜底标题片段：页面切到看板/启动台时标题里不再有 "Citation Agent"
+WINDOW_TITLE_HINTS = ("Citation Agent", "代表作", "看板", "启动台", "用户配置")
 
 
 class _Writer:
@@ -94,11 +96,21 @@ class RunRecorder(threading.Thread):
         fps: float = 2.0,
         max_seconds: float = 2400.0,
         meta: dict[str, Any] | None = None,
+        window_title: str = "",
     ) -> None:
         super().__init__(daemon=True, name="run-recorder")
         self.out_dir = Path(out_dir)
         self.requested_mode = mode if mode in RECORD_MODES else "off"
         self.mode = self.requested_mode
+        # window 模式：按标题找浏览器窗口，用 PrintWindow 取图，窗口被遮住照样能录
+        self.window_title = (window_title or "").strip()
+        # 页面标题会随看板/启动台切换变，配置里的片段排在前面，其余作兜底
+        self.window_hints = tuple(
+            [self.window_title] if self.window_title else []
+        ) + WINDOW_TITLE_HINTS
+        self._hwnd: int | None = None
+        self._window_seen = ""
+        self.missed = 0
         self.fps = max(0.5, min(10.0, float(fps or 3.0)))
         self.max_seconds = max(5.0, float(max_seconds or 2400.0))
         self.meta = dict(meta or {})
@@ -153,6 +165,13 @@ class RunRecorder(threading.Thread):
 
     # ---------------------------------------------------------------- 取帧
     def _grab_frame(self):
+        if self.mode == "window":
+            frame = self._grab_window()
+            if frame is not None:
+                return frame
+            # 窗口没了或被最小化：这一帧不写，记一笔，别拿黑图凑
+            self.missed += 1
+            return None
         if self.mode == "screen":
             frame = self._grab_screen()
             if frame is not None:
@@ -160,6 +179,44 @@ class RunRecorder(threading.Thread):
             self.mode = "render"
             self.notes.append("抓屏不可用（无桌面会话或被拒绝），已改为按进度重绘")
         return self._render_frame()
+
+    def _grab_window(self):
+        from . import window_grab
+
+        if not window_grab.available():
+            self.mode = "render"
+            self.notes.append("当前系统不支持按窗口抓帧，已改为按进度重绘")
+            return self._render_frame()
+        if self._hwnd is None:
+            self._hwnd = window_grab.find_window(self.window_hints)
+        frame = window_grab.grab(self._hwnd) if self._hwnd else None
+        if frame is None and self._hwnd:
+            # 被最小化时先静默还原（不激活、压到 z 序底部），再抓一次
+            if window_grab.ensure_capturable(self._hwnd):
+                frame = window_grab.grab(self._hwnd)
+        if frame is None:
+            # 重开浏览器后标题还在、句柄变了：重新找一次
+            self._hwnd = window_grab.find_window(self.window_hints)
+            frame = window_grab.grab(self._hwnd) if self._hwnd else None
+        if frame is None or window_grab.looks_blank(frame):
+            return None
+        self._window_seen = window_grab.title_of(self._hwnd)
+        return self._fit(frame)
+
+    @staticmethod
+    def _fit(image):
+        """等比缩到 1280 宽并裁到 720 高；不够高就补底色，保证每帧同尺寸。"""
+        from PIL import Image
+
+        shot = image.convert("RGB")
+        ratio = W / shot.width
+        shot = shot.resize((W, max(2, int(shot.height * ratio))))
+        canvas = shot.crop((0, 0, W, min(H, shot.height)))
+        if canvas.height < H:
+            pad = Image.new("RGB", (W, H), (11, 18, 32))
+            pad.paste(canvas, (0, 0))
+            return pad
+        return canvas
 
     def _render_frame(self):
         state = self._state()
@@ -185,16 +242,7 @@ class RunRecorder(threading.Thread):
             return None
         if shot is None or shot.width < 64:
             return None
-        ratio = W / shot.width
-        shot = shot.convert("RGB").resize((W, max(2, int(shot.height * ratio))))
-        canvas = shot.crop((0, 0, W, min(H, shot.height)))
-        if canvas.height < H:
-            from PIL import Image
-
-            pad = Image.new("RGB", (W, H), (11, 18, 32))
-            pad.paste(canvas, (0, 0))
-            return pad
-        return canvas
+        return self._fit(shot)
 
     @staticmethod
     def _stamp(frame):
@@ -221,6 +269,13 @@ class RunRecorder(threading.Thread):
             "notes": self.notes,
             "fonts": font_report(),
         }
+        if self.mode == "window" or self.requested_mode == "window":
+            info["window_title"] = self.window_title
+            info["window_title_hints"] = list(self.window_hints)
+            info["window_title_found"] = self._window_seen
+            info["missed_frames"] = self.missed
+            if not self.frames and not self._hwnd:
+                info["notes"] = info["notes"] + ["没找到目标窗口，一帧都没录到（检查浏览器是否开着）"]
         if self._writer is not None and self._writer._png_dir is not None:
             info["frames_dir"] = str(self._writer._png_dir)
         return info

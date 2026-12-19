@@ -146,7 +146,7 @@ def _source_overrides(args: argparse.Namespace) -> dict[str, bool]:
     return result
 
 
-RECORD_MODES = ("off", "render", "screen")
+RECORD_MODES = ("off", "render", "window", "screen")
 _RECORD_LABELS = {
     "network": "联网优先",
     "fresh": "全部重抓",
@@ -169,6 +169,7 @@ def _start_recorder(agent, args: argparse.Namespace):
             mode=mode,
             fps=float(getattr(args, "record_fps", 2.0) or 2.0),
             max_seconds=float(getattr(args, "record_max_seconds", 2400.0) or 2400.0),
+            window_title=str(getattr(args, "record_window", "") or ""),
             meta={
                 "run_id": agent.output_dir.name,
                 "scholar": str(agent.config.get("scholar.name") or ""),
@@ -413,6 +414,7 @@ def _cmd_republish(args: argparse.Namespace) -> int:
         ecosystem=ecosystem,
         eval_results=eval_results,
         snippet_leads=snippet_leads,
+        decisions=_load_decisions(run),
     )
     (run / "dashboard.html").write_text(html, encoding="utf-8")
     print(f"看板已重渲染: {run / 'dashboard.html'}")
@@ -421,6 +423,34 @@ def _cmd_republish(args: argparse.Namespace) -> int:
     _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, args.config)
     print(f"报告已重渲染: {run / 'report.md'}、{run / 'report.html'}")
     return 0
+
+
+def _load_decisions(run: Path):
+    """读本轮 decisions.jsonl；看板与报告共用，避免两边对同一批决策讲两套话。"""
+    from .schemas import DecisionRecord
+
+    decisions = []
+    path = run / "decisions.jsonl"
+    if not path.is_file():
+        return decisions
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        row = json.loads(line)
+        decisions.append(
+            DecisionRecord(
+                decision_id=str(row.get("decision_id", "")),
+                trigger=str(row.get("trigger", "")),
+                observation=str(row.get("observation", "")),
+                action=str(row.get("action", "")),
+                before=str(row.get("before", "")),
+                after=str(row.get("after", "")),
+                phase=str(row.get("phase", "")),
+                timestamp=str(row.get("timestamp", "")),
+            )
+        )
+    return decisions
 
 
 def _rewrite_report(run, meta, profile, representatives, evidence, sources, coverage, config_path):
@@ -438,26 +468,7 @@ def _rewrite_report(run, meta, profile, representatives, evidence, sources, cove
     cfg = load_config(config_path)
     project_root = Path(config_path).resolve().parent.parent
     template = project_root / str(cfg.get("report.template", "src/citation_agent/report/render/template.md"))
-    decisions = []
-    path = run / "decisions.jsonl"
-    if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            row = json.loads(line)
-            decisions.append(
-                DecisionRecord(
-                    decision_id=str(row.get("decision_id", "")),
-                    trigger=str(row.get("trigger", "")),
-                    observation=str(row.get("observation", "")),
-                    action=str(row.get("action", "")),
-                    before=str(row.get("before", "")),
-                    after=str(row.get("after", "")),
-                    phase=str(row.get("phase", "")),
-                    timestamp=str(row.get("timestamp", "")),
-                )
-            )
+    decisions = _load_decisions(run)
     title = str(cfg.get("report.title", "学者引用影响力调研报告"))
     # 缓存口径必须跟着重渲染走：读 cache_usage.json，缺失时退回 run_meta 的 cache 段。
     # 否则 republish 出来的报告会把「本次联网多少次」整段丢掉。
@@ -579,12 +590,13 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--llm-mode",
-        choices=["auto", "cache-only"],
+        choices=["auto", "live", "cache-only"],
         default=None,
         help=(
             "判定调用的口径，与抓取分开：auto=命中缓存就用、未命中真调模型（默认）；"
+            "live=跳过判定缓存、每条都真调模型（论文数据仍可 --cache-mode cache-only）；"
             "cache-only=只用缓存、未命中按未核验降级。"
-            "省搜索配额时用 --cache-mode cache-only --llm-mode auto，才能拿本地全文判出东西"
+            "省搜索配额但要求模型真的跑一遍时用 --cache-mode cache-only --llm-mode live"
         ),
     )
 
@@ -596,9 +608,15 @@ def _add_record_arguments(parser: argparse.ArgumentParser) -> None:
         choices=list(RECORD_MODES),
         default="off",
         help=(
-            "运行录像（默认 off）：render=用本轮进度快照与日志逐帧重绘，后台/锁屏也能录；"
+            "运行录像（默认 off）：window=按窗口抓帧，浏览器被别的窗口盖住也能录，不占桌面；"
+            "render=用本轮进度快照与日志逐帧重绘，后台/锁屏也能录；"
             "screen=抓主屏，录人看到的画面，抓不到时自动退回 render"
         ),
+    )
+    parser.add_argument(
+        "--record-window",
+        default="Citation Agent",
+        help="window 模式要录的窗口标题（片段匹配），默认录看板页面所在窗口",
     )
     parser.add_argument("--record-fps", type=float, default=2.0, help="录像帧率，默认 2（0.5–10）；调低可再省开销")
     parser.add_argument(

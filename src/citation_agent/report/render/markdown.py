@@ -11,7 +11,14 @@ from typing import Any
 
 from ...ingestion.representative import COMPONENT_LABEL, cut_text
 from ...judgment.classifier import POSITIVE_CATEGORIES
-from ...schemas import CitationSource, DecisionRecord, EvidenceItem, RepresentativePaper
+from ...schemas import (
+    DECISION_CATEGORY_ORDER,
+    CitationSource,
+    DecisionRecord,
+    EvidenceItem,
+    RepresentativePaper,
+    decision_category,
+)
 from ...utils.text import is_bibliography_evidence
 
 _RELATION_LABEL = {
@@ -912,21 +919,54 @@ def coverage_table(coverage: dict[str, int]) -> str:
     return "\n".join(rows)
 
 
+_DECISION_HINT = {
+    "补查与召回": "候选不够、档案对不上、取不到全文时，先补哪一路材料",
+    "身份核验": "同名、机构不可核对、作者档案缺失时，这条引用算不算数",
+    "过滤修正": "判定结果与正文对不上时，改判或降级",
+    "停止决策": "材料、预算或收益到了边界，停止继续投入",
+}
+
+
 def decisions_table(decisions: list[DecisionRecord]) -> str:
-    rows = [
-        "| 编号 | 触发条件 | 观察到什么 | 动作 | 结论变化 |",
-        "|---|---|---|---|---|",
-    ]
+    """按四类分组列出决策；组内保留 decisions.jsonl 的原始条目，不重写措辞。"""
     # 并发判定时写盘顺序取决于线程完成先后，渲染前按编号排序，保证表格可读且稳定
     def _order(record: DecisionRecord) -> tuple[int, str]:
         digits = re.sub(r"\D", "", str(record.decision_id))
         return (int(digits) if digits else 0, str(record.decision_id))
 
+    if not decisions:
+        return "本轮没有留下决策记录：材料一次到位，也没有需要改判或提前收口的环节。"
+
+    grouped: dict[str, list[DecisionRecord]] = {name: [] for name in DECISION_CATEGORY_ORDER}
     for item in sorted(decisions, key=_order):
-        rows.append(
-            f"| {item.decision_id} | {_cell(item.trigger)} | {_cell(item.observation)} | "
-            f"{_cell(item.action)} | {_cell(item.before)} → {_cell(item.after)} |"
-        )
+        grouped[decision_category(str(getattr(item, "phase", "")))].append(item)
+
+    rows = [
+        f"本轮留下 {len(decisions)} 条决策，每条在 `decisions.jsonl` 里都有编号可查。"
+        "按它把流程推向哪里分为四类：",
+        "",
+        "| 类别 | 条数 | 这一类回答什么 |",
+        "|---|---|---|",
+    ]
+    for name in DECISION_CATEGORY_ORDER:
+        rows.append(f"| {name} | {len(grouped[name])} | {_DECISION_HINT.get(name, '')} |")
+
+    for name in DECISION_CATEGORY_ORDER:
+        items = grouped[name]
+        if not items:
+            continue
+        rows += [
+            "",
+            f"### {name}（{len(items)} 条）",
+            "",
+            "| 编号 | 触发条件 | 观察到什么 | 动作 | 结论变化 |",
+            "|---|---|---|---|---|",
+        ]
+        for item in items:
+            rows.append(
+                f"| {item.decision_id} | {_cell(item.trigger)} | {_cell(item.observation)} | "
+                f"{_cell(item.action)} | {_cell(item.before)} → {_cell(item.after)} |"
+            )
     return "\n".join(rows)
 
 

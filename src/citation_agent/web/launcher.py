@@ -648,6 +648,8 @@ syncCut();
 $('rmode').addEventListener('change', syncCut);
 refreshRuns();
 setInterval(refreshRuns, 15000);
+// 任务从别处起跑（命令行、接口调用）时也能接回来：没有在跟的任务就每 5 秒探一次
+setInterval(() => { if(!job){ reconnect(); } }, 5000);
 
 // 刷新页面或换标签回来时，接回服务端仍在跑的那一次，别让进度显示成"未开始"。
 async function reconnect(){

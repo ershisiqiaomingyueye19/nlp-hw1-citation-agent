@@ -122,6 +122,7 @@ def write_publications(
             ecosystem=ecosystem,
             eval_results=eval_results,
             snippet_leads=load_snippet_leads(output_dir),
+            decisions=decisions,
         ),
         encoding="utf-8",
     )

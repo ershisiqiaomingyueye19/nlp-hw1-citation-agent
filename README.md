@@ -306,12 +306,15 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_1218_ti
 |---|---|---|
 | `off`（默认） | 不录像，不产文件，不多占 CPU | 日常复跑 |
 | `render` | 每帧读本轮的 `progress.json` 与 `run.log`，重绘 1280×720 画面：阶段、进度条、计数、日志尾行都取自这一轮真实文件 | 后台、锁屏、远程会话 |
+| `window` | 用 `PrintWindow` 向指定标题的窗口直接要位图，录的是浏览器里那一页真实界面；窗口被别的窗口盖住照样能录，全程不置顶、不抢焦点 | 要"真实页面"又不想被打断 |
 | `screen` | 抓主屏，缩到 1280 宽后裁切；抓不到桌面时自动退回 `render`，并在 `recording.json` 里写明原因 | 现场演示 |
 
-- **开关在网页上**：`运行设置 → 运行录像`，三个单选项落到 `data/ui_settings.json` 的 `record_video`，下一轮运行生效；单次覆盖用命令行 `--record-video render`，两者是同一个参数。
-- **产物落在本轮目录**：`run_recording.mp4` 与同名口径的 `recording.json`（帧数、秒数、所用字体、降级原因），`run_meta.json` 里也带一份 `recording`；任务跑完后启动台与 `/api/job` 会给出"运行录像（mp4）"入口。
-- **开销**：默认 2 fps（`--record-fps` 可调 0.5–10）。实测一次 62 秒的缓存轮多花约 20 秒 CPU；一次 35 分钟的联网轮按 2 fps 约多 10 分钟量级，嫌慢就 `--record-fps 1`。
+- **开关在网页上**：`运行设置 → 运行录像`，四个单选项落到 `data/ui_settings.json` 的 `record_video`，下一轮运行生效；单次覆盖用命令行 `--record-video window`，两者是同一个参数。`window` 模式默认按标题片段 `--record-window "Citation Agent"` 找窗口，页面标题就是这一串。
+- **录像不等于占桌面**：`window` 模式只读目标窗口的位图，窗口可以待在后台；万一它被最小化，抓帧前会用 `SW_SHOWNOACTIVATE` 静默还原并按到 z 序底部，焦点仍在你正在用的窗口上。真抓不到（窗口关了）就记 `missed_frames`，不拿黑图充数。
+- **产物落在本轮目录**：`run_recording.mp4` 与同名口径的 `recording.json`（帧数、秒数、所用字体、`missed_frames`、降级原因），`run_meta.json` 里也带一份 `recording`；任务跑完后启动台与 `/api/job` 会给出"运行录像（mp4）"入口。
+- **开销**：默认 2 fps（`--record-fps` 可调 0.5–10，网页上按 1 fps 提交）。实测一次 62 秒的缓存轮多花约 20 秒 CPU；一次 35 分钟的联网轮按 2 fps 约多 10 分钟量级，嫌慢就 `--record-fps 1`。
 - **不会假装录到了**：mp4 编码器不可用时退成 `recording_frames/frame_*.png` 并写进 `notes`；超过 `--record-max-seconds`（默认 2400）停止取帧并标注"已按上限截断"；录像线程的任何异常都只记一行日志，不打断运行本身。
+- **录像与"要不要联网"是两件事**：`cache_mode` 只管搜索类 API 走不走网（`cache-only` 下 OpenAlex/S2/Crossref 一律吃本地快照），`llm_mode` 只管判定环节的模型调用——`live` 表示每条判定都真发一次请求、只跳过缓存读，所以"全缓存"那一轮依然会打出真实的模型调用与真实耗时。
 
 ## 5. 输入配置
 
