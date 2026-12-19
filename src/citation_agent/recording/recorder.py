@@ -259,8 +259,11 @@ class RunRecorder(threading.Thread):
                 self._writer.close()
                 if self._writer.note and self._writer.note not in self.notes:
                     self.notes.append(self._writer.note)
-            self._close_result_window()
-            self._close_spawned_window()
+            for closer in (self._close_result_window, self._close_spawned_window):
+                try:
+                    closer()
+                except Exception as exc:  # noqa: BLE001 - 关窗口失败不能拦住打包
+                    self.notes.append(f"关窗口失败：{type(exc).__name__}")
             # 压缩副本要等原片收尾（moov 写完）之后才能读
             try:
                 self._write_timelapse()
@@ -724,13 +727,17 @@ class RunRecorder(threading.Thread):
     def stop(self, timeout: float = 8.0) -> dict[str, Any]:
         """停录并等收尾。
 
-        收尾要做三件事：录片尾（`result_seconds`）、关窗口、写定长副本，所以等待
-        时间要把片尾与打包都算进去，否则调用方先拿到的是"还没写完"的摘要。
+        收尾要做四件事：录片尾（`result_seconds`）、停尾帧（`hold_seconds`）、关窗口、
+        重编码定长副本并写 recording.json。重编码是整段重跑一遍 ffmpeg，几分钟的片子
+        也要几十秒；等待预算不够时调用方会先拿到摘要然后进程退出，把线程杀在
+        "mp4 已封口、recording.json 还没写、副本还没出"的半截状态。
         """
         self._stop_event.set()
         if self.is_alive():
-            budget = float(timeout) + self.result_seconds + 60.0
+            budget = max(float(timeout), 30.0) + self.result_seconds + self.hold_seconds + 300.0
             self.join(timeout=budget)
+        if self.is_alive():
+            self.notes.append("收尾超时：定长副本或 recording.json 可能没写完")
         return self.summary()
 
     def summary(self) -> dict[str, Any]:
