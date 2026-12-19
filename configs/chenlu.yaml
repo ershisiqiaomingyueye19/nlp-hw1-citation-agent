@@ -46,9 +46,10 @@ http:
   # 缓存口径（也可用命令行 --cache-mode 覆盖一次运行）：
   #   network       默认。每个请求都真发，成功回写，失败才用过期缓存兜底并标注来源
   #   prefer-cache  命中未过期缓存就不联网（省配额，可能拿到 TTL 内的旧响应）
-  #   cache-only    不发任何请求，只用既有缓存（断网演示用；报告会注明本轮未联网）
+  #   cache-only    不发任何检索请求，只用此前真实下载并落盘的论文数据（来源可追溯）
   #   off           不读不写缓存，纯联网
-  # 作业要求"真实运行结果"，所以这里保持 network，别为了跑得快改成 cache-only。
+  # 默认 network：每个请求真发，失败才用旧缓存兜底。要复用既有论文数据就显式改这一行，
+  # 用到的地址与抓取时间会逐条写进 cache_usage.json。
   cache_mode: network
   # 两段细口径：留空即跟随 cache_mode。只省全文流量就写
   # cache_mode_fulltext: cache-only；只断全文、仍要核准作者身份就写

@@ -41,7 +41,7 @@ def test_agent_wires_llm_mode_independently_from_cache_mode(tmp_path, monkeypatc
     assert agent.cache_mode == "cache-only"
     assert agent.llm.cache_only is False
 
-    # 两边都锁死：完全断网演示
+    # 两边都锁死：不联网、也不调模型
     strict = CitationAgent(
         "configs/chenlu.yaml",
         output_dir=tmp_path / "b",

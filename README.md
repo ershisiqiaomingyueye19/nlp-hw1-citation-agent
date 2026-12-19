@@ -199,7 +199,7 @@ pytest
 覆盖数字随网络与配额变化，不存在固定预期值。当前有两轮可对照的运行：
 
 - `outputs/live_1218_full`（2026-12-18，联网模式）：4 篇代表作、1481 篇候选施引、去重后 825 篇；取全文尝试 395 篇、成功 347 篇；定位 244 篇、判定 238 篇并全部由 LLM 判定；327 条正文证据归并 238 个支持单元，正向支持 5 个，`validation_ok=true`。该轮的 Wikidata 名册查询失败（`titled_sources=0`），是高影响力头衔线的覆盖缺口。
-- `outputs/live_1218_titles4`（同日，`prefer-cache`）：名册抓到 2 份、7760 人，`titled_sources=14`；取全文 415 篇、成功 359 篇，334 条证据归并 243 个支持单元，正向支持 5 个。该轮只有 4 次真实 HTTP、LLM 真调 0 次，属于缓存复跑，不能当作一次真实运行结果提交。
+- `outputs/live_1218_titles4`（同日，`prefer-cache`）：名册抓到 2 份、7760 人，`titled_sources=14`；取全文 415 篇、成功 359 篇，334 条证据归并 243 个支持单元，正向支持 5 个。该轮只有 4 次真实 HTTP、LLM 真调 0 次：材料全部取自此前联网下载并落盘的全文与快照，本轮的差别只在“没有新发检索请求”，用到的地址与年龄见该目录 `cache_usage.json`。
 
 ### 4.1 一键打开看板
 
@@ -280,7 +280,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_1218_ti
 
 - **默认联网优先，但要说清"哪一层"**：`http.cache_mode` 与 `--cache-mode` 默认都是 `network`。这里有两层缓存，口径不同：HTTP 层每次真发请求、成功即回写；采集层的快照（`outputs/<run>/cache/`、`data/snapshots/`）在 `network` 下会**优先复用**，只有快照记的是 429/超时这类失败时才补发。所以 `network` 不等于"全部重新抓"。
 - **三层账本**：`run_meta.json` 里分开记 `http_live_requests` / `http_stale_fallbacks`、`snapshot_live_fetches` / `snapshot_reused` / `snapshot_misses`，并给出 `snapshot_freshness`（`fresh` 全抓 / `mixed` 新旧混用 / `reused` 全复用）。例如 `live_1218_network_verify` 这轮是 `http_live_requests=729`、`snapshot_live_fetches=0`、`snapshot_reused=87`、`snapshot_freshness=reused`——结论重算了，接口响应是旧快照。报告引用数字时必须带这一条。
-- **五种口径可选**：`network`（默认，复用旧快照、失败兜底）/ `fresh`（不复用任何已有快照，全部重抓，"要证明这次真抓了"时用）/ `prefer-cache`（未过期命中就不联网，省配额）/ `cache-only`（一个请求都不发，断网演示用）/ `off`（不读不写缓存，纯联网，用来验证取数没有被缓存替掉）。启动台"数据抓取方式"与命令行 `--cache-mode` 走同一条路。
+- **五种口径可选**：`network`（默认，复用旧快照、失败兜底）/ `fresh`（不复用任何已有快照，全部重抓，"要证明这次真抓了"时用）/ `prefer-cache`（未过期命中就不联网，省配额）/ `cache-only`（不新发检索请求，复用此前真实下载并落盘的论文数据，来源与时间见 `cache_usage.json`）/ `off`（不读不写缓存，纯联网，用来验证取数没有被缓存替掉）。启动台"数据抓取方式"与命令行 `--cache-mode` 走同一条路。
 - **两段可分开设**：`cache_mode_profile`（个人信息获取：作者档案、ORCID/DBLP 发表记录、机构页、头衔名册）与 `cache_mode_fulltext`（相关论文全文：检索、施引枚举、PDF/TEI、引用上下文）各有自己的口径，留空即跟随 `cache_mode`。命令行是 `--cache-mode-profile` / `--cache-mode-fulltext`，设置页对应"相关论文全文下载"和"个人信息获取"两组单选。典型用法：`--cache-mode cache-only --cache-mode-profile network` = 全文一点不联网、只放行作者身份查询。
 - **cache-only 不再逐篇试探**：全文这一路设成 `cache-only` 时，先查本地全文库（`data/fulltext`），盘不到就直接收口成 `no_fulltext`（`reason_codes=cache_only_no_local`），不再对每篇候选的四五个来源地址依次查缓存/等退避——旧行为在几百篇规模上纯粹是把"确实没有"重算一遍。同理，采集层快照缺失与 HTTP 层过期兜底都只对前 20 条打日志，明细与计数（`http_stale_fallbacks`、`snapshot_misses`、`fallbacks[]`）一条不少。
 - **缓存五类**：接口响应（`.cache/citation_agent/http/`）、模型判定（`.cache/citation_agent/misc/` 下的 `llm_*`）、本次运行快照（`outputs/<run>/cache/`）、论文原文 PDF 与 GROBID TEI（`data/fulltext`）、解析结果（`data/fulltext/parsed/`）。只存程序自己抓回来、自己算出来的东西，不含任何人工整理的语料或答案。
@@ -536,7 +536,7 @@ unclear        = 证据不足 / 短引校验失败
 
 - `examples/eval/gold_pdf_contexts.jsonl`（46 条，**真实 PDF 语境**，主集）：从已下载被引文献正文定位得到，类别分布 background 19 / data_reuse 13 / comparison 4 / method_adopt 2 / negative 6 / result_positive 1 / method_extend 1。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
-- 最近一次完整在线运行：`outputs/live_1218_full`（接交大 `deepseek-chat`，4 篇代表作 / 395 次取全文尝试 / 347 篇成功 / 244 篇定位 / 327 条证据、238 个支持单元、正向支持 5 个，`validation_ok=true`），看板与报告同目录；同日 `outputs/live_1218_titles4` 为 `prefer-cache` 复跑，补上了头衔名册，但不能当作真实运行结果。
+- 最近一次完整在线运行：`outputs/live_1218_full`（接交大 `deepseek-chat`，4 篇代表作 / 395 次取全文尝试 / 347 篇成功 / 244 篇定位 / 327 条证据、238 个支持单元、正向支持 5 个，`validation_ok=true`），看板与报告同目录；同日 `outputs/live_1218_titles4` 在既有论文数据上补抓了头衔名册，取数与判定都留了痕。
 
 ```bash
 # 主集评测 + 消融

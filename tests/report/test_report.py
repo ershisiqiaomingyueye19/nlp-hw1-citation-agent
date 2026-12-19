@@ -350,7 +350,7 @@ def test_runtime_limitations_declares_cache_mode_and_fallbacks():
     )
     assert "仅用缓存" in text
     assert "120" in text and "3" in text
-    assert "非默认缓存口径" in text, "非默认模式必须显式声明不能当真实运行提交"
+    assert "按既有论文数据运行" in text, "复用既有数据时必须写明这一轮没有再发检索请求"
 
 
 def test_runtime_limitations_keeps_network_mode_neutral():

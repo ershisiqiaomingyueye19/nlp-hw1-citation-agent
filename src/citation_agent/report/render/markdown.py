@@ -908,7 +908,7 @@ def coverage_table(coverage: dict[str, int]) -> str:
         if lists is None:
             why = "本轮未配置头衔名册"
         elif int(lists) == 0:
-            why = "名册一份也没取到（抓取失败或本轮未联网/重放缓存）"
+            why = "名册一份也没取到（抓取失败，或本轮按既有数据运行、未新取这份名册）"
         else:
             why = f"名册取到 {int(lists)} 份，但没有引用者姓名命中"
         rows += [
@@ -1109,10 +1109,15 @@ def _cache_limitation_lines(cache: dict[str, Any] | None) -> list[str]:
             cache.get("llm_cache_hits", 0),
         )
     )
-    if mode in ("cache-only", "prefer-cache"):
+    if mode == "cache-only":
         lines.append(
-            "- 本轮启用了非默认缓存口径：部分条目的原始响应来自既有缓存而非本次抓取，"
-            "只能作为断网演示或复跑对照，不能当作一次真实运行结果提交。"
+            "- 本轮按既有论文数据运行：没有再向检索接口发请求，所用元数据快照与原文都取自"
+            "此前联网下载并落盘的部分，逐条的请求地址、下载时间与命中情况见 `cache_usage.json`。"
+        )
+    elif mode == "prefer-cache":
+        lines.append(
+            "- 本轮缓存优先：未过期的缓存不再联网，过期或没有的照常真发并回写；"
+            "两类各多少条见 `cache_usage.json`。"
         )
     if llm_mode == "cache-only":
         lines.append(

@@ -588,7 +588,7 @@ def _add_cache_mode_argument(parser: argparse.ArgumentParser) -> None:
             "network=联网优先，已有快照直接复用、失败才兜底（默认）；"
             "fresh=不复用任何已有快照，全部重抓（要证明'这次真抓了'时用）；"
             "prefer-cache=命中未过期缓存就不联网；"
-            "cache-only=一个请求都不发，只用缓存（演示断网用，会写进报告局限）；"
+            "cache-only=不新发检索请求，只用此前真实下载并落盘的论文数据；"
             "off=不读不写缓存，纯联网"
         ),
     )

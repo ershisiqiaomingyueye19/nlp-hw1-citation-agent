@@ -1183,7 +1183,7 @@ def _title_note(coverage: dict) -> str:
     if lists is None:
         reason = "本轮没有配置头衔名册（identity.titles_registry_urls 为空）"
     elif int(lists) == 0:
-        reason = "ACL Fellows 与 Wikidata 两份名册一份也没取到（抓取失败，或本轮未联网/重放缓存）"
+        reason = "ACL Fellows 与 Wikidata 两份名册一份也没取到（抓取失败，或本轮按既有数据运行、未新取这份名册）"
     else:
         reason = f"名册已取到 {int(lists)} 份，但没有任何引用者姓名命中"
     return (
