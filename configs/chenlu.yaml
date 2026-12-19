@@ -37,7 +37,10 @@ budget:
   # 要限一轮的量时写成数字即可（如 max_downloads: 120），留着 null 表示不限。
   max_searches: null
   max_downloads: null
-  max_identity_calls: 1200
+  # 身份核验不设上限：此项原为 1200（约等于"召回篇数 × 1.45"的经验值，无推导依据），
+  # 2026-12-20 实跑证明它一旦用满会连带终止整个"读正文"阶段（830 篇只读了 343 篇，
+  # 漏掉一条已人工确认的正面评价）。额度只管外部请求，不该成为结论覆盖的开关。
+  max_identity_calls: null
   max_llm_calls: null
   max_wall_seconds: null
 

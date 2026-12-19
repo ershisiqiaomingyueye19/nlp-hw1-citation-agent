@@ -752,7 +752,7 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
                 # 与默认配置一致：不限量。想给一轮加闸就在生成的文件里改成数字。
                 "max_searches": None,
                 "max_downloads": None,
-                "max_identity_calls": 1200,
+                "max_identity_calls": None,
                 "max_llm_calls": None,
                 "max_wall_seconds": None,
             },

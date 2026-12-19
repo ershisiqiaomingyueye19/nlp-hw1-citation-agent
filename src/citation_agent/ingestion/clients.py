@@ -333,10 +333,13 @@ class OpenAlexClient:
         bare = str(author_id or "").rsplit("/", 1)[-1]
         if not bare:
             raise LookupError("OpenAlex author id 为空")
-        # spend_call 在这里只做"缓存命中记 free"的一笔账；真实请求的扣费在下面补。
-        spend_call(self.budget, self.http, "max_identity_calls")
+        # 只记一笔：缓存命中记 free（不占配额），真发出去才扣额度并计数。
+        # 原实现在请求前先 spend_call 一次、真发时再扣一次，同一请求记两笔账，
+        # 导致 454 次真实身份请求被记成"已用 1200"（2026-12-20 实跑核对）。
         data = self._get(f"{OPENALEX_BASE}/authors/{bare}", self._auth({}), scope="profile")
-        if not getattr(self.http, "last_was_cached", True):
+        if getattr(self.http, "last_was_cached", False):
+            self.budget.spend("max_identity_calls", 1, free=True)
+        else:
             self.http.identity_live_requests = (
                 int(getattr(self.http, "identity_live_requests", 0)) + 1
             )
