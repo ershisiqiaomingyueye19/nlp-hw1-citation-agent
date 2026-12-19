@@ -179,6 +179,10 @@ identity:
                Q9384263, Q10873733, Q38104, Q44585, Q80061, Q37922, Q47170, Q35637,
                Q84606034, Q63315195]
   titles_registry_ttl: 604800
+  # 姓名命中名册、但名册条目没有机构时，按作者 ORCID 去 Wikidata 反查获奖记录。
+  # 只对“已经命中名册”的作者调用，单轮上限 40 次；ORCID 全等属强标识，
+  # 查不到奖项就退回 name_only，不会用姓名冒充身份。
+  orcid_lookup_max: 40
   # 机构别名（消歧线索，不是判定答案）：中文机构名 ↔ 接口与 PDF 里常见的英文名/缩写。
   # 放在这里而不是代码里：换学者只改这一行，代码中不出现任何机构名。
   affiliation_aliases:
@@ -217,10 +221,13 @@ fulltext:
 report:
   template: src/citation_agent/report/render/template.md
   title: 陈露副教授代表作引用影响力调研报告
-  # 报告评测节并排展示：第一个为主集（真实 PDF 语境），第二个是模板自造集，只作管线自检。
+  # 报告评测节并排展示：前两条是 116 条扩标集（LLM 为主集，关键词基线作对照），
+  # 后两条是原 46 条人工集，用于看扩标前后口径是否漂移。
   # 路径指向 examples/ 下的副本——outputs/ 被 .gitignore 排除，只留 outputs 路径的话，
   # 换台机器 clone 后报告第六节会静默消失。
   eval_reports:
+    - examples/eval/eval_pdf_gold_plus/eval_report_llm.json
+    - examples/eval/eval_pdf_gold_plus/eval_report.json
     - examples/eval/eval_pdf_gold/eval_report_llm.json
     - examples/eval/eval_pdf_gold/eval_report.json
   # 消融与对照（加分项 3）：由 evaluate --ablations 生成，存在即渲染进报告

@@ -15,7 +15,7 @@ from typing import Any
 import requests
 
 from ..utils.http import HttpClient, redact_keys_only, redact_secrets
-from .budget import Budget, BudgetExceeded
+from .budget import Budget, BudgetExceeded, spend_call
 from .clients import OPENALEX_BASE, S2_BASE, oa_params
 
 logger = logging.getLogger(__name__)
@@ -78,6 +78,10 @@ class SnapshotClient:
         self.enrichment_plan = "orcid_work"
         if replay and scope.is_file():
             self.enrichment_plan = json.loads(scope.read_bytes()).get("enrichment_plan", "topic_gate")
+        # 仅身份核验可联网的域名白名单：cache-only 一律不联网的原则不变，
+        # 只允许"作者档案"这一路在指定轮次补一次，补完即入共享快照库。
+        self.allow_live_hosts: set[str] = set()
+        self.identity_live_calls = 0
         index = cache.parent / "source_snapshot.json"
         self.expected = {}
         self.indexed_names = {}
@@ -96,6 +100,15 @@ class SnapshotClient:
                 elif entry.get("error") == "cache-only miss":
                     self.recorded_misses.add(name)
 
+    def _live_allowed(self, url: str) -> bool:
+        """cache-only 下按白名单放行（目前只给"按作者 id 取档案"这一路）。
+
+        判断交给 HttpClient 的同一套规则，避免两处口径不一致：
+        快照层放行、HTTP 层不放行，就会出现"记了账却没发出去"。
+        """
+        checker = getattr(self.http, "_live_ok", None)
+        return bool(self.allow_live_hosts and callable(checker) and checker(url))
+
     def _fetch(self, url, params, body, plain, record):
         query = dict(params or {})
         headers = {}
@@ -107,10 +120,10 @@ class SnapshotClient:
         self.live_fetches += 1
         for i in range(1 + self.http.max_retries):
             self.budget.check_wall_clock()
-            if self.budget.remaining("max_searches") <= 0:
+            if self.mode != "cache-only" and self.budget.remaining("max_searches") <= 0:
                 raise BudgetExceeded("检索预算耗尽")
             self.http._throttle(url)
-            self.budget.spend("max_searches")
+            spend_call(self.budget, self.http, "max_searches")
             self.network_calls += 1
             delay = self.http.backoff_base ** (i + 1)
             wall = self.budget.limits.get("max_wall_seconds")
@@ -179,9 +192,9 @@ class SnapshotClient:
             names.insert(0, self.indexed_names[key])
         # 显式重放只认指定轮次。off 不读旧缓存，同一轮已记录的响应仍可复用。
         roots = []
-        if self.replay or self.mode != "off" or key in self.manifest:
+        if self.replay or self.mode not in {"off", "fresh"} or key in self.manifest:
             roots.append(self.cache)
-        if not self.replay and self.shared is not None and self.mode != "off":
+        if not self.replay and self.shared is not None and self.mode not in {"off", "fresh"}:
             roots.append(self.shared)
         path = self.output_cache / f"{key}.json"
         found = next(
@@ -209,7 +222,12 @@ class SnapshotClient:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(payload)
                 if key not in self.manifest:
-                    self.budget.spend("max_searches", max(1, len(record["attempts"])))
+                    # 重放按历史请求次数模拟预算，普通仅缓存命中按缓存免费记账。
+                    attempts = max(1, len(record["attempts"]))
+                    if self.replay:
+                        self.budget.spend("max_searches", attempts)
+                    else:
+                        spend_call(self.budget, self.http, "max_searches", attempts)
                     transient = {
                         "HTTP 429",
                         "HTTP 500",
@@ -231,10 +249,18 @@ class SnapshotClient:
                 if self.budget.remaining("max_searches") <= 0:
                     raise BudgetExceeded("检索预算耗尽")
                 raise FileNotFoundError(f"重放缺少快照 {path.name} {public}")
-            elif self.mode == "cache-only":
+            elif self.mode == "cache-only" and not self._live_allowed(url):
                 self._miss(key, path, public, body)
                 return None
             else:
+                if self.mode == "cache-only":
+                    # 显式身份补查只允许按 ID 取档案。缓存命中不占用补查额度。
+                    if self.budget.remaining("max_identity_calls") <= 0:
+                        self._miss(key, path, public, body)
+                        return None
+                    self.budget.spend("max_identity_calls")
+                    self.identity_live_calls += 1
+                    logger.info("cache-only＋身份补查：%s", public[:120])
                 record = {
                     "url": public,
                     "request_body": body,

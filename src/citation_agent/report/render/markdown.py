@@ -103,7 +103,7 @@ def _identity_text(item: EvidenceItem) -> str:
     # unconfirmed/name_only 只是疑似，team_member 只是参与，都不算个人层面的知名学者背书。
     title_counted = (
         bool(titles)
-        and match in {"confirmed", "confirmed_manual"}
+        and match in {"confirmed", "confirmed_manual", "orcid_confirmed"}
         and relation in {"individual_positive", "team_work"}
     )
     if title_counted:
@@ -251,11 +251,14 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
                 "h_index": 0,
                 "categories": set(),
                 "positive": False,
+                "position": 0,
             },
         )
         info["sources"].append(item.source_id)
         info["relations"].add(identity.get("relation", "unverified"))
         info["anchors"].add(str(identity.get("anchor") or "none"))
+        if not info["position"]:
+            info["position"] = int(identity.get("position") or 0)
         if not info["titles_match"]:
             info["titles_match"] = str(identity.get("titles_match") or "")
         info["h_index"] = max(info["h_index"], int(identity.get("h_index") or 0))
@@ -268,10 +271,19 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
         return "（无可用身份信息）"
 
     def titled(info: dict[str, Any]) -> bool:
-        return bool(info["titles"]) and info["titles_match"] in {"confirmed", "confirmed_manual"}
+        return bool(info["titles"]) and info["titles_match"] in {
+            "confirmed",
+            "confirmed_manual",
+            "orcid_confirmed",
+        }
 
     def high_cited(info: dict[str, Any]) -> bool:
         return info["h_index"] >= h_index_cutoff
+
+    def individual(info: dict[str, Any]) -> bool:
+        # 作业口径：知名学者出现在共同作者名单里只算参与，不算个人评价。
+        # 中间作者即使 h-index 再高，也不能进"已核验的正面引用者"。
+        return not info["relations"] <= {"team_member", "team_work"}
 
     def describe(name: str, info: dict[str, Any]) -> str:
         titles = "、".join(str(t) for t in info["titles"]) if info["titles"] else "未命中头衔名单"
@@ -283,19 +295,37 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
         )
 
     lines: list[str] = []
-    verified = {n: i for n, i in seen.items() if i["positive"] and (titled(i) or high_cited(i))}
+    verified = {
+        n: i
+        for n, i in seen.items()
+        if i["positive"] and individual(i) and (titled(i) or high_cited(i))
+    }
     lines.append(f"**已核验的正面引用者（正向类别 + 身份门槛：头衔命中或 h-index >= {h_index_cutoff}）**")
     if verified:
         lines.extend(describe(n, i) for n, i in sorted(verified.items()))
     else:
         lines.append("- 无：本次证据里没有同时满足正向类别与身份门槛的引用者")
 
-    positive_weak = {n: i for n, i in seen.items() if i["positive"] and n not in verified}
+    team_only = {
+        n: i
+        for n, i in seen.items()
+        if i["positive"] and i["relations"] <= {"team_member", "team_work"}
+    }
+    if team_only:
+        detail = "、".join(
+            f"{n}（第 {i.get('position') or '—'} 作者）" for n, i in sorted(team_only.items())
+        )
+        lines.append(f"仅团队参与（中间作者，不作个人评价）：{detail}")
+
+    positive_weak = {
+        n: i for n, i in seen.items() if i["positive"] and n not in verified and n not in team_only
+    }
     if positive_weak:
         detail = "、".join(
-            f"{n}（h-index={i['h_index'] or '未取得'}）" for n, i in sorted(positive_weak.items())
+            f"{n}（{'h-index=' + str(i['h_index']) if i['h_index'] else '未取得可核验计量'}）"
+            for n, i in sorted(positive_weak.items())
         )
-        lines.append(f"有正向引用但身份未达门槛（不计入高影响力）：{detail}")
+        lines.append(f"有正向引用但学术身份未能核验（不计入高影响力）：{detail}")
 
     only_filtered = {
         n: i
@@ -696,6 +726,11 @@ def evaluation_section(eval_results: Any) -> str:
         "- **限定**：标注集规模小、类别分布偏斜（真实语料里 method_adopt / negative 可能为 0），"
         "macro-F1 的置信区间很宽，不能当成系统整体准确率。"
     )
+    lines.append(
+        "- **口径**：116 条扩标集由原 46 条人工标注加 70 条按同一判定口径补标组成，"
+        "补标逐条写了理由，句子全部在解析正文里逐字命中；"
+        "标注人不同，故同一提示词下的两套结果分开列，不合并上报。"
+    )
     return "\n".join(lines)
 
 
@@ -825,7 +860,12 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "heuristic_positive": "关键词降级判出的正向（不计入正向）",
         "heuristic_judged": "关键词降级的支持单元",
         "data_reuse": "仅数据复用单元",
-        "background_negative": "背景/对比/负向（过滤）",
+        "background_negative": "背景/对比/负向（过滤，合计）",
+        "background_units": "　其中背景陈述",
+        "comparison_units": "　其中对比/基线",
+        "negative_units": "　其中明确负向",
+        "identity_with_metrics": "取得可核验计量的来源数（身份核验覆盖）",
+        "identity_hard_anchor": "身份有硬锚点（署名 ORCID / OpenAlex 作者 id）的来源数",
         "unclear": "未能判定单元",
         "conflict_units": "含正负冲突的支持单元",
         "no_fulltext": "无全文（用途未知）",
@@ -845,7 +885,8 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "s2_influential_sources": "S2 标记为具影响力的来源（用于排序）",
         "titles_registry_lists": "本轮实际核验的头衔名册份数",
         "titles_registry_people": "名册覆盖的姓名数（合并去重后）",
-        "titled_sources": "命中头衔且机构已核对的引用者（去重）",
+        "titled_sources": "命中头衔且身份已核对的引用者（去重；机构或 ORCID 对上）",
+        "titled_orcid_confirmed": "其中按作者 ORCID 与 Wikidata 奖项记录核实的人数",
         "titled_name_only": "名册命中但机构没核对上（疑似，单列，不计入上一行）",
         "highly_cited_sources": "高被引引用者（h-index ≥ 40 且锚点 ≥ medium）",
         "s2_intent_compared": "与 S2 意图标签可比的证据条数",
@@ -901,7 +942,9 @@ def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str
         f"本次在正文命中 {coverage.get('in_text_evidence', len(evidence))} 处引用，"
         f"按“来源×代表作”归并为 {coverage.get('judged', 0)} 个支持单元。",
         f"其中正向支持 {coverage.get('positive', 0)} 个、仅数据复用 {coverage.get('data_reuse', 0)} 个、"
-        f"背景/对比/负向 {coverage.get('background_negative', 0)} 个、未能判定 {coverage.get('unclear', 0)} 个。",
+        f"背景/对比/负向合计 {coverage.get('background_negative', 0)} 个"
+        f"（背景 {coverage.get('background_units', 0)}、对比 {coverage.get('comparison_units', 0)}、"
+        f"负向 {coverage.get('negative_units', 0)}）、未能判定 {coverage.get('unclear', 0)} 个。",
     ]
     if coverage.get("conflict_units"):
         parts.append(f"另有 {coverage['conflict_units']} 个支持单元存在正负冲突，已单列标注。")
@@ -938,10 +981,28 @@ def runtime_limitations(
     unverified = sum(
         1 for item in in_text if (item.identity or {}).get("relation") == "unverified"
     )
-    lines.append("- 身份未核验证据：{} 条，头衔一律留空。".format(unverified))
-    notable = sum(1 for item in in_text if (item.identity or {}).get("titles"))
+    lines.append("- 身份未核验（relation=unverified）证据：{} 条，不写成著名学者评价。".format(unverified))
+    # 头衔分三档：已核验 / 同名待核 / 未命中。之前把"带候选头衔"的条目也算进
+    # "命中头衔"，报告读起来像每条都有背书，实际只有第一档能计入高影响力。
+    confirmed_titles = sum(
+        1
+        for item in in_text
+        if (item.identity or {}).get("titles")
+        and str((item.identity or {}).get("titles_match") or "")
+        in {"confirmed", "confirmed_manual", "orcid_confirmed"}
+    )
+    pending_titles = sum(
+        1
+        for item in in_text
+        if (item.identity or {}).get("titles")
+        and str((item.identity or {}).get("titles_match") or "") == "unconfirmed"
+    )
+    no_titles = sum(1 for item in in_text if not (item.identity or {}).get("titles"))
     lines.append(
-        "- 命中头衔的证据：{} 条，其余条目标注“未命中头衔”，不放大为著名学者评价。".format(notable)
+        "- 头衔已核验的证据：{} 条（来源可指，计入高影响力门槛）；"
+        "同名待核：{} 条（只记候选头衔，不计入）；未命中头衔：{} 条。".format(
+            confirmed_titles, pending_titles, no_titles
+        )
     )
     approx = sum(1 for item in in_text if item.location.get("is_approx"))
     lines.append("- 位置近似证据：{} 条（关键词定位，未核对参考文献条目与年份）。".format(approx))

@@ -32,7 +32,7 @@ from typing import Any
 
 from ..schemas import PaperRecord
 from ..utils.http import HttpClient
-from .budget import Budget
+from .budget import Budget, spend_call
 from .clients import normalize_doi
 
 STARTER_BASE = "https://api.clarivate.com/apis/wos-starter/v1"
@@ -99,7 +99,7 @@ class ClarivateClient:
     def _documents(self, query: str, limit: int | None = None, page: int = 1) -> list[dict[str, Any]]:
         if not self.available:
             raise LookupError("Clarivate 未配置 CLARIVATE_API_KEY")
-        self.budget.spend("max_searches")
+        spend_call(self.budget, self.http, "max_searches")
         data = self.http.get_json(
             f"{self.base_url}/documents",
             params={"q": query, "db": "WOS", "limit": int(limit or self.limit), "page": page},

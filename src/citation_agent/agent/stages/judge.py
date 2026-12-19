@@ -6,12 +6,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 from ...fulltext.anchor import _looks_like_table
 from ...fulltext.context import build_context
 from ...ingestion.budget import BudgetExceeded
-from ...judgment.classifier import POSITIVE_CATEGORIES, classify
+from ...judgment.classifier import POSITIVE_CATEGORIES, classify, demote_cited_work_description
 from ...judgment.identity import (
     ExternalAuthor,
     IdentityResult,
@@ -48,15 +49,128 @@ def _note_once(record_fn: Any, key: str, **kwargs: Any) -> None:
     record_fn(**kwargs)
 
 
+def _note_benchmark_demotion(
+    judgment: Any, source: Any, point: Any, record_fn: Any
+) -> None:
+    """把"目标只当基准"的改判写进决策流水，报告里能看出改判触发点。"""
+    if record_fn is None or "只作为基准" not in str(getattr(judgment, "reason", "")):
+        return
+    record_fn(
+        trigger="目标论文只作为基准出现",
+        observation=f"{source.source_id}：{(point.sentence or '')[:70]}",
+        action="不把第三方系统的成绩记成对目标论文的正面评价，改判 data_reuse",
+        before="result_positive",
+        after="data_reuse",
+        phase="judge",
+    )
+
+
+def _target_hint(target: Any) -> str:
+    """目标论文身份：判定必须知道"这句话在说哪篇"。"""
+    title = str(getattr(target, "title", "") or "").strip()
+    if not title:
+        return ""
+    authors = getattr(target, "authors", None) or []
+    names = [str(a).strip() for a in authors[:3] if str(a).strip()]
+    year = getattr(target, "year", None) or ""
+    venue = str(getattr(target, "venue", "") or "").strip()
+    parts = [f"《{title}》"]
+    if names:
+        parts.append("作者 " + "、".join(n for n in names if n))
+    if year:
+        parts.append(str(year))
+    if venue:
+        parts.append(venue)
+    return "，".join(parts)
+
+
+def _target_terms(target: Any) -> list[str]:
+    """短引里可能出现的目标论文指称：完整标题，以及标题里的专名片段。"""
+    title = str(getattr(target, "title", "") or "").strip()
+    if not title:
+        return []
+    terms = [title]
+    for chunk in re.split(r"[：:—–\-–,;()\[\]]", title):
+        chunk = chunk.strip()
+        if len(chunk) >= 4 and chunk.lower() != title.lower():
+            terms.append(chunk)
+    return terms[:4]
+
+
 # 同一批施引文献里作者名重复率很高（尤其通讯作者与常见姓名）。
 # 名字级缓存（含"查不到"的空结果）避免同一姓名被 S2 + OpenAlex 反复重查，
 # 一次 404 后面还要接 429 退避，没缓存时会把整轮预算耗在身份核验上。
 _ONLINE_CACHE: dict[str, list[ExternalAuthor]] = {}
+_AUTHOR_ID_CACHE: dict[str, ExternalAuthor | None] = {}
 
 
 def reset_online_cache() -> None:
     """每轮运行开始时清空，避免跨运行复用旧档案。"""
     _ONLINE_CACHE.clear()
+    _AUTHOR_ID_CACHE.clear()
+
+
+def _same_affiliation(a: str, b: str) -> bool:
+    """两个机构名是否指同一家：去掉标点与常见后缀后做包含比较。"""
+
+    def norm(text: str) -> str:
+        text = re.sub(r"[^a-z0-9 ]+", " ", str(text or "").lower())
+        text = re.sub(r"\b(university|univ|of|the|college|institute|department|dept)\b", " ", text)
+        return re.sub(r"\s+", " ", text).strip()
+
+    left, right = norm(a), norm(b)
+    if not left or not right:
+        return True
+    return left in right or right in left
+
+
+def _author_by_id(
+    openalex: Any,
+    author_id: str,
+    name: str,
+    record_fn: Any = None,
+) -> ExternalAuthor | None:
+    """按 OpenAlex 作者 id 取档案与计量。
+
+    id 来自引用文献自己的署名记录，因此"是不是同一个人"不靠姓名猜：
+    这条路既能把覆盖率做上去，也不会把同名者的 h-index 安到别人头上。
+    """
+    bare = str(author_id or "").rsplit("/", 1)[-1].strip()
+    if not bare:
+        return None
+    if bare in _AUTHOR_ID_CACHE:
+        return _AUTHOR_ID_CACHE[bare]
+    try:
+        record = openalex.lookup_author_by_id(bare)
+    except BudgetExceeded:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 查不到就退回姓名档，不阻塞判定
+        _AUTHOR_ID_CACHE[bare] = None
+        _note_once(
+            record_fn,
+            f"oa_author_id:{getattr(exc, 'status', type(exc).__name__)}",
+            trigger="OpenAlex 作者 id 查询失败",
+            observation=f"首次失败样例 {name}（{bare}）: {exc}",
+            action="退回姓名档案或记为身份未核验，继续判定引用语境",
+            before="按作者 id 取档案",
+            after="姓名档案 / 未核验",
+            phase="identity",
+        )
+        return None
+    external = ExternalAuthor(
+        source="openalex_id",
+        display_name=str(record.get("display_name") or name),
+        affiliation=str(record.get("affiliation") or ""),
+        orcid=str(record.get("orcid") or ""),
+        paper_count=int(record.get("paper_count") or 0),
+        h_index=int(record.get("h_index") or 0),
+        citation_count=int(record.get("citation_count") or 0),
+        url=f"https://openalex.org/{bare}",
+    )
+    # 档案里可能记着多段任职机构：全部带上，供"机构是否对得上"的比较使用
+    external.affiliations = [str(x) for x in (record.get("affiliations") or []) if str(x).strip()]
+    _AUTHOR_ID_CACHE[bare] = external
+    return external
 
 
 def _online_externals(
@@ -141,6 +255,7 @@ def _verify_identity_cached(
     source: CitationSource,
     *,
     offline: bool,
+    identity_online: bool | None = None,
     openalex: Any,
     s2: Any = None,
     target_scholar: str = "",
@@ -149,6 +264,9 @@ def _verify_identity_cached(
     target_affiliation: str = "",
     external_lookup: Callable[[str], list[ExternalAuthor]] | None = None,
     registry: dict[str, list[dict[str, str]]] | None = None,
+    registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+    orcid_title_lookup: Callable[[str], tuple[str, list[dict[str, Any]]]] | None = None,
+    title_vocabulary: set[str] | None = None,
     record_fn: Any = None,
     first_page_text: str = "",
     affiliation_overrides: dict[str, dict[str, str]] | None = None,
@@ -185,25 +303,112 @@ def _verify_identity_cached(
     # 再按姓名去 S2/OpenAlex 搜人只会引入同名混淆（S2 无 key 时返回 "Cao Rui-sheng"
     # 这类缩写实体），因此不再做姓名检索，直接用作者表锚点 + 静态头衔名单。
     metadata_anchor = bool(getattr(source, "authors_from", ""))
+    # 按署名 id 取作者档案可以单独放行：cache-only 轮里其它链路照旧不联网，
+    # 只允许"作者 id → OpenAlex 档案"这一路补查（结果落共享快照，下轮直接复用）。
+    id_online = (not offline) if identity_online is None else bool(identity_online)
     # 在线查人只查"值得查"的：名单里能对上静态头衔的名字（确认头衔/机构），
     # 加上第一/末位作者（补 h-index 等计量）。一篇文章最多 4 次，
     # 否则 30 个作者 × 每篇 2 个接口，预算瞬间见底且大量同名噪声。
     online_targets: list[str] = []
-    if not offline:
-        if metadata_anchor:
-            registry_hits = [n for n in candidates if _norm_name(n) in (registry or {})]
-            leads = [candidates[0], candidates[-1]] if candidates else []
+    lead_targets: list[str] = []
+    # 姓名检索只在真正联网时做；"首/末位作者"名单独立计算，因为按署名 id 取档案
+    # 这条路即使 cache-only 也可能被单独放行（id 锚定，不存在同名风险）。
+    if metadata_anchor:
+        registry_hits = [n for n in candidates if _norm_name(n) in (registry or {})]
+        leads = [candidates[0], candidates[-1]] if candidates else []
+        lead_targets = list(dict.fromkeys(leads))[:2]
+        if not offline:
             online_targets = list(dict.fromkeys([*registry_hits, *leads]))[:4]
-        else:
+    else:
+        lead_targets = candidates[:1] + candidates[-1:] if len(candidates) > 1 else candidates[:1]
+        if not offline:
             online_targets = candidates
     confidence_rank = {"high": 3, "medium": 2, "low": 1, "none": 0}
 
     best: IdentityResult | None = None
     best_key = (-1, -1, -1)
+    # 书目署名里带 ORCID / OpenAlex 作者 id 的作者：这是“这篇论文作者是这个人”的
+    # 硬记录，比按姓名去 S2/OpenAlex 搜人可靠，直接作为外部锚点喂进核验。
+    # 2026-12-19 修：键原来用 detail["name"]（OpenAlex 的倒装写法 "Zhang, Qinggang"），
+    # 与作者表里的 "Qinggang Zhang" 归一化后对不上，3596 条署名 ORCID 实际只挂上了百来条；
+    # 改用 display_name，并同时保留 OpenAlex 作者 id（按 id 取计量可完全避开同名）。
+    authorship_orcids: dict[str, dict[str, str]] = {}
+    for detail in getattr(source, "author_details", None) or []:
+        detail = detail or {}
+        label = str(detail.get("display_name") or detail.get("name") or "").strip()
+        if not label:
+            continue
+        key = _norm_name(label)
+        if key in authorship_orcids:
+            continue
+        institutions = [str(x).strip() for x in (detail.get("institutions") or []) if str(x).strip()]
+        authorship_orcids[key] = {
+            "orcid": str(detail.get("orcid") or "").strip(),
+            "affiliation": institutions[0] if institutions else "",
+            "institutions": institutions,
+            "author_id": str(detail.get("id") or "").strip(),
+        }
     for name in candidates:
         externals = list(external_lookup(name)) if external_lookup else []
+        authored = authorship_orcids.get(_norm_name(name)) or {}
+        # 署名里有 OpenAlex 作者 id 时，先按 id 取档案：这条链路既不猜姓名，
+        # 也不受"同名"影响，是覆盖率与准确率同时最好的一路（只给首/末位作者用，
+        # 每篇最多 2 次，避免把身份预算吃光）。
+        if (
+            id_online
+            and openalex is not None
+            and authored.get("author_id")
+            and name in lead_targets
+            and not any(ext.h_index for ext in externals)
+        ):
+            profile = _author_by_id(openalex, authored["author_id"], name, record_fn=record_fn)
+            if profile is not None:
+                # 论文自己记录的署名机构 vs 档案机构：全都不重合才提示"机构待核"。
+                # 一个人可能同时挂实验室与学校，档案也可能记着多段任职，
+                # 所以这里按"任意一条对得上就算对得上"比较。
+                paper_insts = authored.get("institutions") or []
+                profile_insts = list(profile.affiliations or ([profile.affiliation] if profile.affiliation else []))
+                if paper_insts and profile_insts and not any(
+                    _same_affiliation(a, b) for a in profile_insts for b in paper_insts
+                ):
+                    profile.affiliation_note = (
+                        f"档案记录的机构「{'、'.join(profile_insts[:2])}」"
+                        f"与论文署名机构「{'、'.join(paper_insts[:2])}」无交集"
+                    )
+                # 展示用机构一律以论文自己记录的署名为准：档案机构可能是平台归并的结果，
+                # 而署名机构在论文里可回查。档案机构只留给上面的"一致性"判断。
+                if paper_insts:
+                    profile.affiliation = paper_insts[0]
+                externals = [*externals, profile]
         if not externals and name in online_targets:
             externals = _online_externals(name, s2, openalex, record_fn=record_fn)
+        # 预筛阶段（prestige）已经按 author id 取过计量的作者，直接复用，不再重复请求
+        prestige_author = (
+            (getattr(source, "author_prestige", None) or {}).get("authors", {}) or {}
+        ).get(name) or {}
+        if int(prestige_author.get("h_index") or 0) > 0 and not any(ext.h_index for ext in externals):
+            externals = [
+                *externals,
+                ExternalAuthor(
+                    source="prestige_id",
+                    display_name=str(prestige_author.get("display_name") or name),
+                    affiliation=str(prestige_author.get("affiliation") or ""),
+                    orcid=str(prestige_author.get("orcid") or ""),
+                    h_index=int(prestige_author.get("h_index") or 0),
+                ),
+            ]
+        if authored.get("orcid"):
+            record_orcid = authored
+            if not any(ext.orcid == record_orcid["orcid"] for ext in externals):
+                externals = [
+                    *externals,
+                    ExternalAuthor(
+                        source="oa_authorship",
+                        display_name=name,
+                        affiliation=record_orcid["affiliation"],
+                        orcid=record_orcid["orcid"],
+                    ),
+                ]
         result = verify_identity(
             name=name,
             citer_authors=source.authors,
@@ -217,6 +422,9 @@ def _verify_identity_cached(
             authors_source_label=f"bib:{source.doi or source.title}" if metadata_anchor else "",
             citer_page_text=first_page_text,
             affiliation_overrides=affiliation_overrides,
+            registry_by_orcid=registry_by_orcid,
+            orcid_title_lookup=orcid_title_lookup,
+            title_vocabulary=title_vocabulary,
         )
         # 先看有没有头衔命中，再看关系强弱：有头衔的中间作者也比无名的第一作者有用
         key = (
@@ -334,6 +542,7 @@ def stage_judge_point(
     policy: Any,
     config: Any,
     offline: bool = False,
+    identity_online: bool = False,
     openalex: Any = None,
     s2: Any = None,
     target_scholar: str = "",
@@ -342,6 +551,9 @@ def stage_judge_point(
     target_affiliation: str = "",
     external_lookup: Callable[[str], list[ExternalAuthor]] | None = None,
     registry: dict[str, list[dict[str, str]]] | None = None,
+    registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+    orcid_title_lookup: Callable[[str], tuple[str, list[dict[str, Any]]]] | None = None,
+    title_vocabulary: set[str] | None = None,
     identity_result: Any = None,
     record_fn: Any = None,
     affiliation_overrides: dict[str, dict[str, str]] | None = None,
@@ -358,14 +570,19 @@ def stage_judge_point(
     )
     require_quote_complete = bool(config.get("judgment.require_quote_complete", True)) if config else True
     level: int | str = config.get("judgment.default_window", 1) if config else 1
+    hint = _target_hint(target)
+    terms = _target_terms(target)
     bundle = build_context(document, point, level)
+    bundle.target_hint = hint
     judgment = classify(
         bundle,
         llm,
         verify_text=document_text,
         vote_samples=vote_samples,
         positive_vote_samples=positive_vote_samples,
+        target_terms=terms,
     )
+    _note_benchmark_demotion(judgment, source, point, record_fn)
 
     while judgment.category == "unclear":
         next_level = policy.next_window(level) if policy else None
@@ -382,13 +599,16 @@ def stage_judge_point(
             )
         level = next_level
         bundle = build_context(document, point, level)
+        bundle.target_hint = hint
         judgment = classify(
             bundle,
             llm,
             verify_text=document_text,
             vote_samples=vote_samples,
             positive_vote_samples=positive_vote_samples,
+            target_terms=terms,
         )
+        _note_benchmark_demotion(judgment, source, point, record_fn)
 
     judgment = apply_review(
         judgment,
@@ -506,11 +726,24 @@ def stage_judge_point(
                     phase="judge",
                 )
 
+    # 主语规则：描述被引论文自身的句子不算"本文采用/扩展"。
+    # 放在短引补全之后，规则看到的是完整原句；只改类别，短引与标签原样留档。
+    if demote_cited_work_description(judgment) and record_fn is not None:
+        record_fn(
+            trigger="正向类别主语是被引论文",
+            observation=f"{source.source_id}：{judgment.quote[:80]}",
+            action="改判 background：该句在介绍被引论文自己的工作，不是本文的采用或扩展",
+            before=str(judgment.extra.get("subject_rule_from", "method_*")),
+            after="background（保留在证据表与复核表）",
+            phase="judge",
+        )
+
     # 身份核验：单次调用（缺陷 3 修复）
     if identity_result is None:
         identity_result = _verify_identity_cached(
             source,
             offline=offline,
+            identity_online=identity_online,
             openalex=openalex,
             s2=s2,
             target_scholar=target_scholar,
@@ -519,6 +752,9 @@ def stage_judge_point(
             target_affiliation=target_affiliation,
             external_lookup=external_lookup,
             registry=registry,
+            registry_by_orcid=registry_by_orcid,
+            orcid_title_lookup=orcid_title_lookup,
+            title_vocabulary=title_vocabulary,
             record_fn=record_fn,
             affiliation_overrides=affiliation_overrides,
         )

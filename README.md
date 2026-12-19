@@ -18,6 +18,8 @@
 
 运行设置页（`/settings.html`）：数据源开关、联网/缓存口径、判定口径都在这一页（左侧导航 + 开关行 + 底部保存条），存到 `data/ui_settings.json`；启动台只显示一行摘要，命令行仍是最终覆盖（见 4.2）。
 
+运行进度：跑起来后启动台第 2 栏按 6 个阶段（取数 → 选代表作 → 召回 → 读全文 → 聚合 → 出产物）画真实进度条，并给出「已处理 n/N 篇 · 已定位语境 · 已判读 · 预计还需」与当前动作说明。进度由子进程写进 `outputs/<run>/progress.json`（原子替换），页面轮询读它，所以关页面、重启浏览器再打开都能接回同一次运行；进程异常退出时该文件落 `status=failed`，不会留下一根停在 40% 的假条。
+
 ---
 
 ## 1. 对应作业与边界
@@ -81,7 +83,7 @@ assignment1-citation-agent/
 │   ├── schemas.py                # 所有跨模块数据契约
 │   ├── config.py                 # YAML 默认值 + 深度合并 + .env 读取
 │   ├── paths.py                  # 缓存/数据/产物位置策略（相对路径按项目根）
-│   ├── cli.py                    # run / collect / evaluate / validate / env-check / cache
+│   ├── cli.py                    # run / collect / evaluate / validate / env-check / cache / library
 │   ├── agent/
 │   │   ├── llm.py                # OpenAI 兼容客户端（无密钥时 preflight 失败）
 │   │   ├── prompts.py            # 判定 / 复核 / 身份核验提示词
@@ -139,7 +141,7 @@ assignment1-citation-agent/
 │   │   ├── check_collection.py   # A 线召回与范围核验
 │   │   ├── check_github.py       # impact 线 GitHub 信号抽查
 │   │   └── verify_gold_quotes.py # 短引能否在原文回查
-│   └── utils/                    # HTTP 限流退避、磁盘缓存、.env 读取、文本工具
+│   └── utils/                    # HTTP 限流退避、磁盘缓存、.env 读取、文本工具、进度快照（progress.py）
 ├── tests/                        # 只放测试，按 src 的层次一一对应，见 tests/README.md
 │   ├── conftest.py               # 占位 LLM 环境变量，让用例不依赖本机 .env
 │   ├── agent/                    # 编排层端到端（合成响应，不走公网）
@@ -184,17 +186,20 @@ citation-agent evaluate --gold examples/eval/gold_pdf_contexts.jsonl --out outpu
 
 # 校验报告与证据表
 citation-agent validate \
-  --evidence outputs/live_final_1216_v6/evidence.json \
-  --report outputs/live_final_1216_v6/report.md
+  --evidence outputs/live_1218_full/evidence.json \
+  --report outputs/live_1218_full/report.md
 
 # B 线全文与定位验收统计（命中率 / 锚定抽检 / 失败案例集）
-python scripts/fulltext_stats.py --run outputs/live_final_1216_v6 --out outputs/b-fulltext
+python scripts/fulltext_stats.py --run outputs/live_1218_full --out outputs/b-fulltext
 
 # 单元测试
 pytest
 ```
 
-覆盖数字随网络与配额变化，不存在固定预期值；最近一次完整在线运行（`outputs/live_final_1216_v6`，2026-12-16）：入选 3 篇代表作、1200 篇候选施引、去重后 669 篇、668 个独立来源；尝试取全文 164 篇、成功 141 篇（命中率 86.0%）；其中 55 篇定位到引用语境并全部由 LLM 判定（锚定率 39.0%），归并为 55 个支持单元、79 条正文证据（精确位置 36 条），正向支持 3 条，`validation_ok=true`（CSV/JSON 双通）。命中率与锚定率的逐篇口径见 `outputs/b-fulltext/fulltext_hit_rate.json`，覆盖细节见该目录的 `coverage.json`。
+覆盖数字随网络与配额变化，不存在固定预期值。当前有两轮可对照的运行：
+
+- `outputs/live_1218_full`（2026-12-18，联网模式）：4 篇代表作、1481 篇候选施引、去重后 825 篇；取全文尝试 395 篇、成功 347 篇；定位 244 篇、判定 238 篇并全部由 LLM 判定；327 条正文证据归并 238 个支持单元，正向支持 5 个，`validation_ok=true`。该轮的 Wikidata 名册查询失败（`titled_sources=0`），是高影响力头衔线的覆盖缺口。
+- `outputs/live_1218_titles4`（同日，`prefer-cache`）：名册抓到 2 份、7760 人，`titled_sources=14`；取全文 415 篇、成功 359 篇，334 条证据归并 243 个支持单元，正向支持 5 个。该轮只有 4 次真实 HTTP、LLM 真调 0 次，属于缓存复跑，不能当作一次真实运行结果提交。
 
 ### 4.1 一键打开看板
 
@@ -202,7 +207,7 @@ pytest
 
 ```bash
 python scripts/open_dashboard.py            # 起本地服务并自动开浏览器（默认落在启动台）
-python scripts/open_dashboard.py --run outputs/live_final_1216_v11   # 直接看某次运行
+python scripts/open_dashboard.py --run outputs/live_1218_titles4   # 直接看某次运行
 python scripts/open_dashboard.py --file     # 不起服务，直接 file:// 打开
 python scripts/open_dashboard.py --list     # 列出所有可打开的运行
 citation-dashboard                          # 装过包后的等价命令（pip install -e .）
@@ -251,7 +256,7 @@ Windows 双击根目录 `open_dashboard.bat`：**不带参数时先打开启动�
 改了看板模板或前端脚本后，不必重跑抓取，直接按同一次运行的产物重渲染：
 
 ```bash
-PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1216_v6
+PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_1218_titles4
 ```
 
 `republish` 只读该目录已有的 `run_meta.json`、`representatives.json`、`evidence.json`、`citing_papers.json`、`coverage.json`、`ecosystem.json`、`snippet_leads.json`，数字与结论完全不变，只换页面。
@@ -273,10 +278,13 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 
 看板上只剩一句"只存下载物、不参与结论"，具体规则写在这里：
 
-- **默认联网优先**：`http.cache_mode` 与 `--cache-mode` 默认都是 `network`——每个请求真发一次，成功即回写；只有请求失败时才用上次的响应兜底，并把 URL、缓龄、原因记进本次的 `cache_usage.json`。缓存不产生结论，也不允许被当成"这次抓的"。
-- **四种口径可选**：`network`（默认）/ `prefer-cache`（未过期命中就不联网，省配额）/ `cache-only`（一个请求都不发，断网演示用）/ `off`（不读不写缓存，纯联网，用来验证取数没有被缓存替掉）。启动台"数据抓取方式"下拉框与命令行 `--cache-mode` 走同一条路。
-- **缓存三类**：接口响应（`.cache/citation_agent/http/`）、模型判定（`.cache/citation_agent/misc/` 下的 `llm_*`）、论文原文 PDF（`data/fulltext`）。只存程序自己抓回来的东西，不含任何人工整理的语料或答案。
+- **默认联网优先，但要说清"哪一层"**：`http.cache_mode` 与 `--cache-mode` 默认都是 `network`。这里有两层缓存，口径不同：HTTP 层每次真发请求、成功即回写；采集层的快照（`outputs/<run>/cache/`、`data/snapshots/`）在 `network` 下会**优先复用**，只有快照记的是 429/超时这类失败时才补发。所以 `network` 不等于"全部重新抓"。
+- **三层账本**：`run_meta.json` 里分开记 `http_live_requests` / `http_stale_fallbacks`、`snapshot_live_fetches` / `snapshot_reused` / `snapshot_misses`，并给出 `snapshot_freshness`（`fresh` 全抓 / `mixed` 新旧混用 / `reused` 全复用）。例如 `live_1218_network_verify` 这轮是 `http_live_requests=729`、`snapshot_live_fetches=0`、`snapshot_reused=87`、`snapshot_freshness=reused`——结论重算了，接口响应是旧快照。报告引用数字时必须带这一条。
+- **五种口径可选**：`network`（默认，复用旧快照、失败兜底）/ `fresh`（不复用任何已有快照，全部重抓，"要证明这次真抓了"时用）/ `prefer-cache`（未过期命中就不联网，省配额）/ `cache-only`（一个请求都不发，断网演示用）/ `off`（不读不写缓存，纯联网，用来验证取数没有被缓存替掉）。启动台"数据抓取方式"与命令行 `--cache-mode` 走同一条路。
+- **缓存五类**：接口响应（`.cache/citation_agent/http/`）、模型判定（`.cache/citation_agent/misc/` 下的 `llm_*`）、本次运行快照（`outputs/<run>/cache/`）、论文原文 PDF 与 GROBID TEI（`data/fulltext`）、解析结果（`data/fulltext/parsed/`）。只存程序自己抓回来、自己算出来的东西，不含任何人工整理的语料或答案。
+- **解析结果也缓存**：同一份原文复跑不再重抽文本，键是内容指纹 + 解析器版本；TEI 是否还配得上当前 PDF 也按内容指纹核对，不再用 mtime 猜。省掉的是重复计算，定位与判定每轮照跑。
 - **文件化治理**：全部是普通 JSON 文件，按命名空间分目录，写入先落 `.tmp` 再 `os.replace`，进程被杀不会留半截。`citation-agent cache` 可看体积与命名空间分布，`--list [N]` 逐条看年龄与是否过期，`--export 路径` 打包成 zip，`--prune-mb` 按上限裁剪（最旧优先），`--clear` 清空。目录本身可用 `CITATION_AGENT_CACHE` 换位置。
+- **全文库治理**：`citation-agent library` 看全文存量（篇数、体积、TEI 覆盖率、按学者与年代分布），`--list` 列篇目，`--export` 导出 CSV，`--prune-days` / `--prune-mb` 按"最近使用时间"清理并支持 `--dry-run` 预演，`--backfill-run` 用某轮 `handoff.csv` 给早期文件补标题与年份。
 - **不进缓存**：代表作排序、引用语境、引用性质都不落缓存，每轮重新计算；`replay` 只是把这一轮的接口响应原样喂回去，判定仍重新调用模型。
 - **精确位置怎么判**：只有"本句的引用标记能落到目标论文自己的参考文献条目"（方括号按编号核对，作者-年份按姓 + 年份 + 标题核对）且句子有页码时，才标 `is_approx=false`；否则一律 `is_approx=true`（近似位置）。参考文献区里的句子不算引用语境。
 - **为什么不放宽**：早期版本只要句子带引用标记就算"精确"，曾出现 40/40 全精确的假象，属于过度宽松，已回退。宁可标近似，也不把"可能是"写成"就是"。
@@ -288,7 +296,7 @@ PYTHONPATH=src python -m citation_agent.cli republish --run outputs/live_final_1
 - **枚举句被当成表格行**：Related Work 里"RATSQL [1], LGESQL [23], …"这类句子标记多、数字多，被旧的表格过滤器整句丢弃。现在按"是否含成句小写单词、字母占比"区分，只淘汰真正的表格行。
 - **正文只写编号**：很多论文正文不重复论文名，只给 `[23]`；纯文本兜底解析没有 GROBID 的 callout 链接，关键词路径就整段丢失。新增 `ref_entry` 兜底：编号能落到标题相似度 ≥0.85 且年份兼容的参考文献条目，就算这句在引用目标论文，有页码即精确。
 
-用 `v4` 同一批 139 篇已下载全文、不重新联网重跑定位，前后对比：可定位来源 **41 → 52**，语境点 **56 → 75**，其中精确位置 **25 → 43**（明细见 `outputs/b-fulltext/anchor_fix_ab.json`）。修复随后进入了真正的联网运行：`v6` 一轮 141 篇全文里 55 篇定位到语境（锚定率 39.0%，修复前 25.2%），正文证据 42 → 79 条（见 `outputs/b-fulltext/fulltext_report.md`）。`v4` 目录已清理，`anchor_fix_ab.json` 只保留为定位层的离线对照记录。
+用 `v4` 同一批 139 篇已下载全文、不重新联网重跑定位，前后对比：可定位来源 **41 → 52**，语境点 **56 → 75**，其中精确位置 **25 → 43**。该修复后来进入联网运行：`v6` 一轮 141 篇全文里 55 篇定位到语境（锚定率 39.0%，修复前 25.2%），正文证据 42 → 79 条。`v4`、`v6` 与当时的离线对照产物已随运行目录清理，这里保留的是结论；当前可复核的数据在 `outputs/live_1218_full` 与 `outputs/live_1218_titles4`。
 
 ## 5. 输入配置
 
@@ -408,7 +416,7 @@ docker run -d --name grobid -p 8070:8070 \
 curl -s http://localhost:8070/api/isalive
 ```
 
-`configs/chenlu.yaml` 里 `fulltext.grobid_url` **当前置空**：本机没起 GROBID，显式走 PyMuPDF 纯文本兜底（`is_approx` 全为 True，报告会如实声明“无 ref 锚点”）。要拿到 `ref` 锚点，按上面两步起服务后把该行改回 `"http://localhost:8070"`，代码不用改。
+`configs/chenlu.yaml` 里 `fulltext.grobid_url` 当前填的是本机服务 `"http://127.0.0.1:8070"`（`grobid_timeout: 120`、`grobid_retries: 1`）：本机起过 GROBID 后，下载的 PDF 会转成 TEI 并落盘为 `.xml`，定位走 `ref` 锚点；服务没起时取全文会记 `grobid_unavailable` 并退回 PyMuPDF 纯文本兜底（`is_approx` 为 True）。要纯文本运行就把该行置空。
 
 无论成功还是降级，每个来源的取全文轨迹都写在 `data/fulltext/attempts.jsonl`（`grobid_unavailable` / `no_biblio_anchors` 等信号在成功路径上不会进 `decisions.jsonl`，所以 B 线单独留痕）。
 
@@ -507,7 +515,7 @@ unclear        = 证据不足 / 短引校验失败
 
 - `examples/eval/gold_pdf_contexts.jsonl`（46 条，**真实 PDF 语境**，主集）：从已下载被引文献正文定位得到，类别分布 background 19 / data_reuse 13 / comparison 4 / method_adopt 2 / negative 6 / result_positive 1 / method_extend 1。这是报告第六节的主集。
 - `examples/eval/gold_labels.jsonl`（100 条，模板自造 seed 集）：只验证评测管线，`context == sentence`，短引忠实度对该集不适用；报告里与主集并排但**不作为系统质量结论**。
-- 最近一次完整在线运行：`outputs/live_final_1216_v11`（接交大 `deepseek-chat`，3 篇代表作 / 164 次取全文尝试 / 141 篇成功 / 72 篇定位 / 98 条证据，精确短引 36 条、正向支持 4 条、已确认 Fellow 3 位，`validation_ok=true`），看板与报告同目录。三篇代表作的证据分布为 LGESQL 47 条、SciEval 30 条、Schema-Guided DST 21 条。第三篇（AAAI 2020）此前只有 5 条，原因是引用者普遍只写 `SST [6]` 或 `(Chen et al., 2020)`，而旧版定位只认标题词；补上“引用简称反推 + 作者—年份 + 书目整段回退”后升到 21 条，其中 16 条由简称通路命中、10 条由作者—年份通路命中。
+- 最近一次完整在线运行：`outputs/live_1218_full`（接交大 `deepseek-chat`，4 篇代表作 / 395 次取全文尝试 / 347 篇成功 / 244 篇定位 / 327 条证据、238 个支持单元、正向支持 5 个，`validation_ok=true`），看板与报告同目录；同日 `outputs/live_1218_titles4` 为 `prefer-cache` 复跑，补上了头衔名册，但不能当作真实运行结果。
 
 ```bash
 # 主集评测 + 消融

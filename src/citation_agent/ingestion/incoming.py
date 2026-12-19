@@ -106,13 +106,27 @@ def _rows(client, target: PaperRecord, options, start, end, policy=None, clariva
             yield "WOS", paper
 
 
-def collect_incoming(client, targets, options, profile, coverage, record, clarivate=None):
+def collect_incoming(client, targets, options, profile, coverage, record, clarivate=None, progress=None):
     start = options.get("citation_year_from", profile.year_from)
     end = options.get("citation_year_to", profile.year_to)
     policy = policy_from_options(options)
     observed = defaultdict(set)
     raw = []
-    for target in targets:
+    total_targets = len(targets)
+    if progress:
+        progress.stage(
+            "collect",
+            f"为 {total_targets} 篇代表作逐篇召回施引文献",
+            total=total_targets,
+            note="按站点限速串行放行，同一篇的多个版本先归一再计数",
+        )
+    for target_index, target in enumerate(targets):
+        if progress:
+            progress.tick(
+                f"正在召回：{target.title[:44]}（第 {target_index + 1}/{total_targets} 篇代表作）",
+                done=target_index,
+                total=total_targets,
+            )
         if client.stopped:
             break
         counts = Counter()
@@ -191,6 +205,18 @@ def collect_incoming(client, targets, options, profile, coverage, record, clariv
     coverage["candidate_total"] = len(raw)
     coverage["after_dedup"] = sum(len(rows) for _, rows in pairs)
     coverage["unique_sources"] = len({row.source_id for _, rows in pairs for row in rows})
+    if progress:
+        # 归并跨代表作版本后才有准确的关系对数和独立来源数。
+        progress.tick(
+            "施引版本归并结束",
+            done=len(pairs),
+            counters={
+                "代表作": len(pairs),
+                "累计候选施引": len(raw),
+                "施引关系": coverage["after_dedup"],
+                "累计独立来源": coverage["unique_sources"],
+            },
+        )
     return pairs
 
 

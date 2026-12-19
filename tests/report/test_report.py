@@ -167,7 +167,8 @@ def test_positive_without_identity_gate_stays_out():
     )
     text = _high_impact_citers([weak], h_index_cutoff=40)
     assert "- Carol Junior（锚点" not in text
-    assert "有正向引用但身份未达门槛" in text
+    assert "有正向引用但学术身份未能核验" in text
+    assert "h-index=9" in text
 
 
 def test_heuristic_positive_is_not_high_impact():

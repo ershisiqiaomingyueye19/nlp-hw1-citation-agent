@@ -93,7 +93,7 @@ def test_normalize_mode_accepts_aliases_and_rejects_unknown():
     assert normalize_mode("online") == "network"
     assert normalize_mode("CACHE-ONLY") == "cache-only"
     assert normalize_mode("no-cache") == "off"
-    assert set(CACHE_MODES) == {"network", "prefer-cache", "cache-only", "off"}
+    assert set(CACHE_MODES) == {"network", "fresh", "prefer-cache", "cache-only", "off"}
     with pytest.raises(ValueError):
         normalize_mode("whatever")
 

@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 from citation_agent.ingestion.budget import Budget
-from citation_agent.ingestion.clients import oa_params
+from citation_agent.ingestion.clients import OpenAlexClient, oa_params
 from citation_agent.ingestion.snapshots import SnapshotClient
-from citation_agent.utils.http import HttpClient, redact_keys_only
+from citation_agent.utils.http import HttpClient, HttpError, redact_keys_only
 
 URL = "https://api.openalex.org/authors/https://orcid.org/0000-0001-8687-4806"
 PARAMS = {"mailto": "me@sjtu.edu.cn", "api_key": "secret"}
@@ -132,3 +132,49 @@ def test_shared_cache_is_archived_and_never_fills_a_replay_hole(tmp_path, monkey
     assert replay.manifest == client.manifest
     with pytest.raises(FileNotFoundError):
         SnapshotClient(http, Budget(), tmp_path / "empty", replay=True, shared=shared).get(URL)
+
+
+def test_identity_opt_in_never_extends_to_collection_or_replay(tmp_path, monkeypatch):
+    http = HttpClient(cache_mode="cache-only", min_interval=0, max_retries=0)
+    sent = []
+
+    def request(method, url, **kwargs):
+        sent.append(url)
+        return SimpleNamespace(status_code=200, json=lambda: {"id": "A1"})
+
+    monkeypatch.setattr(http.session, "request", request)
+    budget = Budget({"max_identity_calls": 1, "max_searches": 0})
+    client = SnapshotClient(http, budget, tmp_path / "run")
+    author = "https://api.openalex.org/authors/A1"
+    assert client.get(author) is None
+    with pytest.raises(HttpError, match="cache-only"):
+        http.get_json(author)
+    http.allow_live_hosts = client.allow_live_hosts = {"api.openalex.org"}
+    assert client.get("https://api.openalex.org/works") is None
+    assert client.get("https://api.openalex.org/authors", {"search": "Chen"}) is None
+    assert client.get(author) == client.get(author) == {"id": "A1"}
+    assert client.get(author + "2") is None
+    assert client.identity_live_calls == budget.used["max_identity_calls"] == 1
+    replay = SnapshotClient(http, Budget(), tmp_path / "empty", replay=True, shared=tmp_path / "run")
+    replay.allow_live_hosts = http.allow_live_hosts
+    with pytest.raises(FileNotFoundError):
+        replay.get(author)
+    assert sent == [author]
+
+
+def test_openalex_circuit_breaker_sees_http_client_status(monkeypatch):
+    http = HttpClient(min_interval=0, max_retries=0)
+    calls = []
+
+    def limited(*args, **kwargs):
+        calls.append(429)
+        return SimpleNamespace(status_code=429, headers={"Retry-After": "0"})
+
+    monkeypatch.setattr(http.session, "request", limited)
+    client = OpenAlexClient(http, Budget())
+    for i in range(6):
+        with pytest.raises(LookupError, match="429"):
+            client.lookup_author_by_id(f"A{i}")
+    with pytest.raises(LookupError, match="已停用"):
+        client.lookup_author_by_id("A7")
+    assert client.exhausted and len(calls) == 6

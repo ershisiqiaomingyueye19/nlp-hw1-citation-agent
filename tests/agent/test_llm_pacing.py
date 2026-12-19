@@ -88,3 +88,16 @@ def test_429_triggers_shared_cooldown_and_lowers_cap(monkeypatch):
     assert client._inflight_cap == 2, "429 之后并发应当降一档"
     assert client.min_interval >= 0.2, "429 之后起跑间隔应当放大"
     assert moments[1] - moments[0] >= 1.5, "重试前必须真的等过冷却窗口"
+
+
+def test_429_never_paces_below_configured_rate(monkeypatch):
+    """配置 11 次/分钟（5.45s）时，旧写法封顶 5s，反而把间隔提密了。"""
+
+    monkeypatch.setattr(
+        "citation_agent.agent.llm.requests.post", lambda url, **kwargs: _Resp()
+    )
+    client = _client(min_interval=0.5, max_requests_per_minute=11)
+    base = client.min_interval
+    client._on_throttled(1.0)
+    assert client.min_interval >= base
+    assert client.min_interval > 5.0, "撞 429 只能更慢，不能比配置的下限更快"

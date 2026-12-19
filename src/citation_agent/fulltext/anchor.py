@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from ..schemas import CitationPoint
-from ..utils.text import title_similarity, year_compatible
+from ..utils.text import title_similarity_at_least, year_compatible
 from .parser import ParsedDocument
 
 _RANGE_BRACKET = re.compile(r"\[(\d+)\]\s*[-–—~]\s*\[(\d+)\]")
@@ -138,6 +139,7 @@ def _looks_like_table(text: str) -> bool:
     return not has_words or letters / max(len(text), 1) < 0.55
 
 
+@lru_cache(maxsize=200_000)
 def _title_matches(text: str, target_title: str, threshold: float = 0.85) -> bool:
     """标题核对：标题主体整段出现 → 用词覆盖率兜底 → 再退回相似度。"""
     norm_text = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", text.lower()))
@@ -152,7 +154,7 @@ def _title_matches(text: str, target_title: str, threshold: float = 0.85) -> boo
         present = sum(1 for w in set(words) if w in norm_text.split())
         if present / len(set(words)) >= 0.85:
             return True
-    return title_similarity(text, target_title) >= threshold
+    return title_similarity_at_least(text, target_title, threshold)
 
 
 def _bibliography_text(document: ParsedDocument) -> str:
@@ -458,9 +460,9 @@ def locate_target_citations(
                 continue  # 假阳性：标记无法落到参考文献条目
             if not entry.title:
                 continue
-            if title_similarity(entry.title, target_title) < min_similarity:
-                continue
             if not year_compatible(entry.year, target_year, year_tolerance):
+                continue
+            if not title_similarity_at_least(entry.title, target_title, min_similarity):
                 continue
             # 结构化路径：ref 已落到参考文献条目，标题与年份都核对过，算精确
             is_approx = sentence.page <= 0
@@ -480,4 +482,21 @@ def locate_target_citations(
                 )
             )
             break  # 一句话只记一次，避免同一目标重复计数
+    if not points:
+        # 结构化解析也会整段漏标：GROBID 没把正文里的 [n] 标成 ref（上标数字、
+        # 双栏错切、整篇只有书目层），这时正文一句都定位不到，却被记成“被引但
+        # 无语境”。退到关键词+标记的保守通路补一次，命中的位置一律标近似，
+        # 让报告能区分“精确位置”与“近似位置”。
+        points = _locate_keyword_fallback(
+            document,
+            target_title,
+            first_author=first_author,
+            target_year=target_year,
+            year_tolerance=year_tolerance,
+            extra_keys=aliases,
+        )
+        for point in points:
+            point.is_approx = True
+            if not point.match_method.endswith("_fallback"):
+                point.match_method += "_fallback"
     return points

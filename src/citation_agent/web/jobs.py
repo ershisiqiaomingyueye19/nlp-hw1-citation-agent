@@ -99,6 +99,29 @@ def _evidence_count(out: Path) -> int:
     return 0
 
 
+def _progress(out: Path) -> dict:
+    """读本轮 progress.json。
+
+    没有这个文件（旧运行、或刚起进程还没写第一条）时返回 None 语义的空值，
+    页面据此退回"不确定进度"的条纹动画，而不是显示一个假的 0%。
+    """
+    path = out / "progress.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    keep = (
+        "status", "percent", "stage_key", "stage_label", "stage_index", "stage_total",
+        "done", "total", "message", "note", "counters", "elapsed_seconds", "eta_seconds",
+        "stage_eta_seconds", "stages", "records", "updated_at",
+    )
+    return {k: data.get(k) for k in keep if k in data}
+
+
 def _log_tail(path: Path, limit: int = 4000) -> str:
     """读日志末尾。
 
@@ -144,6 +167,7 @@ def job_status(job_id: str) -> dict:
         "config": item.get("config", ""),
         "decisions": _count_lines(out / "decisions.jsonl"),
         "evidence": _evidence_count(out),
+        "progress": _progress(out),
         "log_tail": _log_tail(item["log"]),
         "dashboard_url": f"/runs/{name}/dashboard.html" if (out / "dashboard.html").is_file() else "",
         "report_url": f"/runs/{name}/report.html" if (out / "report.html").is_file() else "",

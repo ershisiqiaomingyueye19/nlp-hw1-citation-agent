@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
@@ -388,6 +389,7 @@ def classify(
     *,
     vote_samples: int = 1,
     positive_vote_samples: int = 1,
+    target_terms: list[str] | None = None,
 ) -> Judgment:
     """优先 LLM 判定；短引必须能在原文中找到，否则判 unclear（重试一次）。
 
@@ -459,5 +461,98 @@ def classify(
                 votes[0].extra = {**votes[0].extra, "low_confidence": True}
 
     if len(votes) > 1:
-        return _majority(votes) or votes[0]
-    return votes[0]
+        result = _majority(votes) or votes[0]
+    else:
+        result = votes[0]
+    demote_third_party_praise(result, target_terms)
+    return result
+
+
+# 目标论文只作为"任务/基准"出现时的介词前缀。句子主语是另一个系统时，
+# 这句夸的是那个系统，不是本文对目标论文的评价（E207：ScreenAI 在 WebSRC
+# 等任务上取得 SOTA，WebSRC 是评测集，不是被夸的对象）。
+_BENCHMARK_PREPOSITION = re.compile(
+    r"(?:\bon|\bin|\bsuch as|\bincluding|\bamong|\bvia|\busing|\bwith|\bacross|"
+    r"\bbenchmarks? such as|\bevaluated on|\btested on|\bresults on)\s+"
+    r"(?:the\s+|a\s+|an\s+)?$",
+    re.IGNORECASE,
+)
+
+
+def _mention_is_benchmark(quote: str, term: str) -> bool:
+    flat = " ".join((quote or "").split())
+    if not flat or not term:
+        return False
+    for match in re.finditer(re.escape(term), flat, re.IGNORECASE):
+        prefix = flat[max(0, match.start() - 40) : match.start()]
+        if _BENCHMARK_PREPOSITION.search(prefix):
+            return True
+    return False
+
+
+def demote_third_party_praise(judgment: Judgment, target_terms: list[str] | None) -> bool:
+    """正向类别里，目标只作基准/任务名出现时，降为 data_reuse。
+
+    只在两个条件同时成立时改判：类别是正向（result_positive 等），且短引里目标
+    标题紧跟 on / such as / including / evaluated on 一类介词。短引与标签原样
+    保留，供复核；改判原因写进 reason，报告里能看出"为什么不是正面评价"。
+    """
+    if not target_terms or judgment.category not in POSITIVE_CATEGORIES:
+        return False
+    if not any(_mention_is_benchmark(judgment.quote, term) for term in target_terms):
+        return False
+    before = judgment.category
+    judgment.category = "data_reuse"
+    judgment.labels = {"object": "data", "function": "use", "stance": "neutral"}
+    judgment.reason = (
+        f"{judgment.reason}（目标论文只作为基准/任务名出现，"
+        f"{before} 改判 data_reuse）"
+    )
+    return True
+
+
+# 主语规则：句子在介绍"被引论文自己做了什么"，还是"本文对它做了什么"。
+# 引用标记（作者-年份 / 编号）出现在句首主语位置，且整句没有任何第一人称或
+# 本文指向时，按描述处理——这类句子不能算引用者的方法采用或扩展。
+_CITED_WORK_MARKERS = (
+    re.compile(r"\bet\s+al\.?\s*\(?\s*(?:19|20)\d{2}", re.IGNORECASE),
+    re.compile(r"\bin\s*\[\d+(?:\s*[,，]\s*\d+)*\]", re.IGNORECASE),
+    re.compile(r"^\s*\[\d+\]", re.IGNORECASE),
+)
+_SELF_MARKERS = re.compile(
+    r"\b(we|our|ours|us|this paper|this work|this study|the proposed|we propose|"
+    r"we present|we build|we adopt|we extend|we use|we follow)\b"
+    r"|本文|我们|本研究|该文提出",
+    re.IGNORECASE,
+)
+
+
+def demote_cited_work_description(judgment: Judgment) -> bool:
+    """把"描述被引论文自身"的句子从 method_adopt / method_extend 改为 background。
+
+    实例：`Cao et al. (2021) further improve relations modeling by line graph
+    neural networks.` 与 `In [69], multidimensional attention is used to extend
+    graph attention networks for dialogue state tracking.`——两句的主语都是被引
+    论文，是相关工作介绍，不是引用者在采用或扩展它的方法。
+
+    只在同时满足三条时改判，避免误伤"our model extends X""the proposed method
+    adopts X"这类真正的正向表述：类别属于 method 类正向、句子没有第一人称/本文
+    标记、句子带被引论文的引用标记。改判只降类别，短引与标签原样保留，供复核。
+    """
+    if judgment.category not in {"method_adopt", "method_extend"}:
+        return False
+    quote = " ".join((judgment.quote or "").split())
+    if not quote or _SELF_MARKERS.search(quote):
+        return False
+    if not any(pattern.search(quote) for pattern in _CITED_WORK_MARKERS):
+        return False
+    before = judgment.category
+    judgment.category = "background"
+    judgment.labels = {**judgment.labels, "function": "background"}
+    judgment.reason = f"{judgment.reason}；主语是被引论文而非本文，{before} 改为 background"
+    judgment.extra = {
+        **judgment.extra,
+        "subject_rule": "cited_work_description",
+        "subject_rule_from": before,
+    }
+    return True

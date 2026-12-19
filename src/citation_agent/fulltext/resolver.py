@@ -10,6 +10,7 @@ from ..ingestion.budget import Budget
 from ..schemas import CitationSource
 from ..utils.http import HttpClient, HttpError
 from ..utils.text import title_in_head
+from . import library, parsecache
 
 
 @dataclass
@@ -99,10 +100,22 @@ class FulltextResolver:
             return None
         if source.title:
             try:
-                head = cached.read_bytes()[:4000].decode("latin-1", "ignore")
+                raw_head = cached.read_bytes()[:4000].decode("latin-1", "ignore")
             except OSError:
-                head = ""
-            # 先看字节（便宜），再看首页文字（准）：两者都不含标题才判为错件
+                raw_head = ""
+            # 先看字节（便宜），再看正文（准）。正文优先读解析缓存：
+            # 命中时连 PDF 都不用打开，否则每轮都要为 300 多篇各抽一次首页。
+            # 有 TEI 的来源，正文是按 XML 解析并缓存的，PDF 那份缓存不存在；
+            # 直接读同一篇的 XML 缓存，别为了核标题再开一次 PDF。
+            head = raw_head if title_in_head(source.title, raw_head) else ""
+            if not head:
+                head = parsecache.head_text(cached)
+            if not head:
+                tei = cached.with_suffix(".xml")
+                if tei.is_file():
+                    head = parsecache.head_text(tei)
+            # 解析缓存里的正文开头与 PDF 原文不总是完全一样（TEI 会切掉页眉），
+            # 缓存里找不到标题时仍要开一次 PDF 抽首页复核，否则会把好件判成错件。
             if not title_in_head(source.title, head) and not title_in_head(
                 source.title, pdf_head_text(cached)
             ):
@@ -176,6 +189,7 @@ class FulltextResolver:
             suffix = ".pdf" if ("pdf" in content_type or url.lower().endswith(".pdf")) else ".bin"
             target = self.download_dir / f"{source.source_id}{suffix}"
             target.write_bytes(content)
+            library.upsert(self.download_dir, source, target)
             attempts.append(FetchAttempt(strategy, url, "success"))
             return FulltextResult(
                 source_id=source.source_id,

@@ -585,6 +585,10 @@ def test_integrated_metadata_and_replay(tmp_path, monkeypatch, disabled):
     assert summary["raw"] == (1 if disabled else 2)
     assert summary["relative_recall"] == 1
     assert summary["enrichment_plan"] == "orcid_work"
+    progress = json.loads((first / "progress.json").read_bytes())
+    assert progress["status"] == "done"
+    assert progress["counters"]["累计候选施引"] == summary["raw"]
+    assert progress["counters"]["累计独立来源"] == summary["unique_sources"]
     assert summary["budget"]["limits"]["max_searches"] == 20
     (target,) = json.loads((first / "citing_papers.json").read_bytes())
     assert PaperRecord.from_dict(target["target"]).doi == "10.1/target"

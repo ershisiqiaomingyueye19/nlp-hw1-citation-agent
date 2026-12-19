@@ -2,6 +2,7 @@
 
 from citation_agent.judgment.identity import title_registry_from_payload
 from citation_agent.judgment.titles import (
+    build_award_query,
     build_wikidata_query,
     parse_acl_fellows_html,
     parse_wikidata_rows,
@@ -67,3 +68,33 @@ def test_query_covers_every_award_id():
     query = build_wikidata_query(["Q1", "Q2"])
     assert "wd:Q1" in query and "wd:Q2" in query
     assert "P166" in query and "P108" in query
+
+
+def test_single_award_query_binds_award_variable():
+    """单项查询必须自己 BIND 奖项变量。
+
+    2026-12-18 的 bug：只写 ps:P166 wd:Q…，?awardLabel 根本没绑定，
+    返回的每一行 awardLabel 都是空的 → 名册里只剩姓名、机构字段全丢，
+    于是所有头衔都判成 no_affiliation（看板上“头衔核实 0%”）。
+    """
+    query = build_award_query("Q59765913")
+    assert "BIND(wd:Q59765913 AS ?award)" in query
+    assert "P496" in query and "LIMIT" in query
+
+
+def test_rows_without_award_label_are_dropped():
+    payload = {
+        "results": {
+            "bindings": [
+                {"personLabel": {"value": "Dan Roth"}, "employerLabel": {"value": "UPenn"}},
+                {
+                    "personLabel": {"value": "Dan Roth"},
+                    "awardLabel": {"value": "ACL Fellow"},
+                    "employerLabel": {"value": "University of Pennsylvania"},
+                },
+            ]
+        }
+    }
+    records = parse_wikidata_rows(payload)
+    assert len(records) == 1
+    assert records[0]["title"] == "ACL Fellow"

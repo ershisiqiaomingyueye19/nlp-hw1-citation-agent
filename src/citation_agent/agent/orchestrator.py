@@ -16,7 +16,9 @@ from typing import Any
 
 from ..agent.llm import LLMClient
 from ..config import Config, load_config
+from ..fulltext import library, parsecache
 from ..fulltext.anchor import derive_citation_aliases
+from ..fulltext.context import select_points
 from ..fulltext.parser import load_document
 from ..fulltext.resolver import FulltextResult
 from ..fulltext.tei_resolver import TeiResolver
@@ -34,10 +36,11 @@ from ..judgment.identity import (
     load_affiliation_overrides,
     load_title_registry,
     merge_title_registries,
+    registry_orcid_index,
     title_registry_from_payload,
 )
 from ..judgment.policy import DecisionLog, PolicyEngine
-from ..judgment.titles import fetch_registry_sources
+from ..judgment.titles import fetch_orcid_awards, fetch_registry_sources
 from ..paths import resolve, run_dir
 from ..schemas import (
     EvidenceItem,
@@ -47,6 +50,7 @@ from ..utils.cache import LLM_MODE_LABEL, MODE_LABEL, DiskCache, normalize_llm_m
 from ..utils.env import load_env
 from ..utils.http import HttpClient
 from ..utils.logging import setup_logging
+from ..utils.progress import Progress
 from ..utils.text import (
     is_bibliography_evidence,
     is_title_only_quote,
@@ -104,6 +108,7 @@ class CitationAgent:
         cache_mode: str | None = None,
         llm_mode: str | None = None,
         sources: dict[str, bool] | None = None,
+        identity_live: bool | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
         # 数据源开关必须在"建客户端"之前落进配置：关掉的源连客户端都不会创建。
@@ -133,6 +138,12 @@ class CitationAgent:
         # LLM 判定口径与 HTTP 抓取口径分开：搜索接口有配额，模型接口没有。
         # 只认 auto / cache-only 两种（LLM 侧没有"缓存优先"的意义，也没有"off"）。
         self.llm_mode = normalize_llm_mode(llm_mode or self.config.get("llm.mode", "auto"))
+        # 身份核验补查开关：只在 cache-only 轮里放行作者档案查询（一次性的"最后验证"）。
+        self.identity_live = bool(
+            identity_live
+            if identity_live is not None
+            else self.config.get("identity.allow_live_in_cache_only", False)
+        )
         self.output_dir = run_dir(output_dir) if output_dir else self.config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.budget = Budget(limits=dict(self.config.get("budget", {})))
@@ -204,11 +215,12 @@ class CitationAgent:
         # 任一源被限流都降级为“未核验”，不阻塞整轮。
         self._s2_for_identity = self.s2
 
+        self.download_dir = resolve(self.config.get("fulltext.download_dir", "data/fulltext"))
         self.resolver = TeiResolver(
             self.config.get("fulltext", {}),
             self.http,
             self.budget,
-            download_dir=resolve(self.config.get("fulltext.download_dir", "data/fulltext")),
+            download_dir=self.download_dir,
         )
         # 全文轨迹按本轮输出目录名打标，统计脚本可只取本轮
         if hasattr(self.resolver, "run_id"):
@@ -351,6 +363,9 @@ class CitationAgent:
         identity_fixture: dict[str, dict[str, Any]],
         title_registry: dict[str, list[dict[str, str]]],
         affiliation_overrides: dict[str, str],
+        registry_by_orcid: dict[str, list[dict[str, str]]] | None = None,
+        orcid_title_lookup: Any = None,
+        title_vocabulary: set[str] | None = None,
     ) -> _PreparedSource:
         """取全文 → 解析 → 定位 → 身份核验，返回"待判定语境"。
 
@@ -422,6 +437,8 @@ class CitationAgent:
             return prepared
 
         cov["fulltext_success"] = 1
+        # 记一次"这篇被用上了"：清理策略按最近使用时间判断冷热，不按文件 mtime
+        library.touch(self.download_dir, source.source_id)
         cached_hit = next(
             (a for a in result.attempts if a.strategy in {"cache", "tei_cache"}), None
         )
@@ -440,6 +457,12 @@ class CitationAgent:
                 phase="retrieve",
             )
         successful_url = next((a.url for a in result.attempts if a.status == "success"), "")
+        if not successful_url.startswith(("http://", "https://")):
+            # 命中本地缓存时"成功地址"是磁盘路径。所读版本只能由当初的下载地址判定，
+            # 所以先把它找回来；找不回来才留空，让报告如实写"未知"。
+            successful_url = (
+                library.download_url(self.download_dir, source.source_id) or successful_url
+            )
         if not self.offline:
             mark_read_version(source, successful_url)
         document = load_document(result.path, source.source_id)
@@ -470,28 +493,23 @@ class CitationAgent:
         )
         # 方括号制与作者-年份制分开计：两者都不核对参考文献条目，
         # 但定位靠的信号不同，混在一个数字里说不清为什么"近似"。
-        cov["keyword_located"] = sum(1 for point in points if point.match_method == "keyword")
-        cov["author_year_located"] = sum(
+        # 一律累加：早期写成赋值，等于只剩最后一篇文献的数，读起来像"全是精确位置"。
+        cov["keyword_located"] = cov.get("keyword_located", 0) + sum(1 for point in points if point.match_method == "keyword")
+        cov["author_year_located"] = cov.get("author_year_located", 0) + sum(
             1 for point in points if point.match_method == "keyword_author_year"
         )
         # 简称补召回与“纯作者—年份”两条新通路单列，便于说明改动带来的增量
-        cov["alias_located"] = sum(
+        cov["alias_located"] = cov.get("alias_located", 0) + sum(
             1 for point in points if point.match_method.startswith("keyword_alias")
         )
-        cov["author_year_ref_located"] = sum(
+        cov["author_year_ref_located"] = cov.get("author_year_ref_located", 0) + sum(
             1 for point in points if point.match_method.startswith("author_year_ref_title")
         )
-        if points and len(points) > max_points_per_source:
-            kept = points[:max_points_per_source]
-            note(
-                trigger="单篇文献命中过多引用语境",
-                observation=f"{source.source_id} 命中 {len(points)} 处，保留前 {len(kept)} 处",
-                action="同一来源最多留 N 条证据单元，避免一篇文献的自由度吃掉整个证据表",
-                before=f"{len(points)} 条",
-                after=f"{len(kept)} 条（其余仍计入定位数，不判定）",
-                phase="judge",
-            )
-            points = kept
+        # 结构化解析整段漏标时用关键词通路补回来的位置：全部标了近似，
+        # 单列计数，报告里与精确位置分开写。
+        cov["structured_fallback_located"] = cov.get("structured_fallback_located", 0) + sum(
+            1 for point in points if point.match_method.endswith("_fallback")
+        )
         # 参考文献条目在送 LLM 之前就拦掉：这类片段只有作者、刊名、卷号、页码，
         # 没有"采用/比较/评价"可言，送判定只会稳定产出 unclear，白花一次调用，
         # 还会让决策日志里堆满"证据不足"（看起来像判定器失灵）。
@@ -528,6 +546,21 @@ class CitationAgent:
                 )
                 points = kept_points
 
+        # 名额分配：前置节（引言/相关工作）最多留 1 条，其余给方法/实验节。
+        # 早期按文档顺序取前 N 条，等于把预算全压在“某某也做过”的并列提及上，
+        # 采用与比较类的语境整批被切掉，正向数自然偏低。
+        if points and len(points) > max_points_per_source:
+            kept = select_points(points, max_points_per_source)
+            note(
+                trigger="单篇文献命中过多引用语境",
+                observation=f"{source.source_id} 命中 {len(points)} 处，送判定 {len(kept)} 处",
+                action="前置节留 1 条做“确实在正文被引”的凭据，其余名额给方法/实验节，避免整篇只剩背景提及",
+                before=f"按文档顺序取前 {max_points_per_source} 处",
+                after="前置节 ≤1 条 + 正文节补足（仍按文档顺序编号）",
+                phase="judge",
+            )
+            points = kept
+
         # 身份核验：每个来源只查一次（跨代表作复用缓存）
         cache_key = source.source_id
         identity = identity_cache.get(cache_key)
@@ -549,6 +582,7 @@ class CitationAgent:
             identity = _verify_identity_cached(
                 source,
                 offline=self.offline,
+                identity_online=self._identity_online() and online_identity,
                 openalex=self.openalex if online_identity else None,
                 s2=self._s2_for_identity if online_identity else None,
                 target_scholar=profile.name,
@@ -557,6 +591,9 @@ class CitationAgent:
                 target_affiliation=profile.affiliation,
                 external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
                 registry=title_registry,
+                registry_by_orcid=registry_by_orcid,
+                orcid_title_lookup=orcid_title_lookup if online_identity else None,
+                title_vocabulary=title_vocabulary,
                 record_fn=note,
                 first_page_text=first_page,
                 affiliation_overrides=affiliation_overrides,
@@ -586,6 +623,9 @@ class CitationAgent:
         setup_logging()
         profile = ScholarProfile.from_dict(self.config.get("scholar", {}))
         self._preflight(profile, collect_only=collect_only)
+        # 进度快照写在本轮输出目录：页面轮询读它，命令行则把阶段横幅打在 stdout。
+        progress = Progress(self.output_dir, echo=not collect_only)
+        progress.stage("prepare", f"检索 {profile.name or '目标学者'} 的作者档案与候选论文", note="七源交叉 + ORCID 锚定")
         coverage = {
             "candidate_total": 0,
             "after_dedup": 0,
@@ -609,6 +649,10 @@ class CitationAgent:
             "pdf_corrupt": 0,
             "keyword_located": 0,
             "author_year_located": 0,
+            # 结构化解析漏标、用关键词通路补回来的近似位置
+            "structured_fallback_located": 0,
+            "alias_located": 0,
+            "author_year_ref_located": 0,
             # 全文没拿到、但 S2 给了引用片段的来源数：只作线索表，不当作已读正文
             "snippet_only": 0,
             "s2_influential_sources": 0,
@@ -638,6 +682,14 @@ class CitationAgent:
             "low_confidence": 0,
             "judge_cached": 0,
             "judge_live": 0,
+            "background_praise": 0,
+            # 过滤项拆开计数：背景/对比/负向不能合成一个数字对外说
+            "background_units": 0,
+            "comparison_units": 0,
+            "negative_units": 0,
+            # 身份核验覆盖率：取得可核验计量的来源数 / 有硬锚点的来源数
+            "identity_with_metrics": 0,
+            "identity_hard_anchor": 0,
         }
 
         fixture_map: dict[str, str] = {}
@@ -655,11 +707,33 @@ class CitationAgent:
             self.http, self.budget, cache, replay=bool(replay), shared=shared_cache,
             output_cache=self.output_dir / "cache",
         )
+        # 身份核验补查：cache-only 轮默认不联网，只有显式开启时才放行"作者档案"这几个域名。
+        # 补到的响应照常写进共享快照库，下一轮 cache-only 直接复用，不会反复消耗接口。
+        if self.identity_live and self.cache_mode == "cache-only" and not replay and not collect_only:
+            client.allow_live_hosts = {
+                "api.openalex.org",
+                "api.semanticscholar.org",
+                "pub.orcid.org",
+            }
+            # 作者档案走的是 HttpClient（不是快照层），白名单也要给到它；
+            # 补查次数设硬上限，到顶即退回严格 cache-only。
+            if self.http is not None:
+                self.http.allow_live_hosts = set(client.allow_live_hosts)
+                self.http.identity_live_max = int(
+                    self.config.get("identity.live_lookup_max", 400)
+                )
         # 留住实例：cache_usage 要报"检索请求真的发了多少、复用了多少旧快照"
         self._snapshot_client = client
         decisions, representatives, audit = prepare(
             client, profile, self.config, self._record, clarivate=None if replay else self.clarivate
         )
+        progress.tick(
+            f"候选论文 {len(representatives)} 篇，进入代表作打分",
+            counters={"代表作候选": len(representatives)},
+            done=len(representatives),
+            total=len(representatives) or 1,
+        )
+        progress.stage("select", "按打分曲线与稳定率定入选口径", note="分数门槛 / 断点定档 / 前 N 名")
         pending = sum(d.state == "pending" for d in decisions)
         if pending:
             self._record(
@@ -680,12 +754,14 @@ class CitationAgent:
         pairs, budget_interrupted = stage_collect(
             selected, profile, coverage, offline=False, client=client,
             config=self.config, record_fn=self._record, clarivate=self.clarivate,
+            progress=progress,
         )
         if client is not None:
             summary = write_collection(self.output_dir, profile, self.config, client, decisions,
                                        representatives, audit, pairs, coverage, self._record)
             budget_interrupted = bool(client.stopped)
             if collect_only:
+                progress.finish(f"采集结束，{len(selected)} 篇代表作，{summary['pairs']} 对施引关系")
                 return summary
         if not selected:
             # 换学者时可能出现"机构与姓名都没对上任何候选"（例如超常见姓名 + 机构英文名缺失）。
@@ -729,6 +805,7 @@ class CitationAgent:
                 trigger="头衔名单运行时获取",
                 observation="；".join(
                     f"{r['url'].split('/')[2] if '//' in r['url'] else r['url']} → {r['count']} 条"
+                    + (f"（{r['detail']}）" if r.get("detail") and r.get("status") != "ok" else "")
                     for r in registry_report
                 )[:400],
                 action=(
@@ -743,6 +820,49 @@ class CitationAgent:
             with self._coverage_lock:
                 coverage["titles_registry_lists"] = len(ok)
                 coverage["titles_registry_people"] = len(title_registry)
+        # 名册按 ORCID 再索引一份：ACL Wiki 只有姓名，Wikidata 那份才带 P496。
+        # 引用文献作者的 ORCID 来自书目署名，两者全等就不必再靠机构猜身份。
+        registry_by_orcid = registry_orcid_index(title_registry)
+        # 本轮名册覆盖的奖项标签集合：ORCID 反查得到的其它领域奖项一律不算，
+        # 避免同名不同人（如另一位做生物的 Jian Yang）的荣誉被挂到引用者身上。
+        title_vocabulary = {
+            str(record.get("title") or "").strip()
+            for entries in title_registry.values()
+            for record in entries
+            if str(record.get("title") or "").strip()
+        }
+        orcid_title_cache: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+        orcid_lookups = {"used": 0}
+
+        def orcid_title_lookup(orcid: str) -> tuple[str, list[dict[str, Any]]]:
+            """姓名命中名册但名册无机构时，按作者 ORCID 去 Wikidata 反查奖项。
+
+            只为“已经命中名册”的作者调用，单轮上限 40 次，命中结果进内存缓存；
+            失败或超限一律返回空，判定退回 name_only，不当成已核验。
+            """
+            key = orcid.strip().lower()
+            if not key:
+                return "", []
+            if key in orcid_title_cache:
+                return orcid_title_cache[key]
+            cap = int(self.config.get("identity.orcid_lookup_max", 40) or 40)
+            if orcid_lookups["used"] >= cap:
+                orcid_title_cache[key] = ("", [])
+                return "", []
+            orcid_lookups["used"] += 1
+            qid, awards = fetch_orcid_awards(self.http, key)
+            if awards:
+                self._record(
+                    trigger="头衔按 ORCID 反查核实",
+                    observation=f"ORCID {key} → {qid or '未定位'}，命中 {len(awards)} 条奖项："
+                    + "、".join(f"{a['title']}{a.get('year') or ''}" for a in awards[:3]),
+                    action="按 ORCID 确认“名册上这位”就是引用文献的作者，头衔计入已核验",
+                    before="name_only（名册无机构）",
+                    after="orcid_confirmed",
+                    phase="identity",
+                )
+            orcid_title_cache[key] = (qid, awards)
+            return qid, awards
         if not title_registry:
             self._record(
                 trigger="未配置正式头衔名单",
@@ -806,6 +926,7 @@ class CitationAgent:
         snippet_leads: list[dict[str, Any]] = []
         wall_skip_noted = False
         reset_online_cache()
+        parsecache.reset_stats()
 
         # 跨代表作轮转配额：每篇代表作先各读一条最高价值来源，再进入第二轮。
         # 否则预算会被被引最多的那篇吃光，其余代表作在报告里连一条证据都没有。
@@ -861,6 +982,12 @@ class CitationAgent:
             for task_target, task_sources in work_pairs
             for task_source in task_sources
         ]
+        progress.stage(
+            "read",
+            f"逐篇读 {len(tasks)} 篇施引文献：取全文 → 定位引用语境 → 判读性质",
+            total=len(tasks),
+            note="并发只重叠等待，请求速率仍按站点限速",
+        )
         retrieval_pool = ThreadPoolExecutor(max_workers=retrieval_workers, thread_name_prefix="fulltext")
         judge_pool = ThreadPoolExecutor(max_workers=judge_workers, thread_name_prefix="judge")
         lookahead = max(retrieval_workers * 2, 2)
@@ -886,6 +1013,9 @@ class CitationAgent:
                 identity_fixture=identity_fixture,
                 title_registry=title_registry,
                 affiliation_overrides=affiliation_overrides,
+                registry_by_orcid=registry_by_orcid,
+                orcid_title_lookup=orcid_title_lookup,
+                title_vocabulary=title_vocabulary,
             )
 
         def _recorder(sink: list[dict[str, Any]]) -> Any:
@@ -976,6 +1106,16 @@ class CitationAgent:
                         phase="identity",
                     )
 
+                progress.advance(
+                    1,
+                    message=f"刚读完：{source.title[:44] or source.source_id}",
+                    counters={
+                        "已定位语境": coverage.get("located", 0),
+                        "已判读": coverage.get("judged", 0),
+                        "无全文": coverage.get("no_fulltext", 0),
+                    },
+                )
+
                 if prepared.status != "ready" or not prepared.points:
                     source_deltas.append(0)
                 else:
@@ -990,6 +1130,7 @@ class CitationAgent:
                             policy=self.policy,
                             config=self.config,
                             offline=self.offline,
+                            identity_online=self._identity_online(),
                             openalex=self.openalex,
                             s2=self._s2_for_identity,
                             target_scholar=profile.name,
@@ -998,6 +1139,8 @@ class CitationAgent:
                             target_affiliation=profile.affiliation,
                             external_lookup=lambda name: self._externals_for_name(name, identity_fixture),
                             registry=title_registry,
+                            registry_by_orcid=registry_by_orcid,
+                            orcid_title_lookup=orcid_title_lookup,
                             identity_result=prepared.identity,
                             record_fn=_recorder(records),
                             affiliation_overrides=affiliation_overrides,
@@ -1096,6 +1239,7 @@ class CitationAgent:
             )
 
         # Stage 4 聚合
+        progress.stage("aggregate", "回填覆盖统计、意图一致率与头衔口径", note="不追加网络请求")
         stage_aggregate(evidence, coverage, record_fn=self._record)
 
         # 收口检查
@@ -1160,6 +1304,7 @@ class CitationAgent:
         # 于是报告里的缓存口径数字永远是空的——等于没交代。
         self._write_cache_usage(cache_meta)
 
+        progress.stage("publish", "写报告、看板与证据表并做一致性自检")
         issues = write_and_validate(
             profile, representatives, evidence, all_sources, coverage, decisions,
             config=self.config,
@@ -1193,7 +1338,23 @@ class CitationAgent:
         (self.output_dir / "run_meta.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        progress.finish(
+            f"完成：{len(evidence)} 条证据、{unique_units} 个支持单元"
+            + ("" if not issues else f"（{len(issues)} 条自检提示，见 report）")
+        )
         return meta
+
+    def _snapshot_freshness(self, snap: Any) -> str:
+        """采集层真实性：fresh 全部新抓 / mixed 新旧混用 / reused 全部复用。"""
+        live = int(getattr(snap, "live_fetches", 0) or 0)
+        reused = int(getattr(snap, "reused", 0) or 0)
+        if live and not reused:
+            return "fresh"
+        if live and reused:
+            return "mixed"
+        if reused:
+            return "reused"
+        return "unknown"
 
     def _cache_meta(self, coverage: dict[str, Any]) -> dict[str, Any]:
         """这次运行"抓了多少、从缓存拿多少"的一份快照。报告与 run_meta 共用。"""
@@ -1219,10 +1380,21 @@ class CitationAgent:
             "snapshot_live_fetches": getattr(snap, "live_fetches", 0),
             "snapshot_reused": getattr(snap, "reused", 0),
             "snapshot_misses": getattr(snap, "misses", 0),
+            # 身份核验补查单独记一笔：这轮到底为"作者档案"发了多少请求
+            "identity_live_calls": int(
+                getattr(getattr(self, "http", None), "identity_live_requests", 0)
+            )
+            + int(getattr(snap, "identity_live_calls", 0)),
+            "identity_live_enabled": bool(getattr(snap, "allow_live_hosts", None)),
+            # 一句话回答"这次到底有没有重新抓"：fresh 全部新抓 / mixed 新旧混用 /
+            # reused 全部复用。network 默认会复用旧快照，光看 mode 容易误读成"全抓"。
+            "snapshot_freshness": self._snapshot_freshness(snap),
             "llm_cache_entries": getattr(
                 getattr(self, "llm_cache", None), "stats", lambda: {}
             )().get("files", 0),
             "fulltext_cache_hits": coverage.get("fulltext_cache_hits", 0),
+            # 解析缓存：同一份原文复跑不再重抽文本，这组数字用来说明"省掉的不是抓取"
+            "parse_cache": parsecache.stats(),
             # 这一轮实际启用了哪些源：换学者/换设置后的两轮数字不可直接比较，
             # 报告与看板要能一眼看出差异来自"源开关"而不是"结果变差"。
             "sources": getattr(self, "source_policy", {}),
@@ -1244,6 +1416,16 @@ class CitationAgent:
         (self.output_dir / "cache_usage.json").write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+    def _identity_online(self) -> bool:
+        """按署名作者 id 取档案这一路是否可以联网。
+
+        cache-only 轮里整条流水线不联网，但"作者档案"这一路可以单独放行：
+        域名白名单 + 响应落共享快照，只补一次、下一轮直接复用。
+        """
+        if self.identity_live and self.cache_mode == "cache-only":
+            return True
+        return not self.offline
 
     def _wall_left(self) -> float | None:
         """距离墙钟上限还剩多少秒；没设上限时返回 None。"""

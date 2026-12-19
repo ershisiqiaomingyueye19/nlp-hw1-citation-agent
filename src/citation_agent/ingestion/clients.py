@@ -11,7 +11,7 @@ from typing import Any
 
 from ..schemas import CitationSource, PaperRecord
 from ..utils.http import HttpClient
-from .budget import Budget
+from .budget import Budget, BudgetExceeded, spend_call
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OPENALEX_BASE = "https://api.openalex.org"
@@ -55,7 +55,7 @@ class SemanticScholarClient:
         self.headers = {"x-api-key": self.api_key} if self.api_key else {}
 
     def search_papers(self, query: str, limit: int = 20) -> list[PaperRecord]:
-        self.budget.spend("max_searches")
+        spend_call(self.budget, self.http, "max_searches")
         data = self.http.get_json(
             f"{S2_BASE}/paper/search",
             params={"query": query, "limit": limit, "fields": S2_PAPER_FIELDS},
@@ -64,7 +64,7 @@ class SemanticScholarClient:
         return [self._to_paper(item) for item in data.get("data", [])]
 
     def author_papers(self, author_id: str, limit: int = 100) -> list[PaperRecord]:
-        self.budget.spend("max_searches")
+        spend_call(self.budget, self.http, "max_searches")
         data = self.http.get_json(
             f"{S2_BASE}/author/{author_id}/papers",
             params={"limit": limit, "fields": S2_PAPER_FIELDS},
@@ -95,7 +95,7 @@ class SemanticScholarClient:
         单独计 max_identity_calls 额度，不与引文采集抢 max_searches。
         paper_count 用于 ORCID 交叉校验（名下作品数过少则锚点不可信）。
         """
-        self.budget.spend("max_identity_calls")
+        spend_call(self.budget, self.http, "max_identity_calls")
         data = self.http.get_json(
             f"{S2_BASE}/author/search",
             params={
@@ -112,7 +112,7 @@ class SemanticScholarClient:
 
     def lookup_author_by_id(self, author_id: str) -> dict[str, Any]:
         """按 S2 authorId 取计量，避免同名作者错配。"""
-        self.budget.spend("max_identity_calls")
+        spend_call(self.budget, self.http, "max_identity_calls")
         data = self.http.get_json(
             f"{S2_BASE}/author/{author_id}",
             params={
@@ -125,7 +125,7 @@ class SemanticScholarClient:
         return self._author_record(data)
 
     def citations(self, paper_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
-        self.budget.spend("max_searches")
+        spend_call(self.budget, self.http, "max_searches")
         data = self.http.get_json(
             f"{S2_BASE}/paper/{paper_id}/citations",
             params={"offset": offset, "limit": limit, "fields": S2_CITATION_FIELDS},
@@ -240,6 +240,29 @@ class OpenAlexClient:
         # 2026-12 起 OpenAlex 的免费池按出口 IP 共享，额度耗尽后连礼貌池也 429；
         # 申请免费 key 后所有请求都要带 api_key，mailto 仍然保留。
         self.api_key = os.getenv("OPENALEX_API_KEY", "")
+        # 2026-12 出口 IP 额度耗尽后连礼貌池也 429。连续 429 达到阈值就整轮停用
+        # 这个源，避免把 max_identity_calls 全花在退避上（实测 563 次兜底里大半是它）。
+        self.consecutive_429 = 0
+        self.exhausted = False
+
+    def _get(self, url: str, params: dict[str, Any]) -> Any:
+        if self.exhausted:
+            raise LookupError("OpenAlex 本轮额度已耗尽，已停用该源")
+        try:
+            data = self.http.get_json(url, params=params)
+        except Exception as exc:  # 429 由 HTTP 层抛上来，这里只负责熔断与降级
+            code = getattr(exc, "status", None) or getattr(getattr(exc, "response", None), "status_code", None)
+            if code == 429:
+                self.consecutive_429 += 1
+                if self.consecutive_429 >= 6:
+                    self.exhausted = True
+                raise LookupError(
+                    f"OpenAlex 429（连续 {self.consecutive_429} 次），本轮按未核验降级"
+                ) from exc
+            self.consecutive_429 = 0
+            raise
+        self.consecutive_429 = 0
+        return data
 
     def _auth(self, params: dict[str, Any]) -> dict[str, Any]:
         out = oa_params(params)
@@ -250,7 +273,7 @@ class OpenAlexClient:
         return out
 
     def search_papers(self, query: str, limit: int = 20) -> list[PaperRecord]:
-        self.budget.spend("max_searches")
+        spend_call(self.budget, self.http, "max_searches")
         params: dict[str, Any] = {"search": query, "per-page": limit}
         data = self.http.get_json(f"{OPENALEX_BASE}/works", params=self._auth(params))
         return [self._to_paper(item) for item in data.get("results", [])]
@@ -262,11 +285,23 @@ class OpenAlexClient:
             inst_name = inst.get("display_name", "")
             if inst_name:
                 institutions.append(inst_name)
+        # 档案里还记着这位作者历年任职过的机构（affiliations[].institution）。
+        # 只比"现职"会把正常跳槽的人全判成异常，所以把历史机构一起收进来。
+        history: list[str] = []
+        for entry in author.get("affiliations") or []:
+            inst_name = ((entry or {}).get("institution") or {}).get("display_name", "")
+            if inst_name:
+                history.append(inst_name)
+        for inst_name in history:
+            if inst_name not in institutions:
+                institutions.append(inst_name)
         return {
             "display_name": author.get("display_name", fallback_name),
             "author_id": (author.get("id") or "").rsplit("/", 1)[-1],
             "orcid": author.get("orcid") or "",
             "affiliation": institutions[0] if institutions else "",
+            "affiliations": institutions,
+            "affiliation_history": history,
             "paper_count": int(author.get("works_count") or 0),
             "h_index": int((author.get("summary_stats") or {}).get("h_index") or 0),
             "citation_count": int(author.get("cited_by_count") or 0),
@@ -278,27 +313,41 @@ class OpenAlexClient:
         用于身份核验锚点；查不到时抛异常，由调用方降级为"未核验"。
         单独计 max_identity_calls 额度，避免把引文采集预算吃光。
         """
-        self.budget.spend("max_identity_calls")
+        spend_call(self.budget, self.http, "max_identity_calls")
         params: dict[str, Any] = {"filter": f"display_name.search:{name}", "per-page": 1}
-        data = self.http.get_json(f"{OPENALEX_BASE}/authors", params=self._auth(params))
+        data = self._get(f"{OPENALEX_BASE}/authors", self._auth(params))
         results = data.get("results") or []
         if not results:
             raise LookupError(f"OpenAlex 未找到作者: {name}")
         return self._author_record(results[0], fallback_name=name)
 
     def lookup_author_by_id(self, author_id: str) -> dict[str, Any]:
-        """按 OpenAlex author id 取计量，避免常见姓名的同名错配。"""
+        """按 OpenAlex author id 取计量，避免常见姓名的同名错配。
+
+        额度只在"真的发出请求"时扣：缓存命中不占配额，否则 cache-only 轮里
+        额度会被缓存复用耗光，把调查截断在半路。
+        """
         bare = str(author_id or "").rsplit("/", 1)[-1]
         if not bare:
             raise LookupError("OpenAlex author id 为空")
-        self.budget.spend("max_identity_calls")
-        data = self.http.get_json(f"{OPENALEX_BASE}/authors/{bare}", params=self._auth({}))
+        # spend_call 在这里只做"缓存命中记 free"的一笔账；真实请求的扣费在下面补。
+        spend_call(self.budget, self.http, "max_identity_calls")
+        data = self._get(f"{OPENALEX_BASE}/authors/{bare}", self._auth({}))
+        if not getattr(self.http, "last_was_cached", True):
+            self.http.identity_live_requests = (
+                int(getattr(self.http, "identity_live_requests", 0)) + 1
+            )
+            try:
+                self.budget.spend("max_identity_calls", 1)
+            except BudgetExceeded as exc:
+                # 额度用尽不再往下查，但已判出的证据照常保留，不整轮中断。
+                raise LookupError(f"身份核验额度已用尽: {exc}") from exc
         if not isinstance(data, dict) or not data.get("display_name"):
             raise LookupError(f"OpenAlex 未找到作者: {author_id}")
         return self._author_record(data)
 
     def citations(self, work_id: str, offset: int = 0, limit: int = 100) -> list[CitationSource]:
-        self.budget.spend("max_searches")
+        spend_call(self.budget, self.http, "max_searches")
         bare_id = work_id.rsplit("/", 1)[-1]
         params: dict[str, Any] = {
             "filter": f"cites:{bare_id}",
