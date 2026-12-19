@@ -346,7 +346,7 @@ input,.btn{border-radius:10px}
 
 JS = """
 const $ = (id) => document.getElementById(id);
-let job = null, timer = null, startedAt = null, elapsedTimer = null;
+let job = null, timer = null, startedAt = null, elapsedTimer = null, logPinned = false;
 
 function fmtTime(v){
   if(!v) return '—';
@@ -563,6 +563,12 @@ async function poll(){
       return;
     }
     $('log').textContent = d.log_tail || '(暂无输出)';
+    // 首次有日志时把终端块滚进视野：演示/录屏要能同时看到进度和这一块最新输出
+    if(d.log_tail && !logPinned){
+      logPinned = true;
+      const box = $('log').closest('.log-box');
+      if(box){ box.scrollIntoView({block: 'nearest'}); }
+    }
     $('st-decisions').textContent = d.decisions ?? 0;
     $('st-evidence').textContent = d.evidence ?? 0;
     renderProgress(d.progress, d.running);

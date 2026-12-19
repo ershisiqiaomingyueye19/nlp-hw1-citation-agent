@@ -181,7 +181,7 @@ BODY = r"""<nav class="nav"><div class="nav-inner">
           <div class="metric"><div class="k">调查范围</div><div class="v" id="st-range" style="font-size:14px">—</div></div>
         </div>
         <div id="result" class="result"></div>
-        <details class="log-box">
+        <details class="log-box" open>
           <summary><span>运行日志（末尾 4000 字符）</span><span class="t" style="color:#8b949e"></span></summary>
           <pre class="log" id="log">等待开始。这里会显示后台任务的标准输出。</pre>
         </details>

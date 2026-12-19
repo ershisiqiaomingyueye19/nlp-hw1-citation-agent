@@ -35,7 +35,7 @@ BROWSER_PATHS = (
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
 )
-DEFAULT_RECORD_URL = "http://127.0.0.1:8914/launcher.html"
+DEFAULT_RECORD_URL = "http://127.0.0.1:8914/launcher.html#progress-card"
 
 
 class _Writer:
@@ -343,7 +343,7 @@ class RunRecorder(threading.Thread):
                         exe,
                         f"--app={url}",
                         "--start-minimized",
-                        "--window-size=1600,1000",
+                        "--window-size=1920,1080",
                         f"--user-data-dir={profile}",
                         "--no-first-run",
                         "--no-default-browser-check",

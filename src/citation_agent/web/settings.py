@@ -52,8 +52,8 @@ def default_settings() -> dict[str, Any]:
         "cache_mode_fulltext": "",
         # 判定口径：缓存只管搜索 API，模型每条都真调，所以默认 live
         "llm_mode": "live",
-        # 默认不录像：录像会多占一点 CPU 与磁盘，需要演示时在设置页打开
-        "record_video": "off",
+        # 默认录看板窗口：录的是网页上真实存在的运行页（进度 + 终端日志），后台抓帧不占桌面
+        "record_video": "window",
         # 定长副本：0 表示不另存；填了就多出一份压到该时长的短片，原片保留
         "record_target_seconds": 0.0,
         # 片尾切到本轮结果页再录几秒（只对 window 模式生效）
