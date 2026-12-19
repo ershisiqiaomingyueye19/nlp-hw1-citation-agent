@@ -10,11 +10,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 
 from ..utils.http import HttpClient, redact_keys_only, redact_secrets
-from .budget import Budget, BudgetExceeded
+from .budget import Budget, BudgetExceeded, spend_call
 from .clients import OPENALEX_BASE, S2_BASE
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,10 @@ class SnapshotClient:
         self.reused = 0
         self.misses = 0
         self.stopped = ""
+        # 仅身份核验可联网的域名白名单：cache-only 一律不联网的原则不变，
+        # 只允许"作者档案"这一路在指定轮次补一次，补完即入共享快照库。
+        self.allow_live_hosts: set[str] = set()
+        self.identity_live_calls = 0
         index = cache.parent / "source_snapshot.json"
         self.expected = (
             {r["file"]: r["sha256"] for r in json.loads(index.read_bytes()) if "sha256" in r}
@@ -65,6 +70,23 @@ class SnapshotClient:
 
     def _mode(self) -> str:
         return getattr(self.http, "mode", "network")
+
+    def _live_allowed(self, url: str) -> bool:
+        """cache-only 下按白名单放行（目前只给"按作者 id 取档案"这一路）。
+
+        判断交给 HttpClient 的同一套规则，避免两处口径不一致：
+        快照层放行、HTTP 层不放行，就会出现"记了账却没发出去"。
+        """
+        if not self.allow_live_hosts:
+            return False
+        checker = getattr(self.http, "_live_ok", None)
+        if callable(checker):
+            return bool(checker(url))
+        try:
+            host = (urlparse(url).hostname or "").lower()
+        except ValueError:
+            return False
+        return any(host == h or host.endswith("." + h) for h in self.allow_live_hosts)
 
     def _fetch(self, url, params, body, plain, record):
         query = dict(params or {})
@@ -80,7 +102,7 @@ class SnapshotClient:
             if self.budget.remaining("max_searches") <= 0:
                 raise BudgetExceeded("检索预算耗尽")
             self.http._throttle(url)
-            self.budget.spend("max_searches")
+            spend_call(self.budget, self.http, "max_searches")
             self.network_calls += 1
             delay = self.http.backoff_base ** (i + 1)
             wall = self.budget.limits.get("max_wall_seconds")
@@ -164,7 +186,7 @@ class SnapshotClient:
                 if redact_secrets(record["url"]) != public or record.get("request_body") != body:
                     raise ValueError(f"快照请求与索引不符 {path.name}")
                 if key not in self.manifest:
-                    self.budget.spend("max_searches", max(1, len(record["attempts"])))
+                    spend_call(self.budget, self.http, "max_searches", max(1, len(record["attempts"])))
                     transient = {
                         "HTTP 429",
                         "HTTP 500",
@@ -188,6 +210,26 @@ class SnapshotClient:
                 if self.budget.remaining("max_searches") <= 0:
                     raise BudgetExceeded("检索预算耗尽")
                 raise FileNotFoundError(f"重放缺少快照 {path.name} {public}")
+            elif self._mode() == "cache-only" and self._live_allowed(url):
+                # 只有配置里显式放行（本轮为身份核验）才走这里：照样记账、照样写快照，
+                # 下一轮 cache-only 直接复用，不会反复消耗接口。
+                # 额度只在这里扣：命中缓存的身份查询仍记 free，真正发出去的才花配额，
+                # 否则缓存复用的次数会把额度耗在没联网的调用上，覆盖率被压成缓存水位。
+                if self.budget.remaining("max_identity_calls") <= 0:
+                    self.misses += 1
+                    logger.info("身份补查额度已用尽，按取不到处理 %s", public[:120])
+                    return None
+                self.budget.spend("max_identity_calls", 1)
+                self.identity_live_calls += 1
+                logger.info("cache-only＋身份补查：%s", public[:120])
+                record = {
+                    "url": public,
+                    "request_body": body,
+                    "attempts": [],
+                    "time": datetime.now(timezone.utc).isoformat(),
+                }
+                self._fetch(url, params, body, plain, record)
+                self._save(key, path, record)
             elif self._mode() == "cache-only":
                 # 仅用缓存口径：没有快照就按"取不到"记一次缺失，不偷偷联网补齐
                 self.misses += 1

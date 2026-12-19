@@ -59,12 +59,37 @@ def test_matching_orcid_profile_is_still_used():
     assert result.titles == ["Fellow of the American Association for the Advancement of Science"]
 
 
-def test_without_authorship_orcid_name_profile_still_counts():
-    result = verify_identity(
+def test_without_authorship_orcid_name_profile_needs_affiliation_corroboration():
+    """署名没有 ORCID 时，按姓名搜到的档案只能在机构核到后采信其计量。
+
+    2026-12-19：旧口径把 S2/OpenAlex 首条同名档案的 h-index 直接记到引用者头上，
+    实测把 STAR 论文的 Zefeng Cai 认成汕头大学医学院的同名者、Maosong Sun 认成
+    江苏师范大学的那位。现在要求档案机构能在引用文献首页姓名附近找到。
+    """
+    # 首页与档案机构对不上：只能当同名候选，计量不许采信
+    uncorroborated = verify_identity(
         "Jian Yang",
         ["A One", "B Two", "C Three", "Jian Yang"],
         externals=[externals()[1]],
         registry={},
         registry_by_orcid={},
+        citer_page_text="Dept. of Computer Science, Demo University jianyang@demo.edu",
     )
-    assert result.h_index == 129
+    assert uncorroborated.h_index == 0
+    assert uncorroborated.metric_confidence == "none"
+    assert uncorroborated.confidence == "medium"
+    assert "机构未在原文首页核到" in uncorroborated.evidence_quote
+
+    # 首页能核到机构：仍按原口径回填计量
+    corroborated = verify_identity(
+        "Jian Yang",
+        ["A One", "B Two", "C Three", "Jian Yang"],
+        externals=[externals()[1]],
+        registry={},
+        registry_by_orcid={},
+        citer_page_text=(
+            "Pennsylvania State University, University Park, PA, USA "
+            "Jian Yang is with the College of Information Sciences"
+        ),
+    )
+    assert corroborated.h_index == 129

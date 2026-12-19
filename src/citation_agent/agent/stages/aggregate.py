@@ -112,8 +112,28 @@ def tally_support_units(evidence: list[EvidenceItem], coverage: dict[str, int]) 
     coverage["data_reuse"] = sum(
         1 for it in by_unit.values() if (it.support_category or it.category) == "data_reuse"
     )
+    # 背景段里出现“excellent results”“排名第一”这类正面措辞的单元：单独计数，
+    # 不并入正向影响力（那是泛泛评价），但报告要能看到它，避免把“没读出来”与
+    # “读了但没有实质评价”混成一句“没有正面评价”。
+    coverage["background_praise"] = sum(
+        1
+        for it in by_unit.values()
+        if (it.support_category or it.category) == "background"
+        and (getattr(it, "labels", {}) or {}).get("stance") == "positive"
+    )
     coverage["unclear"] = sum(
         1 for it in by_unit.values() if (it.support_category or it.category) == "unclear"
+    )
+    # 三类过滤项分开计数：报告里"背景/对比/负向 255"这种合并写法会被读成
+    # "255 个负向引用"，实际上负向只占很小一部分，必须拆开写。
+    coverage["background_units"] = sum(
+        1 for it in by_unit.values() if (it.support_category or it.category) == "background"
+    )
+    coverage["comparison_units"] = sum(
+        1 for it in by_unit.values() if (it.support_category or it.category) == "comparison"
+    )
+    coverage["negative_units"] = sum(
+        1 for it in by_unit.values() if (it.support_category or it.category) == "negative"
     )
     coverage["background_negative"] = (
         len(by_unit)
@@ -207,6 +227,8 @@ def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) ->
     titled_name_only: set[str] = set()
     titled_orcid: set[str] = set()
     highly_cited: set[str] = set()
+    with_metrics: set[str] = set()
+    with_id_anchor: set[str] = set()
     for item in evidence:
         identity = item.identity or {}
         relation = identity.get("relation", "unverified")
@@ -228,11 +250,19 @@ def identity_eminence(evidence: list[EvidenceItem], h_index_cutoff: int = 40) ->
             )
             if int(identity.get("h_index") or 0) >= h_index_cutoff and confidence_ok:
                 highly_cited.add(item.source_id)
+            if int(identity.get("h_index") or 0) > 0 and confidence_ok:
+                with_metrics.add(item.source_id)
+        # 身份锚点覆盖率：报告要能回答"多少篇的作者真的查到了人"
+        anchor = str(identity.get("anchor") or "")
+        if anchor.startswith("orcid:") or anchor == "openalex_id":
+            with_id_anchor.add(item.source_id)
     return {
         "titled_sources": len(titled),
         "titled_name_only": len(titled_name_only),
         "titled_orcid_confirmed": len(titled_orcid),
         "highly_cited_sources": len(highly_cited),
+        "identity_with_metrics": len(with_metrics),
+        "identity_hard_anchor": len(with_id_anchor),
     }
 
 

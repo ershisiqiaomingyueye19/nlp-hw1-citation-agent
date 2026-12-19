@@ -94,6 +94,11 @@ class ExternalAuthor:
     # 与“院士/Fellow”这类正式头衔不是一回事，报告里必须分栏写。
     h_index: int = 0
     citation_count: int = 0
+    # 档案记录的全部机构（OpenAlex last_known_institutions 可有多条）
+    affiliations: list[str] = field(default_factory=list)
+    # 档案机构与"引用文献自己记录的署名机构"不一致时的说明：
+    # 人的身份由署名 id 锚定，但档案可能被平台归并过，计量采纳、机构待核。
+    affiliation_note: str = ""
 
     def label(self) -> str:
         base = self.url or self.orcid or self.display_name or self.source
@@ -591,6 +596,31 @@ def verify_identity(
             return True
         return norm_orcid(ext.orcid) in paper_orcids
 
+    # 纸面署名没有 ORCID 时，"同一个人"只剩姓名近似匹配：S2/OpenAlex 按姓名返回的
+    # 档案经常是同名的另一个人（本轮把 STAR 论文的 Zefeng Cai 认成汕头大学医学院的
+    # 那位，把 Maosong Sun 认成江苏师范大学的、Xin Luna Dong 认成集美大学的）。
+    # 这类档案只有在"机构也能在原文首页姓名附近核到"时才算同一个人，
+    # 否则只能当同名候选：头衔与 h-index 一律不采信。
+    corroborated: set[str] = set()
+    has_page = bool(str(citer_page_text or "").strip())
+    if not paper_orcids and has_page:
+        _near = _tokens_near_name(citer_page_text, name)
+        for ext in externals:
+            if not (ext.affiliation and _display_name_match(name, ext.display_name)):
+                continue
+            if len([t for t in _affiliation_tokens(ext.affiliation) if t in _near]) >= 2:
+                corroborated.add(ext.affiliation)
+    # 有首页却核不到机构：只能当同名候选。作者身份（谁写了这篇）仍由作者表决定，
+    # 但"这位作者有多知名"不作数，统一降为 medium 并清空头衔与计量。
+    # 例外：档案是按引用文献署名里的 OpenAlex 作者 id 直接取的（source=openalex_id），
+    # 那是以 id 锚定同一个人，不依赖姓名猜测，也不受首页机构是否印全的影响。
+    id_anchored = any(
+        ext.source in {"openalex_id", "prestige_id", "s2_id"} for ext in externals
+    )
+    name_only_profile = bool(
+        has_page and not paper_orcids and externals and not id_anchored and not corroborated
+    )
+
     # ORCID 锚点校验：不能单独构成 high。
     # (a) 返回的 display_name 必须与查询名一致（姓+首字母）；
     # (b) 名下作品数 ≥ 1（S2 paperCount）作为交叉校验。
@@ -607,6 +637,8 @@ def verify_identity(
             continue
         if ext.paper_count and ext.paper_count < 1:
             continue
+        if name_only_profile:
+            continue  # 同名候选：机构与首页对不上，不构成可核验的 ORCID 锚点
         orcid_ok = True
         orcid_source = ext.source
         break
@@ -631,7 +663,8 @@ def verify_identity(
         # 只是“这个人是否知名”仍需静态头衔名单命中。两者不能混为一谈。
         anchor, confidence = "paper_author_list", "medium"
     elif externals:
-        anchor, confidence = "name", "low"
+        # 有档案但机构核不到：作者身份仍成立（姓名在作者表里），知名度不成立
+        anchor, confidence = ("name", "medium") if name_only_profile else ("name", "low")
     else:
         anchor, confidence = "none", "none"
 
@@ -656,7 +689,7 @@ def verify_identity(
     titles: list[tuple[str, str]] = []
     # 只有姓名、没有 ORCID 支撑的头衔，在常见姓名上等于在赌"同名就是同一人"：
     # 署名 ORCID 已存在时，名册里同名的那位（例如 Tencent 的 Wei Liu）不能算。
-    name_titles_allowed = not (paper_orcids and rarity == "ambiguous")
+    name_titles_allowed = not (paper_orcids and rarity == "ambiguous") and not name_only_profile
     title_evidence = (
         registry_title_evidence(name, [name, *[ext.display_name for ext in externals]], registry)
         if name_titles_allowed
@@ -667,6 +700,8 @@ def verify_identity(
             continue  # 没有可回查地址的头衔一律不采信
         if not same_person(ext):
             continue  # ORCID 对不上：头衔属于另一个同名的人
+        if name_only_profile:
+            continue  # 机构核不到：这份档案可能是同名者，头衔不能记到引用者头上
         for title in ext.titles:
             if title:
                 titles.append((title, ext.label()))
@@ -695,7 +730,7 @@ def verify_identity(
     orcid_anchor = ""
     for ext in externals:
         key = norm_orcid(ext.orcid)
-        if not key or not _display_name_match(name, ext.display_name):
+        if not key or name_only_profile or not _display_name_match(name, ext.display_name):
             continue
         hits = [rec for rec in (registry_by_orcid or {}).get(key, []) if rec.get("title")]
         if hits:
@@ -769,7 +804,13 @@ def verify_identity(
         relation = "team_member"
     else:
         relation = "team_work"
-    affiliation = next((ext.affiliation for ext in externals if ext.affiliation), "")
+    if name_only_profile:
+        # 机构核不到时只在核到的档案里取单位，避免把同名者的机构写上去
+        affiliation = next(
+            (ext.affiliation for ext in externals if ext.affiliation in corroborated), ""
+        )
+    else:
+        affiliation = next((ext.affiliation for ext in externals if ext.affiliation), "")
     if orcid_records:
         # ORCID 全等已经证明了“同一个人”，不需要再看机构：名单上的任职单位
         # 往往是当选当年，学者换过单位反而会被误判成同名。
@@ -801,9 +842,22 @@ def verify_identity(
     metrics = [
         ext
         for ext in externals
-        if ext.h_index and _display_name_match(name, ext.display_name) and same_person(ext)
+        if ext.h_index
+        and (ext.source in {"openalex_id", "prestige_id", "s2_id"} or _display_name_match(name, ext.display_name))
+        and same_person(ext)
+        and (paper_orcids or id_anchored or ext.affiliation in corroborated)
     ]
     top_metric = max(metrics, key=lambda e: e.h_index, default=None)
+    # 署名 id 锚定的档案，若它历年记录过的机构与"论文自己记录的署名机构"完全没有交集，
+    # 就要怀疑这份档案被 OpenAlex 归并过（同名不同人、机构合并）。人的身份仍由 id 锚定，
+    # 计量照采纳，但置信度降一档并写明"机构待核"，不当干净结论用。
+    # 比较用的是档案全部机构（现职 + 历年），只比现职会把正常跳槽误判成异常。
+    metric_mismatch = bool(
+        top_metric
+        and top_metric.source in {"openalex_id", "prestige_id", "s2_id"}
+        and top_metric.affiliation
+        and top_metric.affiliation_note
+    )
     return IdentityResult(
         name=name,
         affiliation=affiliation,
@@ -820,8 +874,25 @@ def verify_identity(
                 else ""
             )
             + (
-                f"；同名判定经人工核验：{override.get('evidence', '')}"
+                "；同名外部档案的机构未在原文首页核到，未采用其头衔与计量"
+                if (
+                    not paper_orcids
+                    and any(ext.h_index for ext in externals)
+                    and not corroborated
+                )
+                else ""
+            )
+            + (
+                "；同名判定经人工核验：{0}".format(override.get("evidence", ""))
                 if deduped and override and override.get("verdict") == "same_person"
+                else ""
+            )
+            + (
+                (
+                    f"；{top_metric.affiliation_note}，疑为平台档案归并，"
+                    "计量按署名 id 采纳、机构待核"
+                )
+                if metric_mismatch
                 else ""
             )
         ),
@@ -836,7 +907,11 @@ def verify_identity(
         metric_source=top_metric.source if top_metric else "",
         title_evidence=title_evidence,
         metric_confidence=(
-            ("high" if confidence == "high" else "medium") if top_metric else "none"
+            "none"
+            if not top_metric
+            else "medium"
+            if metric_mismatch or confidence != "high"
+            else "high"
         ),
         metric_anchor=top_metric.label() if top_metric else "",
     )

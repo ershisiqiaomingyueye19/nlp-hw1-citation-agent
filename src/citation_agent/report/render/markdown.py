@@ -322,9 +322,10 @@ def _high_impact_citers(items: list[EvidenceItem], h_index_cutoff: int = 40) -> 
     }
     if positive_weak:
         detail = "、".join(
-            f"{n}（h-index={i['h_index'] or '未取得'}）" for n, i in sorted(positive_weak.items())
+            f"{n}（{'h-index=' + str(i['h_index']) if i['h_index'] else '未取得可核验计量'}）"
+            for n, i in sorted(positive_weak.items())
         )
-        lines.append(f"有正向引用但身份未达门槛（不计入高影响力）：{detail}")
+        lines.append(f"有正向引用但学术身份未能核验（不计入高影响力）：{detail}")
 
     only_filtered = {
         n: i
@@ -859,7 +860,12 @@ def coverage_table(coverage: dict[str, int]) -> str:
         "heuristic_positive": "关键词降级判出的正向（不计入正向）",
         "heuristic_judged": "关键词降级的支持单元",
         "data_reuse": "仅数据复用单元",
-        "background_negative": "背景/对比/负向（过滤）",
+        "background_negative": "背景/对比/负向（过滤，合计）",
+        "background_units": "　其中背景陈述",
+        "comparison_units": "　其中对比/基线",
+        "negative_units": "　其中明确负向",
+        "identity_with_metrics": "取得可核验计量的来源数（身份核验覆盖）",
+        "identity_hard_anchor": "身份有硬锚点（署名 ORCID / OpenAlex 作者 id）的来源数",
         "unclear": "未能判定单元",
         "conflict_units": "含正负冲突的支持单元",
         "no_fulltext": "无全文（用途未知）",
@@ -936,7 +942,9 @@ def build_summary(evidence: list[EvidenceItem], coverage: dict[str, int]) -> str
         f"本次在正文命中 {coverage.get('in_text_evidence', len(evidence))} 处引用，"
         f"按“来源×代表作”归并为 {coverage.get('judged', 0)} 个支持单元。",
         f"其中正向支持 {coverage.get('positive', 0)} 个、仅数据复用 {coverage.get('data_reuse', 0)} 个、"
-        f"背景/对比/负向 {coverage.get('background_negative', 0)} 个、未能判定 {coverage.get('unclear', 0)} 个。",
+        f"背景/对比/负向合计 {coverage.get('background_negative', 0)} 个"
+        f"（背景 {coverage.get('background_units', 0)}、对比 {coverage.get('comparison_units', 0)}、"
+        f"负向 {coverage.get('negative_units', 0)}）、未能判定 {coverage.get('unclear', 0)} 个。",
     ]
     if coverage.get("conflict_units"):
         parts.append(f"另有 {coverage['conflict_units']} 个支持单元存在正负冲突，已单列标注。")

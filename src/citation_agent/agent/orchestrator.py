@@ -18,6 +18,7 @@ from ..agent.llm import LLMClient
 from ..config import Config, load_config
 from ..fulltext import library, parsecache
 from ..fulltext.anchor import derive_citation_aliases
+from ..fulltext.context import select_points
 from ..fulltext.parser import load_document
 from ..fulltext.resolver import FulltextResult
 from ..fulltext.tei_resolver import TeiResolver
@@ -107,6 +108,7 @@ class CitationAgent:
         cache_mode: str | None = None,
         llm_mode: str | None = None,
         sources: dict[str, bool] | None = None,
+        identity_live: bool | None = None,
     ) -> None:
         self.config: Config = load_config(config_path, overrides=overrides)
         # 数据源开关必须在"建客户端"之前落进配置：关掉的源连客户端都不会创建。
@@ -136,6 +138,12 @@ class CitationAgent:
         # LLM 判定口径与 HTTP 抓取口径分开：搜索接口有配额，模型接口没有。
         # 只认 auto / cache-only 两种（LLM 侧没有"缓存优先"的意义，也没有"off"）。
         self.llm_mode = normalize_llm_mode(llm_mode or self.config.get("llm.mode", "auto"))
+        # 身份核验补查开关：只在 cache-only 轮里放行作者档案查询（一次性的"最后验证"）。
+        self.identity_live = bool(
+            identity_live
+            if identity_live is not None
+            else self.config.get("identity.allow_live_in_cache_only", False)
+        )
         self.output_dir = run_dir(output_dir) if output_dir else self.config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.budget = Budget(limits=dict(self.config.get("budget", {})))
@@ -484,28 +492,23 @@ class CitationAgent:
         )
         # 方括号制与作者-年份制分开计：两者都不核对参考文献条目，
         # 但定位靠的信号不同，混在一个数字里说不清为什么"近似"。
-        cov["keyword_located"] = sum(1 for point in points if point.match_method == "keyword")
-        cov["author_year_located"] = sum(
+        # 一律累加：早期写成赋值，等于只剩最后一篇文献的数，读起来像"全是精确位置"。
+        cov["keyword_located"] = cov.get("keyword_located", 0) + sum(1 for point in points if point.match_method == "keyword")
+        cov["author_year_located"] = cov.get("author_year_located", 0) + sum(
             1 for point in points if point.match_method == "keyword_author_year"
         )
         # 简称补召回与“纯作者—年份”两条新通路单列，便于说明改动带来的增量
-        cov["alias_located"] = sum(
+        cov["alias_located"] = cov.get("alias_located", 0) + sum(
             1 for point in points if point.match_method.startswith("keyword_alias")
         )
-        cov["author_year_ref_located"] = sum(
+        cov["author_year_ref_located"] = cov.get("author_year_ref_located", 0) + sum(
             1 for point in points if point.match_method.startswith("author_year_ref_title")
         )
-        if points and len(points) > max_points_per_source:
-            kept = points[:max_points_per_source]
-            note(
-                trigger="单篇文献命中过多引用语境",
-                observation=f"{source.source_id} 命中 {len(points)} 处，保留前 {len(kept)} 处",
-                action="同一来源最多留 N 条证据单元，避免一篇文献的自由度吃掉整个证据表",
-                before=f"{len(points)} 条",
-                after=f"{len(kept)} 条（其余仍计入定位数，不判定）",
-                phase="judge",
-            )
-            points = kept
+        # 结构化解析整段漏标时用关键词通路补回来的位置：全部标了近似，
+        # 单列计数，报告里与精确位置分开写。
+        cov["structured_fallback_located"] = cov.get("structured_fallback_located", 0) + sum(
+            1 for point in points if point.match_method.endswith("_fallback")
+        )
         # 参考文献条目在送 LLM 之前就拦掉：这类片段只有作者、刊名、卷号、页码，
         # 没有"采用/比较/评价"可言，送判定只会稳定产出 unclear，白花一次调用，
         # 还会让决策日志里堆满"证据不足"（看起来像判定器失灵）。
@@ -542,6 +545,21 @@ class CitationAgent:
                 )
                 points = kept_points
 
+        # 名额分配：前置节（引言/相关工作）最多留 1 条，其余给方法/实验节。
+        # 早期按文档顺序取前 N 条，等于把预算全压在“某某也做过”的并列提及上，
+        # 采用与比较类的语境整批被切掉，正向数自然偏低。
+        if points and len(points) > max_points_per_source:
+            kept = select_points(points, max_points_per_source)
+            note(
+                trigger="单篇文献命中过多引用语境",
+                observation=f"{source.source_id} 命中 {len(points)} 处，送判定 {len(kept)} 处",
+                action="前置节留 1 条做“确实在正文被引”的凭据，其余名额给方法/实验节，避免整篇只剩背景提及",
+                before=f"按文档顺序取前 {max_points_per_source} 处",
+                after="前置节 ≤1 条 + 正文节补足（仍按文档顺序编号）",
+                phase="judge",
+            )
+            points = kept
+
         # 身份核验：每个来源只查一次（跨代表作复用缓存）
         cache_key = source.source_id
         identity = identity_cache.get(cache_key)
@@ -563,6 +581,7 @@ class CitationAgent:
             identity = _verify_identity_cached(
                 source,
                 offline=self.offline,
+                identity_online=self._identity_online() and online_identity,
                 openalex=self.openalex if online_identity else None,
                 s2=self._s2_for_identity if online_identity else None,
                 target_scholar=profile.name,
@@ -629,6 +648,10 @@ class CitationAgent:
             "pdf_corrupt": 0,
             "keyword_located": 0,
             "author_year_located": 0,
+            # 结构化解析漏标、用关键词通路补回来的近似位置
+            "structured_fallback_located": 0,
+            "alias_located": 0,
+            "author_year_ref_located": 0,
             # 全文没拿到、但 S2 给了引用片段的来源数：只作线索表，不当作已读正文
             "snippet_only": 0,
             "s2_influential_sources": 0,
@@ -658,6 +681,14 @@ class CitationAgent:
             "low_confidence": 0,
             "judge_cached": 0,
             "judge_live": 0,
+            "background_praise": 0,
+            # 过滤项拆开计数：背景/对比/负向不能合成一个数字对外说
+            "background_units": 0,
+            "comparison_units": 0,
+            "negative_units": 0,
+            # 身份核验覆盖率：取得可核验计量的来源数 / 有硬锚点的来源数
+            "identity_with_metrics": 0,
+            "identity_hard_anchor": 0,
         }
 
         fixture_map: dict[str, str] = {}
@@ -674,6 +705,21 @@ class CitationAgent:
         client = SnapshotClient(
             self.http, self.budget, cache, replay=bool(replay), shared=shared_cache
         )
+        # 身份核验补查：cache-only 轮默认不联网，只有显式开启时才放行"作者档案"这几个域名。
+        # 补到的响应照常写进共享快照库，下一轮 cache-only 直接复用，不会反复消耗接口。
+        if self.identity_live and self.cache_mode == "cache-only" and not replay:
+            client.allow_live_hosts = {
+                "api.openalex.org",
+                "api.semanticscholar.org",
+                "pub.orcid.org",
+            }
+            # 作者档案走的是 HttpClient（不是快照层），白名单也要给到它；
+            # 补查次数设硬上限，到顶即退回严格 cache-only。
+            if self.http is not None:
+                self.http.allow_live_hosts = set(client.allow_live_hosts)
+                self.http.identity_live_max = int(
+                    self.config.get("identity.live_lookup_max", 400)
+                )
         # 留住实例：cache_usage 要报"检索请求真的发了多少、复用了多少旧快照"
         self._snapshot_client = client
         decisions, representatives, audit = prepare(
@@ -1081,6 +1127,7 @@ class CitationAgent:
                             policy=self.policy,
                             config=self.config,
                             offline=self.offline,
+                            identity_online=self._identity_online(),
                             openalex=self.openalex,
                             s2=self._s2_for_identity,
                             target_scholar=profile.name,
@@ -1330,6 +1377,12 @@ class CitationAgent:
             "snapshot_live_fetches": getattr(snap, "live_fetches", 0),
             "snapshot_reused": getattr(snap, "reused", 0),
             "snapshot_misses": getattr(snap, "misses", 0),
+            # 身份核验补查单独记一笔：这轮到底为"作者档案"发了多少请求
+            "identity_live_calls": int(
+                getattr(getattr(self, "http", None), "identity_live_requests", 0)
+            )
+            + int(getattr(snap, "identity_live_calls", 0)),
+            "identity_live_enabled": bool(getattr(snap, "allow_live_hosts", None)),
             # 一句话回答"这次到底有没有重新抓"：fresh 全部新抓 / mixed 新旧混用 /
             # reused 全部复用。network 默认会复用旧快照，光看 mode 容易误读成"全抓"。
             "snapshot_freshness": self._snapshot_freshness(snap),
@@ -1360,6 +1413,16 @@ class CitationAgent:
         (self.output_dir / "cache_usage.json").write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+    def _identity_online(self) -> bool:
+        """按署名作者 id 取档案这一路是否可以联网。
+
+        cache-only 轮里整条流水线不联网，但"作者档案"这一路可以单独放行：
+        域名白名单 + 响应落共享快照，只补一次、下一轮直接复用。
+        """
+        if self.identity_live and self.cache_mode == "cache-only":
+            return True
+        return not self.offline
 
     def _wall_left(self) -> float | None:
         """距离墙钟上限还剩多少秒；没设上限时返回 None。"""

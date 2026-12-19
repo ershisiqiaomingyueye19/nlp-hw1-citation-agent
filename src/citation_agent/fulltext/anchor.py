@@ -482,4 +482,21 @@ def locate_target_citations(
                 )
             )
             break  # 一句话只记一次，避免同一目标重复计数
+    if not points:
+        # 结构化解析也会整段漏标：GROBID 没把正文里的 [n] 标成 ref（上标数字、
+        # 双栏错切、整篇只有书目层），这时正文一句都定位不到，却被记成“被引但
+        # 无语境”。退到关键词+标记的保守通路补一次，命中的位置一律标近似，
+        # 让报告能区分“精确位置”与“近似位置”。
+        points = _locate_keyword_fallback(
+            document,
+            target_title,
+            first_author=first_author,
+            target_year=target_year,
+            year_tolerance=year_tolerance,
+            extra_keys=aliases,
+        )
+        for point in points:
+            point.is_approx = True
+            if not point.match_method.endswith("_fallback"):
+                point.match_method += "_fallback"
     return points

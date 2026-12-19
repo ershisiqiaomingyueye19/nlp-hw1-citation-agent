@@ -158,6 +158,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cache_mode=args.cache_mode,
         llm_mode=args.llm_mode,
         sources=_source_overrides(args),
+        identity_live=bool(getattr(args, "identity_live", False)),
     )
     # cache-only 模式下连连通性探针都不打：那个探针本身也是四个真实请求。
     # 选了"仅用缓存"还偷偷联网，模式就名不副实了。
@@ -809,6 +810,14 @@ def main(argv: list[str] | None = None) -> int:
         help="语料来源只有 online：论文与引文一律由程序按输入范围运行时下载",
     )
     run_parser.add_argument("--out", default="", help="输出目录")
+    run_parser.add_argument(
+        "--identity-live",
+        action="store_true",
+        help=(
+            "cache-only 轮里只放行作者档案查询（OpenAlex/S2/ORCID）补一次身份核验；"
+            "搜索结果与全文仍只读缓存，补到的档案会写进共享快照库供后续复用"
+        ),
+    )
     run_parser.add_argument(
         "--stability-threshold",
         type=float,

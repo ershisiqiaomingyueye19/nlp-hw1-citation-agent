@@ -70,6 +70,13 @@ class HttpClient:
         self.cache_hits = 0      # 未过期缓存直接顶上的条数（prefer-cache/cache-only）
         self.stale_hits = 0      # 网络失败或 cache-only 时用过期的上次结果兜底的条数
         self.cache_misses = 0    # cache-only 下确实没有缓存的条数
+        # 身份核验补查白名单：cache-only 一律不联网的原则不变，只有这里列出的
+        # 域名（作者档案）在显式开启时允许补一次真实请求，补完照常写进缓存。
+        self.allow_live_hosts: set[str] = set()
+        self.identity_live_requests = 0
+        # 补查硬上限：到顶之后退回严格 cache-only（没缓存就按取不到处理），
+        # 保证"最多补一轮"这句话在代码里成立，而不是只靠人工盯着。
+        self.identity_live_max: int | None = None
         self.fallbacks: list[dict[str, Any]] = []  # 兜底明细（脱敏后），供 cache_usage.json
         # 最近一次取数的来源：调用方据此决定这次要不要扣下载预算、报告里算不算"缓存复用"
         self.last_was_cached = False
@@ -194,20 +201,57 @@ class HttpClient:
         """按当前模式读缓存。返回 None 表示"该去联网"。"""
         if self.cache is None or self.mode == "off":
             return None
+        # 先按"没命中缓存"记，命中分支再翻过来：调用方据此判断这次有没有真发请求
+        self.last_was_cached = False
         key = self._cache_key(namespace, url, params)
         if self.mode in ("prefer-cache", "cache-only"):
             fresh = self.cache.read(key)
             if fresh is not None:
                 self._bump("cache_hits")
+                self.last_was_cached = True
                 return fresh[0]
         if self.mode == "cache-only":
             stale = self.cache.read(key, allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[1], "cache-only 模式")
+                self.last_was_cached = True
                 return stale[0]
+            if self._live_ok(url):
+                # 白名单放行：这条请求按"去联网"处理，调用方会照常记账并写回缓存，
+                # 下一轮 cache-only 直接命中，不会反复消耗接口。
+                return None
             self._bump("cache_misses")
             raise HttpError(f"cache-only 模式下没有可用缓存: {redact_secrets(url)}")
         return None
+
+    def _live_ok(self, url: str) -> bool:
+        """cache-only 下这条 URL 是否属于被显式放行的身份补查目标。
+
+        只放行"按作者 id / ORCID 取档案"这一类，不放行按姓名检索：
+        姓名检索既耗配额，又正是同名污染的来源。
+        """
+        if not self.allow_live_hosts:
+            return False
+        if self.identity_live_max is not None and self.identity_live_requests >= self.identity_live_max:
+            return False
+        try:
+            parts = urlparse(url)
+        except ValueError:
+            return False
+        host = (parts.hostname or "").lower()
+        if not any(host == h or host.endswith("." + h) for h in self.allow_live_hosts):
+            return False
+        path = parts.path or ""
+        # OpenAlex：/authors/A1234567890 或 /authors/orcid:0000-0002-...
+        if "openalex" in host:
+            return bool(re.match(r"^/authors/(A\d+|orcid:\d{4}-\d{4}-\d{4}-\d{3}[\dX])/?$", path))
+        # S2：/graph/v1/author/<数字id>；/author/search 不放行
+        if "semanticscholar" in host:
+            return bool(re.match(r"^/graph/v1/author/\d+/?$", path))
+        # ORCID：/v3.0/0000-0002-..../person
+        if "orcid" in host:
+            return bool(re.match(r"^/v\d+(\.\d+)?/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/(person|record)/?$", path))
+        return False
 
     def _network_fallback(
         self, namespace: str, url: str, params: dict[str, Any] | None, error: Exception
@@ -217,6 +261,7 @@ class HttpClient:
             stale = self.cache.read(self._cache_key(namespace, url, params), allow_stale=True)
             if stale is not None:
                 self._record_stale(url, stale[1], f"网络失败：{error}")
+                self.last_was_cached = True
                 return stale[0]
         raise error
 
