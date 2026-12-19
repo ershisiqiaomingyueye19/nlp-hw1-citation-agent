@@ -205,12 +205,14 @@ class RunRecorder(threading.Thread):
         if self.requested_mode == "off":
             return
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        self.started_at = time.time()
         if self.requested_mode == "window":
             try:
                 self._hwnd = self._pick_target_window()
             except Exception as exc:  # noqa: BLE001 - 选窗口失败不该拦住运行
                 self.notes.append(f"选录制窗口失败：{type(exc).__name__}")
+        # 开窗口本身要几秒（起 Edge、等首屏画出来）。计时从现在开始，
+        # 否则 max_seconds 不给足时，刚起完窗口就已经"超时"，一帧都录不到。
+        self.started_at = time.time()
         self._writer = _Writer(self.path, self.fps)
         if self._writer.note:
             self.notes.append(self._writer.note)

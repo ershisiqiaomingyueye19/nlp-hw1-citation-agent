@@ -244,3 +244,24 @@ def test_timelapse_keeps_tail_intact(tmp_path):
     assert clip["frames"] == 11
     assert any("片尾 10 帧原速保留" in note for note in rec.notes)
 
+
+def test_recording_clock_starts_after_window_spawn(tmp_path, monkeypatch):
+    """开窗口的几秒不能算进录制时长；否则 max_seconds 给得紧时一帧都录不到。"""
+    from citation_agent.recording import RunRecorder
+
+    rec = RunRecorder(tmp_path, mode="window", fps=2, max_seconds=240.0)
+    rec.max_seconds = 0.05  # 只为让主循环立刻收口，不为测时长
+    seen = {}
+
+    def fake_pick():
+        seen["started_at_during_pick"] = rec.started_at
+        return None
+
+    monkeypatch.setattr(rec, "_pick_target_window", fake_pick)
+    monkeypatch.setattr(rec, "_grab_frame", lambda: None)
+    rec.run()
+
+    assert seen["started_at_during_pick"] == 0.0
+    assert rec.started_at > 0
+
+
