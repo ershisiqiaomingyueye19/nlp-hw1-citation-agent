@@ -96,8 +96,11 @@ class TeiResolver(FulltextResolver):
         budget: Budget,
         download_dir: str | Path = "data/fulltext",
         cache_mode: str = "network",
+        scholar: str = "",
     ) -> None:
-        super().__init__(config, http, budget, download_dir=download_dir, cache_mode=cache_mode)
+        super().__init__(
+            config, http, budget, download_dir=download_dir, cache_mode=cache_mode, scholar=scholar
+        )
         self.trace_path = self.download_dir / "attempts.jsonl"
         # 轨迹文件是跨运行追加的；带上 run_id 才能在统计时只算本轮，
         # 否则历史运行（含早期手工语料）会混进本次成功率。
@@ -251,7 +254,7 @@ class TeiResolver(FulltextResolver):
                 continue
             target = self.download_dir / f"{source.source_id}.pdf"
             target.write_bytes(content)
-            library.upsert(self.download_dir, source, target, run_id=self.run_id)
+            library.upsert(self.download_dir, source, target, scholar=self.scholar, run_id=self.run_id)
             attempts.append(FetchAttempt(strategy, url, "success"))
             return FulltextResult(
                 source_id=source.source_id,

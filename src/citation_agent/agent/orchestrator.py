@@ -236,6 +236,7 @@ class CitationAgent:
             self.budget,
             download_dir=self.download_dir,
             cache_mode=self.fulltext_cache_mode,
+            scholar=str(self.config.get("scholar.name", "") or ""),
         )
         # 全文轨迹按本轮输出目录名打标，统计脚本可只取本轮
         if hasattr(self.resolver, "run_id"):

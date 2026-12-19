@@ -1,20 +1,31 @@
 """全文库：把 `data/fulltext` 从"一堆文件"变成可查、可清、可复用的收藏。
 
+这是**长期存档**，不是可随时清掉的缓存：没有 TTL、不会在运行结束时被回收，
+只有显式执行 `citation-agent library --prune-*` 才会删，而且删之前可以 `--dry-run` 预演。
+内容按"论文"存，不按"哪次运行"存：同一篇被两位学者引到、被十轮运行读到，磁盘上只有一份。
+
 目录约定：
 
 ```
 data/fulltext/
-  <source_id>.pdf           下载到的原文
-  <source_id>.xml           GROBID TEI（有就优先用）
-  <source_id>.tei.json      TEI 的出身记录：由哪份内容指纹的 PDF 转出
-  meta/<source_id>.json     这一篇的元数据：标题、年份、DOI、来源、首次下载、最近使用
+  src-<hash>.pdf            下载到的原文（内容寻址：同一篇只有一份）
+  src-<hash>.xml            GROBID TEI（有就优先用）
+  src-<hash>.tei.json       TEI 的出身记录：由哪份内容指纹的 PDF 转出
+  meta/src-<hash>.json      元数据：标题、年份、DOI、来源、学者、首次下载、最近使用
   parsed/p-*.json           解析结果缓存（句子、参考文献锚点、页码）
+  by-scholar/<学者>/<年份>/ <题名>--<hash8>.pdf   浏览视图（硬链接，不占额外空间）
+  catalog.csv / catalog.json 全库清单（谁、哪年、什么题、多大、何时用）
   attempts.jsonl            逐来源取全文轨迹（原有）
 ```
 
 为什么用"每篇一份 sidecar"而不是一个大索引：抓取是多线程的，一个大 index.json
 要么加锁重写、要么会被并发写坏；每篇一份小文件天然原子，删一篇就是删几个文件，
-坏一份也只影响一篇。要"看总账"时扫一遍目录即可，扫描在命令里做，不在运行热路径上。
+坏一份也只影响一篇。要"看总账"时扫一遍目录即可（`library --index` 重建 catalog），
+扫描在命令里做，不在运行热路径上。
+
+为什么浏览视图用硬链接而不是复制或移动：一篇论文可能同时属于两位学者的调查、
+被多轮运行复用，复制会成倍占盘，移动则会让"按内容寻址"的复用路径失效。
+硬链接是同一份数据的第二个名字，删视图不影响正文，删正文时视图会一起消失（这正是想要的）。
 
 **这一层只描述与清理，不参与判定**：判不判、算不算证据，仍然只由正文与引用语境决定。
 """
@@ -23,6 +34,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import re
 import time
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -33,7 +46,10 @@ from . import parsecache
 
 META_DIR = "meta"
 PARSED_DIR = "parsed"
-RESERVED = {META_DIR, PARSED_DIR}
+SCHOLAR_DIR = "by-scholar"
+CATALOG_CSV = "catalog.csv"
+CATALOG_JSON = "catalog.json"
+RESERVED = {META_DIR, PARSED_DIR, SCHOLAR_DIR}
 SUFFIXES = (".pdf", ".xml", ".tei.json")
 
 
@@ -99,6 +115,275 @@ def upsert(
     except OSError:
         payload["bytes"] = int(previous.get("bytes", 0) or 0)
     _write_meta(download_dir, source_id, payload)
+    _upsert_view(download_dir, source_id, payload)
+
+
+def _scholar_folder(name: str) -> str:
+    """学者目录名：保留中文原名，只去掉文件系统不接受的字符。"""
+    cleaned = re.sub(r'[\\/:*?"<>|\n\r\t]+', "_", (name or "").strip()).strip(" .")
+    return cleaned or "_未标注学者"
+
+
+def _year_folder(year: Any) -> str:
+    try:
+        value = int(year)
+    except (TypeError, ValueError):
+        value = 0
+    return f"{value:d}" if value > 0 else "unknown-year"
+
+
+def _title_stub(title: str, limit: int = 60) -> str:
+    cleaned = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", title or "")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    if len(cleaned) > limit:
+        cut = cleaned[:limit]
+        if " " in cut:
+            cut = cut[: cut.rindex(" ")]  # 按词边界截断，别把最后一个词劈成两半
+        cleaned = cut.rstrip(" .-")
+    return cleaned or "untitled"
+
+
+def view_path(download_dir: str | Path, source_id: str, *, scholar: str, year: Any, title: str) -> Path:
+    """浏览视图的路径：`by-scholar/<学者>/<年份>/<题名>--<hash8>.pdf`。"""
+    return (
+        Path(download_dir)
+        / SCHOLAR_DIR
+        / _scholar_folder(scholar)
+        / _year_folder(year)
+        / f"{_title_stub(title)}--{source_id[-8:]}.pdf"
+    )
+
+
+def place_view(
+    download_dir: str | Path, source_id: str, *, scholar: str = "", year: Any = 0, title: str = ""
+) -> Path | None:
+    """给一篇论文在"学者/年份"下建一个名字可读的入口（硬链接，不占额外空间）。
+
+    失败就跳过，绝不让整理层影响抓取：链接建不成（跨盘、权限、文件系统不支持）时，
+    正文仍在内容寻址的位置上，`catalog.csv` 也仍然能按学者与年份筛。
+    """
+    root = Path(download_dir)
+    suffix = ".pdf"
+    origin = None
+    # 正文可能在库根，也可能在 `data/fulltext/<学者>/` 这层子目录里（早期按学者分目录下载的那批）
+    for base in (root, root / _scholar_folder(scholar)):
+        for candidate in (".pdf", ".xml"):
+            path = base / f"{source_id}{candidate}"
+            if path.exists():
+                origin, suffix = path, candidate
+                break
+        if origin is not None:
+            break
+    if origin is None:
+        return None
+    target = view_path(root, source_id, scholar=scholar, year=year, title=title).with_suffix(suffix)
+    if target.exists():
+        return target
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.link(origin, target)  # 同一份数据的第二个名字
+        return target
+    except OSError:
+        try:
+            os.symlink(origin, target)
+            return target
+        except OSError:
+            return None
+
+
+def _upsert_view(download_dir: str | Path, source_id: str, payload: dict[str, Any]) -> None:
+    try:
+        place_view(
+            download_dir,
+            source_id,
+            scholar=str(payload.get("scholar") or ""),
+            year=payload.get("year") or 0,
+            title=str(payload.get("title") or ""),
+        )
+    except OSError:
+        pass
+
+
+_CATALOG_FIELDS = [
+    "scholar", "year", "title", "doi", "venue", "source_id", "files", "mb",
+    "tei", "parsed", "first_seen", "last_used", "path",
+]
+
+
+def _prune_stale_views(root: Path, keep: set[str]) -> int:
+    """删掉浏览视图里对不上任何现存篇目的链接（题名规则改过、篇目已被清理都会留下这种残片）。"""
+    base = root / SCHOLAR_DIR
+    if not base.is_dir():
+        return 0
+    removed = 0
+    for path in sorted(base.rglob("*"), reverse=True):
+        if path.is_dir():
+            try:
+                path.rmdir()  # 只删空目录
+            except OSError:
+                continue
+            continue
+        if path.suffix.lower() not in (".pdf", ".xml"):
+            continue
+        if str(path) in keep:
+            continue
+        try:
+            path.unlink()
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+def build_catalog(download_dir: str | Path, *, refresh_views: bool = True) -> dict[str, Any]:
+    """扫一遍库，写出 `catalog.csv` / `catalog.json`，顺手补齐缺失的浏览视图。
+
+    目录是"事实"，catalog 是"索引"：索引随时可以重建，丢了不影响正文。
+    重建是显式动作（`library --index`），不放在每轮运行的热路径上。
+    """
+    root = Path(download_dir)
+    rows = entries(root, check_parsed=True)
+    records: list[dict[str, Any]] = []
+    linked = 0
+    for row in rows:
+        scholar = row.get("scholar") or ""
+        viewed: Path | None = None
+        template = view_path(
+            root, row["source_id"], scholar=scholar, year=row.get("year"), title=row.get("title", "")
+        )
+        if refresh_views:
+            existed = template.with_suffix(".pdf").exists() or template.with_suffix(".xml").exists()
+            viewed = place_view(
+                root, row["source_id"], scholar=scholar, year=row.get("year"), title=row.get("title", "")
+            )
+            if viewed is not None and not existed:
+                linked += 1
+        if viewed is None:
+            for suffix in (".pdf", ".xml"):
+                if template.with_suffix(suffix).exists():
+                    viewed = template.with_suffix(suffix)
+                    break
+        records.append(
+            {
+                "scholar": scholar or "_未标注学者",
+                "year": row.get("year") or "",
+                "title": row.get("title", ""),
+                "doi": row.get("doi", ""),
+                "venue": "",
+                "source_id": row["source_id"],
+                "files": "+".join(sorted(row.get("files", []))),
+                "mb": round(row["bytes"] / 1024 / 1024, 2),
+                "tei": "yes" if row.get("tei") else "no",
+                "parsed": "yes" if row.get("parsed") else "no",
+                "first_seen": _fmt_time(row.get("first_seen")),
+                "last_used": _fmt_time(row.get("last_used")),
+                "path": str(viewed) if viewed else "",
+            }
+        )
+    records.sort(key=lambda item: (item["scholar"], str(item["year"]), item["title"].lower()))
+    stale = 0
+    if refresh_views:
+        stale = _prune_stale_views(root, {item["path"] for item in records if item["path"]})
+    if root.is_dir():
+        with (root / CATALOG_CSV).open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=_CATALOG_FIELDS)
+            writer.writeheader()
+            writer.writerows(records)
+        (root / CATALOG_JSON).write_text(
+            json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+    by_year: dict[str, int] = {}
+    by_scholar: dict[str, int] = {}
+    for item in records:
+        by_scholar[item["scholar"]] = by_scholar.get(item["scholar"], 0) + 1
+        key = str(item["year"] or "unknown")
+        by_year[key] = by_year.get(key, 0) + 1
+    return {
+        "dir": str(root),
+        "items": len(records),
+        "views_created": linked,
+        "views_removed": stale,
+        "by_scholar": dict(sorted(by_scholar.items())),
+        "by_year": dict(sorted(by_year.items())),
+        "catalog": str(root / CATALOG_CSV),
+    }
+
+
+def load_catalog(download_dir: str | Path, *, rebuild_if_missing: bool = True) -> list[dict[str, Any]]:
+    path = Path(download_dir) / CATALOG_JSON
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except (OSError, ValueError):
+            pass
+    if not rebuild_if_missing:
+        return []
+    build_catalog(download_dir)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def query(
+    download_dir: str | Path,
+    *,
+    scholar: str = "",
+    year_from: int | None = None,
+    year_to: int | None = None,
+    text: str = "",
+    limit: int | None = None,
+) -> list[dict[str, Any]]:
+    """按学者、年份区间、题名关键词筛库：这是"统一筛选检索"的入口。"""
+    rows = load_catalog(download_dir)
+    needle = (text or "").strip().lower()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if scholar and str(row.get("scholar") or "") != scholar:
+            continue
+        try:
+            year = int(str(row.get("year") or 0))
+        except ValueError:
+            year = 0
+        if year_from is not None and year < int(year_from):
+            continue
+        if year_to is not None and year > int(year_to):
+            continue
+        if needle and needle not in f"{row.get('title','')} {row.get('doi','')} {row.get('source_id','')}".lower():
+            continue
+        out.append(row)
+    return out[:limit] if limit else out
+
+
+def assign_scholar(
+    download_dir: str | Path, scholar: str, *, overwrite: bool = False
+) -> dict[str, Any]:
+    """把还没有标注学者的旧条目归到某位学者名下（老库是逐篇下载、当年没记归属）。
+
+    只补空值：已有归属的一律不动，除非显式 `overwrite=True`。
+    """
+    root = Path(download_dir)
+    touched = 0
+    for row in entries(root):
+        current = str(row.get("scholar") or "")
+        if current and not overwrite:
+            continue
+        payload = load_meta(root, row["source_id"])
+        if not payload:
+            payload = {
+                "source_id": row["source_id"],
+                "title": row.get("title", ""),
+                "year": row.get("year", 0),
+                "first_seen": row.get("first_seen"),
+                "last_used": row.get("last_used"),
+            }
+        payload["scholar"] = scholar
+        _write_meta(root, row["source_id"], payload)
+        touched += 1
+    return {"dir": str(root), "scholar": scholar, "updated": touched}
 
 
 def touch(download_dir: str | Path, source_id: str, *, min_age_hours: float = 20.0) -> None:
@@ -331,6 +616,20 @@ def prune(
                     path.unlink()
                 removed_files += 1
                 freed += size
+            except OSError:
+                continue
+        # 浏览视图是硬链接：只删正文，链接会继续把数据挂在盘上，体积根本不会下降。
+        view = view_path(
+            root, source_id, scholar=row.get("scholar") or "", year=row.get("year"), title=row.get("title", "")
+        )
+        for suffix in (".pdf", ".xml"):
+            link = view.with_suffix(suffix)
+            if not link.exists():
+                continue
+            try:
+                if not dry_run:
+                    link.unlink()
+                removed_files += 1
             except OSError:
                 continue
     return {

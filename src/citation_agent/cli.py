@@ -854,6 +854,15 @@ def _cmd_library(args: argparse.Namespace) -> int:
             print(f"已从 {args.backfill_run} 补写 {result['updated']} 篇元数据")
         else:
             print(f"没有可补写的条目：{result['skipped'] or '该运行里没有对应的全文'}")
+    if args.assign_scholar:
+        result = library.assign_scholar(root, args.assign_scholar, overwrite=args.overwrite)
+        print(f"已把 {result['updated']} 篇补记为 {result['scholar']} 名下")
+    if args.index or args.assign_scholar:
+        built = library.build_catalog(root)
+        print(
+            f"已重建目录 {built['catalog']}（{built['items']} 篇，"
+            f"新建浏览视图 {built['views_created']} 个）"
+        )
     if args.export:
         path = library.export_csv(root, args.export)
         print(f"已导出清单 {path}")
@@ -879,16 +888,31 @@ def _cmd_library(args: argparse.Namespace) -> int:
         verb = "将清理" if result["dry_run"] else "已清理"
         print(f"{verb}孤立解析缓存 {result['files']} 个文件，释放 {result['mb']} MB")
     if args.list is not None:
-        rows = library.entries(root, check_parsed=True)[: args.list or None]
+        filtered = bool(args.scholar or args.year_from is not None or args.year_to is not None or args.query)
+        if filtered:
+            rows = library.query(
+                root,
+                scholar=args.scholar,
+                year_from=args.year_from,
+                year_to=args.year_to,
+                text=args.query,
+                limit=args.list or None,
+            )
+        else:
+            rows = library.entries(root, check_parsed=True)[: args.list or None]
         if not rows:
-            print("全文库是空的")
+            print("全文库是空的" if not filtered else "没有符合筛选条件的篇目")
         for row in rows:
+            mb = float(row["mb"]) if row.get("mb") not in (None, "") else row.get("bytes", 0) / 1024 / 1024
+            has_tei = row.get("tei") in (True, "yes", "True")
+            has_parsed = row.get("parsed") in (True, "yes", "True")
             print(
                 f"{library._fmt_time(row.get('last_used')) or '未知':>10}  "
-                f"{row['bytes'] / 1024 / 1024:6.1f} MB  "
-                f"{'TEI' if row.get('tei') else '---'}  "
-                f"{'P' if row.get('parsed') else '-'}  "
-                f"{row['scholar'] or '_root':<12} {row['source_id']}  {(row.get('title') or '')[:56]}"
+                f"{mb:6.1f} MB  "
+                f"{'TEI' if has_tei else '---'}  "
+                f"{'P' if has_parsed else '-'}  "
+                f"{row['source_id']}  {str(row.get('year') or '----'):>4}  "
+                f"{(row.get('title') or '')[:56]}"
             )
     stats = library.stats(root)
     print(f"全文库: {stats['dir']}")
@@ -901,6 +925,11 @@ def _cmd_library(args: argparse.Namespace) -> int:
     if stats["by_decade"]:
         print("按年份: " + "，".join(f"{k}={v}篇" for k, v in stats["by_decade"].items()))
     print("清理看的是「最近使用时间」而不是文件 mtime：被复用的旧 PDF 不会被误判成冷门。")
+    print(
+        f"按学者/年份浏览: {root / library.SCHOLAR_DIR}"
+        "（硬链接，与正文本体同一份数据，不占额外空间）"
+    )
+    print("这是长期存档而不是缓存：没有 TTL，只有显式 --prune-mb/--prune-days 才会删。")
     return 0
 
 
@@ -1119,6 +1148,20 @@ def main(argv: list[str] | None = None) -> int:
         help="按最近使用时间列出篇目（可给条数，默认 20）",
     )
     library_parser.add_argument("--export", default="", help="把清单导出成 CSV")
+    library_parser.add_argument(
+        "--index",
+        action="store_true",
+        help="重建 catalog.csv/catalog.json，并补齐 by-scholar/<学者>/<年份> 浏览视图",
+    )
+    library_parser.add_argument(
+        "--assign-scholar",
+        default="",
+        help="把还没有归属的旧条目归到该学者名下（已有归属的不动，除非加 --overwrite）",
+    )
+    library_parser.add_argument("--overwrite", action="store_true", help="配合 --assign-scholar 覆盖已有归属")
+    library_parser.add_argument("--year-from", type=int, default=None, help="只看该年份及以后")
+    library_parser.add_argument("--year-to", type=int, default=None, help="只看该年份及以前")
+    library_parser.add_argument("--query", default="", help="按题名/DOI/来源 ID 关键词筛")
     library_parser.add_argument(
         "--backfill-run", default="", help="用某次运行的 handoff.csv 给已有文件补标题/年份/DOI"
     )

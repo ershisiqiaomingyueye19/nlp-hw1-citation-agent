@@ -83,10 +83,12 @@ class FulltextResolver:
         budget: Budget,
         download_dir: str | Path = "data/fulltext",
         cache_mode: str = "network",
+        scholar: str = "",
     ) -> None:
         self.config = config
         self.http = http
         self.budget = budget
+        self.scholar = scholar
         self.download_dir = Path(download_dir)
         self.download_dir.mkdir(parents=True, exist_ok=True)
         # 全文这一路的缓存口径（与"个人信息获取"分开配）。
@@ -207,7 +209,7 @@ class FulltextResolver:
             suffix = ".pdf" if ("pdf" in content_type or url.lower().endswith(".pdf")) else ".bin"
             target = self.download_dir / f"{source.source_id}{suffix}"
             target.write_bytes(content)
-            library.upsert(self.download_dir, source, target)
+            library.upsert(self.download_dir, source, target, scholar=self.scholar)
             attempts.append(FetchAttempt(strategy, url, "success"))
             return FulltextResult(
                 source_id=source.source_id,
