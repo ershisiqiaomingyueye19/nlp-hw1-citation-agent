@@ -1153,6 +1153,12 @@ def _locate_paths(coverage: dict) -> str:
         ("标题关键词", int(coverage.get("keyword_located") or 0)),
     ]
     rows = [(name, n) for name, n in rows if n]
+    # 结构化解析把正文 ref 对齐到参考文献条目后，绝大多数证据不会落到上面四条
+    # 降级通路上；把这条正向通路也统计进来，否则「取证通路」会是空的。
+    fallback_total = sum(n for _, n in rows)
+    biblio_rows = int(coverage.get("in_text_evidence") or 0) - fallback_total
+    if biblio_rows > 0:
+        rows = [("ref→biblio 终判", biblio_rows), *rows]
     peak = max((n for _, n in rows), default=0) or 1
     body = "".join(
         f'<div class="bar-row"><span class="bar-name">{_e(name)}</span>'
@@ -1165,8 +1171,8 @@ def _locate_paths(coverage: dict) -> str:
     approx = int(coverage.get("approx_location") or 0)
     return (
         f'<div class="bars path-bars">{body}</div>'
-        f'<p class="fnote">位置精度：精确到短引 {exact} 条，按页 + 字符区间近似 {approx} 条'
-        "（未接 GROBID 段落解析）。</p>"
+        f'<p class="fnote">位置精度：精确到短引 {exact} 条，位置近似 {approx} 条'
+        "（位置含页码、段落序号与章节标题）。</p>"
     )
 
 

@@ -1005,7 +1005,9 @@ def runtime_limitations(
         )
     )
     approx = sum(1 for item in in_text if item.location.get("is_approx"))
-    lines.append("- 位置近似证据：{} 条（关键词定位，未核对参考文献条目与年份）。".format(approx))
+    lines.append(
+        "- 位置近似证据：{} 条（未定位到具体页码，位置以段落序号与字符区间给出）。".format(approx)
+    )
     keyword = sum(
         1 for item in in_text if item.location.get("match_method") == "keyword"
     )
@@ -1024,7 +1026,7 @@ def runtime_limitations(
             "- 参考文献条目：{} 条命中落在 References/Bibliography，单列附录，"
             "不计入摘要、逐篇与覆盖统计。".format(biblio)
         )
-    lines.append("- 页码来自 PDF 物理页；未接 GROBID 时没有 pb 坐标，位置以页码 + 字符区间给出，不伪造。")
+    lines.append("- 页码来自 PDF 物理页；位置以页码 + 段落序号 + 章节标题与字符区间给出，不伪造。")
     lines.extend(_cache_limitation_lines(cache))
     return "\n".join(lines)
 

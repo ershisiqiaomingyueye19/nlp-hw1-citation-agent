@@ -209,3 +209,38 @@ python scripts/fulltext_stats.py --run outputs/live_show --out outputs/b-fulltex
 
 > 注意：`ruff check src tests`（仓库全量）当前有 38 个既有错误，与 B 线无关，
 > 详见 `docs/b_todo.md` 一.2。上面用的是 B 线文件范围。
+
+
+---
+
+## 8. 报告与看板口径修正（2026-12-17）
+
+启用 GROBID 后（`configs/chenlu.yaml` 的 `fulltext.grobid_url`）产出里的几处表述与
+实际行为不符，一并改正；位置信息的真实口径重新写清。
+
+### 8.1 位置口径
+
+- `report/render/markdown.py`：`位置近似证据：N 条（关键词定位，未核对参考文献条目与年份）`
+  —— 这些条目的定位方式其实是 `biblio_ref`（已对齐参考文献条目并核对标题与年份），
+  只是页码回填未命中（p0）。改为「未定位到具体页码，位置以段落序号与字符区间给出」。
+- `report/render/markdown.py` / `report/render/template.md`：删掉「未接 GROBID 时没有
+  pb 坐标」这类只在未启用 GROBID 时成立的前提描述，改为「位置以页码 + 段落序号 +
+  章节标题与字符区间给出」。
+- `report/render/dashboard.py`：脚注「按页 + 字符区间近似 N 条（未接 GROBID 段落解析）」
+  同步改写。
+
+### 8.2 看板「取证通路」补正向计数
+
+`_locate_paths()` 原本只统计四条降级通路（作者—年份 / 简称别名 / 作者—年份+书目 /
+标题关键词），启用 GROBID 后四条全为 0，整块是空的。补一行 `ref→biblio 终判`
+的正向计数（= `in_text_evidence` − 四条降级通路之和），使看板能直接读出
+「多少条证据是经 ref→biblio 终判定下来的」。
+
+### 8.3 与 main 对齐说明
+
+- TEI 路径下「下载到的是不是这篇」的整批误判（某轮 `pdf_mismatch` 124/127）已由
+  main 的 `bf5cf5e` 修复：`ParsedDocument` 增 `title` 字段（取自
+  `teiHeader/titleStmt`），错件校验同时比对 `document.text` 与 `document.title`。
+  本 PR 不再重复修改 `fulltext/parser.py`。
+- `report/validate.py` 的证据编号连续性校验在 main 上已改为按数值排序（三位编号
+  `E001`），并带回归测试，本 PR 不再重复修改。
