@@ -6,7 +6,7 @@
 （A4、宋体五号正文、1.5 倍行距、首行缩进 2 字符、黑体标题、目录、页码从正文起）。
 
 用法：
-    python tools/build_report_docx.py --run outputs/live_1218_titles4 --out ..\\..\\著名学者引用智能体_课程设计报告.docx
+    python tools/build_report_docx.py --run <同轮目录> --out ..\\..\\著名学者引用智能体_课程设计报告.docx
 """
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 from reportlab.lib.units import cm as RL_CM
 from reportlab.platypus import PageBreak, Spacer
-from reportlab.platypus.flowables import HRFlowable
 from reportlab.platypus import Paragraph as RLParagraph
 from reportlab.platypus import Table as RLTable
+from reportlab.platypus.flowables import HRFlowable
 
 CN_H1 = re.compile(r"^([一二三四五六七八九十]+)、\s*")
 CN_NUM = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
@@ -307,8 +307,6 @@ def plan_widths(ncols, raw):
         return [4.0, 3.0, 9.0]
     if ncols == 4:  # 附录 A：字段/数值 两组
         return [6.1, 1.9, 6.1, 1.9]
-    if ncols == 5:  # 表 2：指标 + 四篇代表作
-        return [3.6, 3.1, 3.1, 3.1, 3.1]
     if ncols == 10:  # 兼容旧十列表
         return [5.1, 1.18, 1.18, 1.18, 1.45, 1.18, 1.18, 1.18, 1.18, 1.18]
     total = sum(raw) or 1
@@ -357,7 +355,11 @@ def emit_table(doc, rl_table):
     rows_src = rl_table._cellvalues
     raw = [w / RL_CM for w in rl_table._colWidths]  # cm
     ncols = len(raw)
-    widths = plan_widths(ncols, raw)
+    # 代表作表的列数随本轮入选数变化，不能按列数套用覆盖表或附录的宽度。
+    if ncols > 1 and rows_src[0][0].getPlainText() == "指标":
+        widths = [3.6] + [12.4 / (ncols - 1)] * (ncols - 1)
+    else:
+        widths = plan_widths(ncols, raw)
     size = 9.5
 
     table = doc.add_table(rows=len(rows_src), cols=ncols)

@@ -2,15 +2,12 @@
 """从本轮运行产物生成汇报用的真实图表。
 
 用法：
-    python tools/make_deck_figures.py --run outputs/live_1218_network_verify --out-dir <dir>
+    python tools/make_deck_figures.py --run <同轮目录> --out-dir <dir>
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
-import json
-from collections import Counter, defaultdict
 from pathlib import Path
 
 import matplotlib
@@ -18,6 +15,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import rcParams
+
+if __package__:
+    from .a_run_metrics import RunMetrics, short_name
+else:
+    from a_run_metrics import RunMetrics, short_name
 
 NAVY = "#004098"
 GOLD = "#BFA25A"
@@ -29,52 +31,35 @@ rcParams["axes.unicode_minus"] = False
 rcParams["figure.facecolor"] = "white"
 rcParams["savefig.facecolor"] = "white"
 
-SHORT = {
-    "LGESQL": "LGESQL",
-    "SciEval": "SciEval",
-    "Schema-Guided": "Schema-Guided",
-    "WebSRC": "WebSRC",
-}
-
-# 证据类别 → 展示用的五类
 BUCKETS = [
     ("background", "背景提及", "#E3E8EF"),
     ("comparison", "背景对比", "#C9D3E0"),
     ("data_reuse", "数据复用", GOLD),
-    ("positive", "方法采用", NAVY),
+    ("positive", "正向类别", NAVY),
     ("negative", "负向", "#8A94A0"),
     ("unclear", "未判定", "#F0F1F3"),
 ]
 
 
-def short_name(title: str) -> str:
-    for key, val in SHORT.items():
-        if title.startswith(key):
-            return val
-    head = title.split(":")[0]
-    return head if len(head) <= 14 else head[:12] + "…"
-
-
-def read_ranking(run: Path):
-    with open(run / "ranking.csv", encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f))
-    out = [{
+def fig_score_curve(metrics: RunMetrics, out: Path):
+    rows = [{
         "title": r["论文"],
         "score": float(r["基准分"]),
         "selected": r["是否入选"].strip().lower() == "true",
-    } for r in rows]
-    out.sort(key=lambda x: x["score"], reverse=True)
-    return out
-
-
-def fig_score_curve(rows, out: Path):
+    } for r in metrics.ranking]
+    rows.sort(key=lambda x: x["score"], reverse=True)
     xs = list(range(1, len(rows) + 1))
     ys = [r["score"] for r in rows]
     fig, ax = plt.subplots(figsize=(7.0, 3.2), dpi=300)
-    ax.fill_between(xs, ys, 4.9, color=NAVY, alpha=0.06, zorder=1)
+    ax.fill_between(xs, ys, min(ys) - 0.2, color=NAVY, alpha=0.06, zorder=1)
     ax.plot(xs, ys, color=NAVY, lw=1.5, zorder=2)
-    ax.axhline(6.0, color=GOLD, lw=1.0, ls=(0, (4, 3)), zorder=3)
-    ax.text(len(rows) * 0.62, 6.10, "入选线 6.00", color=GOLD, fontsize=8, ha="left")
+    cutoff = metrics.audit["cutoff"]
+    if cutoff["cutoff"] == "score":
+        floor = cutoff["score_floor"]
+        ax.axhline(floor, color=GOLD, lw=1.0, ls=(0, (4, 3)), zorder=3)
+        ax.text(len(rows) * 0.62, floor + 0.08, f"分数线 {floor:.2f}", color=GOLD, fontsize=8)
+    else:
+        floor = min(ys)
 
     picked = [(i + 1, r) for i, r in enumerate(rows) if r["selected"]]
     ax.scatter([i for i, _ in picked], [r["score"] for _, r in picked],
@@ -82,14 +67,14 @@ def fig_score_curve(rows, out: Path):
     top = max(ys)
     for k, (i, r) in enumerate(picked):
         ax.annotate(f"{short_name(r['title'])} {r['score']:.2f}", xy=(i, r["score"]),
-                    xytext=(11.5, top + 0.16 - 0.30 * k), textcoords="data",
+                    xytext=(len(rows) * 0.25, top + 0.16 - 0.30 * k), textcoords="data",
                     fontsize=7.4, color=NAVY, va="center",
                     arrowprops=dict(arrowstyle="-", color=LIGHT, lw=0.7,
                                     shrinkA=2, shrinkB=3))
-    ax.set_xlabel("候选排序（综合分降序，共 46 篇）", fontsize=8, color=GREY)
-    ax.set_ylabel("综合分", fontsize=8, color=GREY)
+    ax.set_xlabel(f"基准分降序（共 {len(rows)} 篇，金点为最终入选作品）", fontsize=8, color=GREY)
+    ax.set_ylabel("基准分", fontsize=8, color=GREY)
     ax.set_xlim(0.4, len(rows) + 0.6)
-    ax.set_ylim(min(ys) - 0.2, max(ys) + 0.32)
+    ax.set_ylim(min(min(ys), floor) - 0.2, max(max(ys), floor) + 0.32)
     ax.tick_params(colors=GREY, labelsize=7)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
@@ -102,16 +87,18 @@ def fig_score_curve(rows, out: Path):
     plt.close(fig)
 
 
-def fig_funnel(out: Path):
+def fig_funnel(metrics: RunMetrics, out: Path):
+    c = metrics.cov
     steps = [
-        ("尝试取全文", 414, "解析失败 60"),
-        ("解析成功", 354, "标题不符 25"),
-        ("认文档通过", 329, "有全文无语境 81"),
-        ("定位到语境", 248, ""),
-        ("支持单元", 242, ""),
+        ("尝试取全文", c["fulltext_attempted"], f"无全文 {c['no_fulltext']}"),
+        ("解析成功", c["fulltext_success"], f"标题不符 {c['pdf_mismatch']}"),
+        ("通过标题校验", c["fulltext_success"] - c["pdf_mismatch"],
+         f"无语境 {c['cited_but_no_context']}"),
+        ("定位到语境", c["located"], ""),
+        ("支持单元", c["judged"], ""),
     ]
     fig, ax = plt.subplots(figsize=(6.6, 3.2), dpi=300)
-    maxv = steps[0][1]
+    maxv = max(1, *(value for _, value, _ in steps))
     for idx, (label, val, drop) in enumerate(steps):
         y = len(steps) - 1 - idx
         w = val / maxv
@@ -119,7 +106,7 @@ def fig_funnel(out: Path):
         ax.barh(y, w, left=left, height=0.66, color=GOLD if idx == len(steps) - 1 else NAVY,
                 alpha=0.95 if idx == len(steps) - 1 else 0.85)
         ax.text(0.5, y, str(val), va="center", ha="center", fontsize=9.6,
-                color="white", fontweight="bold")
+                color="white" if w > 0.1 else NAVY, fontweight="bold")
         ax.text(0.0, y, label, va="center", ha="right", fontsize=8.2, color="#262626")
         if drop:
             ax.text(1.02, y, drop, va="center", ha="left", fontsize=7.2, color=GREY)
@@ -131,27 +118,10 @@ def fig_funnel(out: Path):
     plt.close(fig)
 
 
-POSITIVE = {"method_adopt", "method_extend", "result_positive"}
-
-
-def fig_composition(run: Path, out: Path):
-    reps = json.load(open(run / "representatives.json", encoding="utf-8"))
-    ev = json.load(open(run / "evidence.json", encoding="utf-8"))
-
-    meta = {}
-    order = []
-    for r in reps:
-        pid = r["paper"]["paper_id"]
-        name = short_name(r["paper"]["title"])
-        meta[pid] = name
-        order.append(pid)
-
-    buckets = defaultdict(Counter)
-    for e in ev:
-        pid = e["target_paper_id"]
-        cat = e["category"]
-        key = "positive" if cat in POSITIVE else cat
-        buckets[pid][key] += 1
+def fig_composition(metrics: RunMetrics, out: Path):
+    meta = {r["paper"]["paper_id"]: short_name(r["paper"]["title"]) for r in metrics.papers}
+    order = list(meta)
+    buckets = {pid: metrics.evidence_counts(pid) for pid in order}
 
     fig, ax = plt.subplots(figsize=(7.0, 2.9), dpi=300)
     rows = list(reversed(order))
@@ -159,6 +129,9 @@ def fig_composition(run: Path, out: Path):
     for yi, pid in enumerate(rows):
         left = 0
         total = sum(buckets[pid].values())
+        if not total:
+            ax.text(0.01, yi, "无正文证据", va="center", color=GREY, fontsize=8)
+            continue
         for key, label, color in BUCKETS:
             val = buckets[pid].get(key, 0)
             if not val:
@@ -182,13 +155,13 @@ def fig_composition(run: Path, out: Path):
     lg = order[0]
     if lg in pos_by_pid:
         x, y, val = pos_by_pid[lg]
-        ax.annotate(f"方法采用 {val}", xy=(x, y + 0.30), xytext=(x - 0.16, y + 0.86),
+        ax.annotate(f"正向类别 {val}", xy=(x, y + 0.30), xytext=(x - 0.16, y + 0.86),
                     fontsize=7.4, color=NAVY, ha="left",
                     arrowprops=dict(arrowstyle="->", color=NAVY, lw=0.7,
                                     shrinkA=1, shrinkB=1))
 
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, _, c in BUCKETS]
-    ax.legend(handles, [l for _, l, _ in BUCKETS], loc="upper center",
+    ax.legend(handles, [label for _, label, _ in BUCKETS], loc="upper center",
               bbox_to_anchor=(0.46, -0.06), ncol=6, frameon=False, fontsize=7.4,
               handlelength=0.9, handleheight=0.9, columnspacing=1.0)
     fig.tight_layout(pad=0.2)
@@ -196,11 +169,11 @@ def fig_composition(run: Path, out: Path):
     plt.close(fig)
 
 
-def build(run: Path, out_dir: Path):
+def build(metrics: RunMetrics, out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
-    fig_score_curve(read_ranking(run), out_dir / "fig_score_curve.png")
-    fig_funnel(out_dir / "fig_funnel.png")
-    fig_composition(run, out_dir / "fig_composition.png")
+    fig_score_curve(metrics, out_dir / "fig_score_curve.png")
+    fig_funnel(metrics, out_dir / "fig_funnel.png")
+    fig_composition(metrics, out_dir / "fig_composition.png")
     print("figs ok ->", out_dir)
 
 
@@ -209,7 +182,7 @@ def main():
     ap.add_argument("--run", required=True)
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
-    build(Path(args.run), Path(args.out_dir))
+    build(RunMetrics(Path(args.run)), Path(args.out_dir))
 
 
 if __name__ == "__main__":

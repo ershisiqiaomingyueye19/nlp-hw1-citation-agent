@@ -2,7 +2,11 @@
 """按「深海金芒」模板重造汇报稿：结果讲清楚，改进方法讲透，图都用本轮真实数据重画。
 
 用法：
-    python tools/build_deck.py --template <原pptx> --out <新pptx> [--fig-dir <dir>]
+    python tools/build_deck.py --run <同轮目录> --template <原pptx> --out <新pptx> --fig-dir <dir>
+
+--run 与 build_report_pdf.py、build_report_docx.py 使用同一个完整运行目录。
+--fig-dir 是输出目录。每次均用本轮数据重新生成三张图，需要 matplotlib 与 python-pptx。
+E002、E110 以及评测基线是原稿教学案例，展示前由对应模块核实编号、原句与版本。
 """
 
 from __future__ import annotations
@@ -14,6 +18,13 @@ from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Cm, Pt
+
+if __package__:
+    from .a_run_metrics import RunMetrics, short_name
+    from .make_deck_figures import build as build_figures
+else:
+    from a_run_metrics import RunMetrics, short_name
+    from make_deck_figures import build as build_figures
 
 NAVY = RGBColor(0x00, 0x40, 0x98)
 GOLD = RGBColor(0xBF, 0xA2, 0x5A)
@@ -177,9 +188,11 @@ def card(slide, x, y, w, h, *, fill=PALE, line=None):
 
 # --------------------------------------------------------------------------- 版面
 def new_slide(prs, layout_name):
-    for lay in prs.slide_masters[1].slide_layouts:
-        if lay.name == layout_name:
-            return prs.slides.add_slide(lay)
+    # 原稿使用第二个母版，原始模板只有一个母版。
+    for master in reversed(list(prs.slide_masters)):
+        for lay in master.slide_layouts:
+            if lay.name == layout_name:
+                return prs.slides.add_slide(lay)
     raise KeyError(layout_name)
 
 
@@ -190,7 +203,15 @@ def clear_slides(prs):
         sld_id_lst.remove(sld_id)
 
 
-def build(template: Path, out: Path, fig: Path):
+def build(template: Path, out: Path, fig: Path, run_dir: Path):
+    if out.resolve() == template.resolve():
+        raise ValueError("输出文件不能覆盖模板")
+    m = RunMetrics(run_dir)
+    cov, scope, audit = m.cov, m.scope, m.audit
+    n, count = len(m.papers), len(m.evidence)
+    in_text = len(m.in_text)
+    read_ok = sum(bool(e.get("read_version")) for e in m.evidence)
+    build_figures(m, fig)
     prs = Presentation(str(template))
     clear_slides(prs)
     CONTENT = "内容页-白底"
@@ -199,7 +220,7 @@ def build(template: Path, out: Path, fig: Path):
     s = new_slide(prs, "封面")
     textbox(s, 2.1, 2.0, 22.0, 1.0, "《自然语言处理》课程作业", size=16, color=WHITE, spacing=1.0)
     textbox(s, 2.0, 3.15, 30.0, 3.6, "著名学者引用智能体", size=60, color=WHITE, bold=True, spacing=1.0)
-    textbox(s, 2.1, 6.85, 30.0, 1.5, "把「被引 278 次」拆成可回查的原文证据", size=23, color=WHITE, spacing=1.0)
+    textbox(s, 2.1, 6.85, 30.0, 1.5, f"从 {n} 篇代表作追踪施引来源与正文证据", size=23, color=WHITE, spacing=1.0)
     textbox(s, 5.7, 9.85, 23.0, 1.6, "文艺凯　朱陈昊　王钧", size=28, color=NAVY, bold=True,
             align=PP_ALIGN.CENTER, spacing=1.0)
     textbox(s, 5.7, 11.6, 23.0, 1.2, "2026 年 12 月　｜　上海交通大学", size=17, color=GREY,
@@ -209,10 +230,10 @@ def build(template: Path, out: Path, fig: Path):
     s = new_slide(prs, CONTENT)
     band_title(s, "流水线四步：从名字到可回查的证据")
     stages = [
-        ("01", "代表作识别", "ORCID 反查作者档案，作品列表扩充候选，打分曲线定四篇", "1481 条候选"),
-        ("02", "施引召回", "七源交叉取被引与施引，同一 DOI 归并成一个来源", "825 篇归一"),
-        ("03", "正文定位", "只取开放版本，认文档、认条目，再找引用句与页号", "248 条语境"),
-        ("04", "性质判断", "对象、功能、立场三判\n按主语复核，团队引用另列", "242 条单元"),
+        ("01", "代表作识别", f"{scope['candidates']} 篇候选作品中确认 {m.confirmed} 篇，逐库评分并检验稳定率", f"{n} 篇代表作"),
+        ("02", "施引召回", "按来源和代表作配对，归并同一施引论文的不同版本", f"{cov['after_dedup']} 对施引关系"),
+        ("03", "正文定位", "只取开放版本，认文档、认条目，再找引用句与页号", f"{cov['located']} 对定位到语境"),
+        ("04", "性质判断", "逐句判断引用用途，同一来源对同一代表作只计一个单元", f"{cov['judged']} 个支持单元"),
     ]
     x = M
     for num, head, body, prod in stages:
@@ -222,36 +243,37 @@ def build(template: Path, out: Path, fig: Path):
         textbox(s, x + 1.3, 6.9, 6.1, 0.9, prod, size=11, color=GOLD, bold=True, spacing=1.0)
         x += 7.6
     rule(s, M, 8.35, FULL, color=LINE)
-    nums = [("1481", "候选被引"), ("825", "DOI 归并后"), ("414 / 354", "全文尝试 / 成功"),
-            ("248", "定位到语境"), ("242", "支持单元"), ("3", "正向支持")]
+    nums = [(str(cov["candidate_total"]), "原始施引记录"), (str(cov["unique_sources"]), "独立施引来源"),
+            (f"{cov['fulltext_attempted']} / {cov['fulltext_success']}", "全文尝试 / 成功"),
+            (str(count), "证据记录总数"), (str(cov["judged"]), "支持单元"), (str(cov["positive"]), "正向支持单元")]
     x = M
     for big, small in nums:
         kpi(s, x, 8.95, 4.9, big, small, big_size=25, small_size=10.5)
         x += 5.05
     textbox(s, M, 11.7, FULL, 1.0,
-            "四步都吃同一份证据文件：报告、看板与证据表共用一个编号，任一数字可按编号落回原文。",
+            m.limitations or "采集数据来自本轮范围清单，正文判定可按证据编号回查原句和位置。",
             size=12, color=INK, spacing=1.4)
     rule(s, M, 12.95, FULL, color=LINE)
     textbox(s, M, 13.3, FULL, 1.2,
-            "本轮真实联网跑，墙钟 35 分钟；OpenAlex 晚间配额打满时按设计回落缓存并在日志留痕。",
+            f"运行目录 {run_dir.name}　｜　{m.mode}　｜　示例编号 E002 和 E110 沿用原演示案例。",
             size=11.5, color=GREY, spacing=1.4)
-    value_band(s, "被引 278 次只能说明关注度；把 242 条单元落回原句，才说得清关注落在方法、资源还是背景。",
+    value_band(s, "同一篇施引论文可能引用多篇代表作。关系按目标分别统计，独立来源跨目标去重。",
                y=15.0)
 
     # ---------------------------------------------------------------- 3 案例主线
     s = new_slide(prs, CONTENT)
     band_title(s, "案例主线：一个名字，走完五步")
     chain = [
-        ("1　输入", "陈露，上海交通大学副教授，自然语言处理方向。只给姓名与机构，不给论文清单。",
-         "候选来自 ORCID 档案的作品列表，1481 条，分母可复算。"),
-        ("2　代表作", "46 篇候选按四项加权打分，断层落在 6.00，选出四篇，稳定率 0.92。",
-         "门槛由断点定，不预设篇数。"),
-        ("3　正向引用", "LGESQL 被引 278 次；825 篇来源归一，定位 248 条语境，判读 242 个单元。",
-         "三判拆开，背景不算影响力。"),
-        ("4　原文证据", "E110：施引工作把 LGESQL 当基线，记方法采用，可与页号、字符区间对齐。",
+        ("1　输入", "上海交通大学陈露，按姓名、机构、主页和 ORCID 核验身份。",
+         f"作品 {scope['publication_years'][0]}–{scope['publication_years'][1]} 年，施引 {scope['citation_years'][0]}–{scope['citation_years'][1]} 年。"),
+        ("2　代表作", f"{len(m.ranking)} 篇计分，按{audit['cutoff_label']}及稳定率门槛选出 {n} 篇。",
+         f"入选作品稳定率为 {m.stability}。"),
+        ("3　施引分析", f"{cov['after_dedup']} 对关系涉及 {cov['unique_sources']} 个独立来源。",
+         f"{count} 条证据记录，{in_text} 条来自正文，合计 {cov['judged']} 个支持单元。"),
+        ("4　原文证据", "原稿示例 E110 把 LGESQL 当基线，记方法采用，可与页号、字符区间对齐。",
          "证据带编号、位置与所读版本，谁都能回读。"),
-        ("5　决策", "读到 E002 发现主语误判，补主语规则并回读全批。",
-         "正向 5 改 3，旧结论作废留痕。"),
+        ("5　决策", "原稿示例 E002 展示了如何根据句子主语复核判定。",
+         "按来源和代表作汇总，保留逐句判断。"),
     ]
     x = M
     for head, body, gain in chain:
@@ -272,33 +294,34 @@ def build(template: Path, out: Path, fig: Path):
             "同一篇论文的两句话，主语不同，性质就不同：一句在介绍，一句在采用。",
             size=9.8, color=NAVY, spacing=1.4)
     textbox(s, M, 13.15, FULL, 1.2,
-            "表述克制：只声明被验证的 242 个单元；无全文 60 篇、无语境 81 篇、标题不符 25 篇都计入损耗，"
-            "不折成比例，也不拿被引总数当影响力。", size=10.5, color=INK, spacing=1.45)
+            f"本轮有 {cov['no_fulltext']} 次未取得全文，{cov['cited_but_no_context']} 次未定位到语境，"
+            f"{cov['pdf_mismatch']} 次标题不符。缺少正文证据时，引用用途记为未知。", size=10.5, color=INK, spacing=1.45)
     value_band(s, "这条链上每一步都留了可回读的位置：换一个人，凭编号还找得到同一句原文。", y=14.9)
 
     # ---------------------------------------------------------------- 4 代表作识别
     s = new_slide(prs, CONTENT)
-    band_title(s, "代表作识别：一条分数曲线，四个入选")
+    band_title(s, f"代表作筛选从 {scope['candidates']} 篇候选到 {n} 篇入选")
     picture(s, fig / "fig_score_curve.png", M, 3.35, w=18.8)
     textbox(s, M, 12.45, 18.8, 1.0,
-            "46 篇候选的综合分与入选线 6.00；四个金点即最终代表作，稳定率同为 0.92。",
+            f"计分表覆盖 {len(m.ranking)} 篇，入选作品稳定率为 {m.stability}。金点同时满足基准和稳定率要求。",
             size=10.5, color=GREY, spacing=1.3)
     label(s, 21.3, 3.25, 10.7, "综合分怎么算")
     bullets(s, 21.3, 4.5, 10.7, 5.6, [
-        ("四项加权　", "被引数（OA 与 S2 取高）、作者位次、会议与期刊、方向对口。"),
-        ("稳定率　", "权重 ±10% 扰动 13 次，仍进前四的比例。"),
-        ("入选线　", "6.00，由分数断点定，不预设篇数。"),
+        ("七项评分　", "对数被引、通讯、首位、末位、会议期刊、主题匹配和综述降权。通讯与末位互斥。"),
+        ("稳定率　", f"{m.scenarios}。逐库计算达标比例，取有记录各库的最低值。"),
+        ("入选条件　", f"{audit['cutoff_label']}，稳定率 ≥ {audit['stability_threshold']:.2f}。"),
     ], size=11)
     rule(s, 21.3, 9.85, 10.7, color=LINE)
-    textbox(s, 21.3, 10.15, 10.7, 0.9, "改进　候选从哪来", size=11, color=GOLD, bold=True, spacing=1.0)
+    textbox(s, 21.3, 10.15, 10.7, 0.9, "候选作品与施引记录", size=11, color=GOLD, bold=True, spacing=1.0)
     textbox(s, 21.3, 11.05, 10.7, 3.0,
-            "不按姓名检索，而是用 ORCID 反查 OpenAlex 档案，再取其作品列表：候选 1481 条，"
-            "分母可复算，换一个人重跑不会换一套候选。", size=11, color=INK, spacing=1.45)
-    value_band(s, "入选不靠预设篇数：分数断层处就是门槛，换数据重跑，门槛会跟着数据动。", y=14.9)
+            f"确认 {m.confirmed} 篇，待定 {m.pending} 篇。只有确认归属的作品进入筛选。"
+            f"{cov['candidate_total']} 条施引记录来自对入选代表作的后续检索。", size=11, color=INK, spacing=1.45)
+    scored = "、".join(f"{k} {v} 篇" for k, v in audit["scored"].items())
+    value_band(s, f"各库分别计分（{scored}）。同一作品可被多库收录，缺失库不计零分。", y=14.9)
 
-    # ---------------------------------------------------------------- 4 七个源
+    # ---------------------------------------------------------------- 数据源及召回范围
     s = new_slide(prs, CONTENT)
-    band_title(s, "施引召回：七个源各管一段，身份钉在 ORCID 上")
+    band_title(s, "数据源分工与施引召回范围")
     sources = [
         ("OpenAlex", "作者档案、作品列表、被引数"),
         ("Semantic Scholar", "施引文献、引用片段与意图"),
@@ -307,10 +330,13 @@ def build(template: Path, out: Path, fig: Path):
         ("DBLP", "计算机领域作品校验"),
         ("OpenCitations", "开放引用关系"),
         ("arXiv 与开放版本", "全文与所读版本"),
-        ("Clarivate / WoS", "商业库，默认关闭，换账号再开"),
+        ("Clarivate / WoS", "本轮启用" if scope["sources"].get("clarivate") else "本轮未启用"),
     ]
     x0, y0 = M, 3.3
     for i, (name, desc) in enumerate(sources):
+        key = name.lower().replace(" ", "_")
+        if scope["sources"].get(key) is False:
+            desc = "本轮未启用"
         col = i % 4
         row = i // 4
         x = x0 + col * 7.7
@@ -319,22 +345,23 @@ def build(template: Path, out: Path, fig: Path):
         textbox(s, x + 0.55, y + 0.4, 6.1, 0.9, name, size=13, color=NAVY, bold=True, spacing=1.0)
         textbox(s, x + 0.55, y + 1.35, 6.1, 1.35, desc, size=10.5, color=GREY, spacing=1.35)
     rule(s, M, 10.35, FULL, color=LINE)
-    kpi(s, M, 10.8, 5.6, "1481", "候选被引")
-    kpi(s, 7.6, 10.8, 5.6, "825", "DOI 归并后")
-    kpi(s, 13.4, 10.8, 5.6, "823", "独立来源")
-    kpi(s, 19.2, 10.8, 5.6, "7725", "头衔名册")
+    kpi(s, M, 10.8, 5.6, str(cov["candidate_total"]), "原始施引记录")
+    kpi(s, 7.6, 10.8, 5.6, str(cov["after_dedup"]), "施引关系对")
+    kpi(s, 13.4, 10.8, 5.6, str(cov["unique_sources"]), "独立施引来源")
+    kpi(s, 19.2, 10.8, 5.6, str(cov.get("titles_registry_people", "—")), "头衔名册人数")
     textbox(s, 25.0, 10.85, 7.1, 3.4,
-            "身份分三档：11 篇 ORCID 确认进名单；49 篇只记姓名命中，不进名单。",
+            f"头衔核验中，{cov.get('titled_orcid_confirmed', '—')} 篇来源有 ORCID 确认，"
+            f"{cov.get('titled_name_only', '—')} 篇仅姓名命中。",
             size=10.5, color=INK, spacing=1.4)
-    value_band(s, "身份先定，数字才好数：同一个名字可能对应多人，名字对上不算证据，档案对上才算。", y=14.6)
+    value_band(s, m.recall_note, y=14.6)
 
     # ---------------------------------------------------------------- 5 正文定位
     s = new_slide(prs, CONTENT)
-    band_title(s, "正文定位：两道校验，把 414 篇筛到 242 条")
+    band_title(s, f"全文尝试 {cov['fulltext_attempted']} 次，定位到语境 {cov['located']} 对")
     picture(s, fig / "fig_funnel.png", 12.6, 3.3, w=19.2)
     label(s, M, 3.25, 10.3, "两道校验")
     bullets(s, M, 4.5, 10.3, 6.4, [
-        ("认文档　", "解析完先比标题相似度，对不上直接拒收，本轮 25 篇。"),
+        ("认文档　", f"解析后检查标题相似度，本轮拒收 {cov['pdf_mismatch']} 次。"),
         ("认条目　", "引用标记要落进参考文献条目，编号与年份都对得上。"),
         ("三条路径　", "编号最硬，标题关键词与作者-年份只补召回。"),
     ], size=11)
@@ -342,16 +369,16 @@ def build(template: Path, out: Path, fig: Path):
     textbox(s, M, 11.65, 10.3, 2.6,
             "开放链接常指向预印本、勘误版甚至别的论文；先认文档，能省掉对错文档的无效定位，"
             "也避免把别人的正文记到目标学者头上。", size=11, color=INK, spacing=1.45)
-    value_band(s, "误拒 25 篇是承认下来的保守代价，可复查；错认一条，整段结论就作废。", y=14.7)
+    value_band(s, "标题不符的文档单列待查。缺少可核对的正文时，引用用途保留为未知。", y=14.7)
 
     # ---------------------------------------------------------------- 6 性质判断
     s = new_slide(prs, CONTENT)
     band_title(s, "性质判断：被引不等于认可，先把关系拆开")
     picture(s, fig / "fig_composition.png", M, 3.3, w=18.4)
     textbox(s, M, 12.0, 18.4, 1.0,
-            "四条代表作的支持单元构成：背景提及占绝大多数，方法采用只有 3 条（LGESQL）。",
+            f"按代表作统计 {in_text} 条正文证据的类别分布。同一支持单元可包含多条证据。",
             size=10.5, color=GREY, spacing=1.3)
-    textbox(s, M, 12.95, 18.4, 0.8, "一条候选引文要拆成三个字段才算单元", size=10.5, color=GOLD,
+    textbox(s, M, 12.95, 18.4, 0.8, "逐条证据记录三个判断字段", size=10.5, color=GOLD,
             bold=True, spacing=1.0)
     chips = [("对象", "被引论文本身，或其数据与工具"), ("功能", "背景、比较、复用，或当基线"),
              ("立场", "作依据撑结论，还是被质疑")]
@@ -366,7 +393,7 @@ def build(template: Path, out: Path, fig: Path):
         ("背景提及　", "在引言或相关工作里被列举，说明存在。"),
         ("背景对比　", "作对照基线或相关工作比较。"),
         ("数据复用　", "取用数据集、评测集或代码。"),
-        ("方法采用　", "当基线、在其上改进，或结果被正面引用。"),
+        ("正向类别　", "方法采用、方法扩展或结果正面。"),
         ("负向与未判定　", "明确批评，或证据不足。"),
     ], size=10.5, gap=4)
     rule(s, 21.1, 10.55, 10.9, color=LINE)
@@ -403,11 +430,11 @@ def build(template: Path, out: Path, fig: Path):
         ("动作　", "主语是被引论文本身即降为背景，并在证据里记下触发规则，复核时一眼看到原因。"),
         ("边界　", "主语是施引工作作主语的句子不受影响；规则只收缩虚增，不放过真采用。"),
     ], size=11, gap=6)
-    value_band(s, "正向条数从 5 降到 3，换来的是「有人用了」四个字站得住；这是项目里唯一一次主动下调结果。",
+    value_band(s, "示例中的 E002 和 E110 展示主语怎样影响判定。本轮正向单元数以覆盖统计为准。",
                y=15.0)
     # ---------------------------------------------------------------- 8 证据卡
     s = new_slide(prs, CONTENT)
-    band_title(s, "证据卡：一条证据长什么样，怎么被复核")
+    band_title(s, "证据卡示例与复核方法")
     card(s, M, 3.3, 19.4, 11.4, fill=WHITE, line=LINE)
     textbox(s, M + 0.8, 3.7, 8.0, 0.9, "E110", size=14, color=NAVY, bold=True, spacing=1.0)
     textbox(s, M + 3.4, 3.7, 12.0, 0.9, "目标论文　LGESQL　｜　类别　方法采用", size=11, color=GREY, spacing=1.0)
@@ -432,27 +459,29 @@ def build(template: Path, out: Path, fig: Path):
         ("找得到　", "按页号与字符区间回读原句。"),
         ("认得准　", "标题、年份、条目标题都对得上。"),
         ("说得清　", "类别与标签写在证据里，不靠口径复述。"),
-        ("修得了　", "332 条所读版本全部非空，缓存来源也能还原公开地址。"),
+        ("修得了　", f"本轮 {count} 条记录中，{read_ok} 条有版本信息。"),
     ], size=10.5, gap=8)
     value_band(s, "任何一条结论都能被第三方按页号与版本复核：报告、看板与证据表共用同一编号。", y=15.25)
 
     # ---------------------------------------------------------------- 9 结果表
     s = new_slide(prs, CONTENT)
-    band_title(s, "四篇代表作：证据结构比被引数字更说明问题")
-    rows = [
-        ["代表作", "年份", "被引", "综合分", "稳定率", "支持单元", "正向", "数据复用"],
-        ["LGESQL", "2021", "278", "7.03", "0.92", "89", "3", "0"],
-        ["SciEval", "2023", "212", "6.76", "0.92", "83", "0", "7"],
-        ["Schema-Guided", "2020", "175", "6.57", "0.92", "73", "0", "0"],
-        ["WebSRC", "2021", "146", "6.39", "0.92", "87", "1", "19"],
-    ]
+    band_title(s, f"{n} 篇代表作的评分与正文证据")
+    rows = [["代表作", "年份", "被引", "基准分", "稳定率", "证据条数", "正向类", "数据复用"]]
+    for rep in m.papers:
+        paper = rep["paper"]
+        cats = m.evidence_counts(paper["paper_id"])
+        rows.append([
+            short_name(paper["title"]), str(paper["year"]), str(paper["citation_count"]),
+            f"{rep['score']:.2f}", f"{rep['stability']:.2f}", str(cats.total()),
+            str(cats["positive"]), str(cats["data_reuse"]),
+        ])
     widths = [6.3, 3.0, 3.2, 3.4, 3.4, 4.0, 3.0, 4.0]
     shape = s.shapes.add_table(len(rows), len(rows[0]), Cm(M), Cm(3.35), Cm(sum(widths)), Cm(7.4))
     table = shape.table
     for i, w in enumerate(widths):
         table.columns[i].width = Cm(w)
     for r, row in enumerate(rows):
-        table.rows[r].height = Cm(1.45 if r else 1.55)
+        table.rows[r].height = Cm(5.8 / n if r else 1.55)
         for c, val in enumerate(row):
             cell = table.cell(r, c)
             cell.text = ""
@@ -471,18 +500,18 @@ def build(template: Path, out: Path, fig: Path):
             run.font.color.rgb = NAVY if r == 0 else INK
     rule(s, M, 11.05, FULL, color=LINE)
     textbox(s, M, 11.4, FULL, 1.0,
-            "四篇稳定率同为 0.92：权重上下扰动后仍在入选集合，说明入选不靠一次调参的偶然。",
+            f"末三列共涉及 {in_text} 条正文证据，另有 {count - in_text} 条参考文献记录。表内正向类包含方法采用、方法扩展和结果正面。",
             size=11, color=GREY, spacing=1.3)
-    label(s, M, 12.35, 14.6, "两种影响力形态")
+    label(s, M, 12.35, 14.6, "怎样解读表格")
     textbox(s, M, 13.6, 14.6, 1.3,
-            "LGESQL 被当基础模型与对照基线，价值在方法。", size=11, color=INK, spacing=1.4)
+            "基准分反映作品入选依据，被引数来自文献库。", size=11, color=INK, spacing=1.4)
     textbox(s, M, 14.85, 14.6, 1.3,
-            "WebSRC 提供公共评测集，被反复取用，价值在资源。", size=11, color=INK, spacing=1.4)
+            "逐句证据反映可核验的用途，缺失全文时用途未知。", size=11, color=INK, spacing=1.4)
     label(s, 17.4, 12.35, 14.7, "怎么算正向")
     textbox(s, 17.4, 13.6, 14.7, 2.6,
-            "正向只含方法采用、方法扩展与结果正面；数据复用、背景对比、负向与未判定分开统计，"
-            "背景与对比合计 204 条。", size=11, color=INK, spacing=1.45)
-    value_band(s, "278 次被引里能被验证的采用只有 3 条：把结构讲清楚，比把数字写大更有说服力。", y=16.7)
+            "对同一施引来源和同一代表作的证据进行合并。数据复用单列，启发式降级判定的正向单元单列。",
+            size=11, color=INK, spacing=1.45)
+    value_band(s, f"{in_text} 条正文证据归为 {cov['judged']} 个支持单元，其中 {cov['positive']} 个为正向支持。", y=16.7)
 
     # ---------------------------------------------------------------- 10 核心四问
     s = new_slide(prs, CONTENT)
@@ -491,7 +520,7 @@ def build(template: Path, out: Path, fig: Path):
         ("问一　判断依据在哪",
          "每条判断都挂在证据编号上：E110 指向 p.7 字符 18429–18534 的原句，报告、看板、"
          "证据表共用这一个编号，任一处结论可回读到同一句原文。",
-         "落点　evidence.json 332 条，所读版本全部非空"),
+         f"本轮 {count} 条证据中有 {read_ok} 条记录所读版本"),
         ("问二　原文为什么这样判",
          "同一篇被引论文，两句话性质不同：E002 的主语是被引工作本身，记背景；E110 的主语是"
          "施引工作，且把方法当基线，记方法采用。判性质看主语与动作，不看被引次数。",
@@ -501,8 +530,8 @@ def build(template: Path, out: Path, fig: Path):
          "硬判；身份与机构对不上，再查 ORCID 档案，仍不符只记姓名命中。",
          "落点　三处触发点：取全文、换版本、查身份"),
         ("问四　缺材料结论怎么调",
-         "缺全文 60 篇记用途未知，有全文无语境 81 篇不升格，标题不符 25 篇直接拒收；这些都不"
-         "计入正向，报告只声明覆盖被验证的 242 条单元。",
+         f"无全文 {cov['no_fulltext']} 次、无语境 {cov['cited_but_no_context']} 次、标题不符 {cov['pdf_mismatch']} 次。"
+         f"结论限于 {cov['judged']} 个支持单元。未发现可核验证据时，引用用途仍未知。",
          "落点　三类损耗方向不同，不合成一个比例"),
     ]
     for i, (head, body, foot) in enumerate(qs):
@@ -519,15 +548,15 @@ def build(template: Path, out: Path, fig: Path):
     band_title(s, "还能说什么，不能说什么")
     label(s, M, 3.2, 9.4, "三类损耗")
     bullets(s, M, 4.45, 9.4, 4.6, [
-        ("无全文 60 篇　", "付费墙或没有开放版本，用途记未知。"),
-        ("有全文无语境 81 篇　", "正文里找不到可锚定的句子，不升格。"),
-        ("标题拒收 25 篇　", "文档与目标论文不符，宁可少一条。"),
+        (f"无全文 {cov['no_fulltext']} 次　", "付费墙或没有开放版本，用途记未知。"),
+        (f"有全文无语境 {cov['cited_but_no_context']} 次　", "正文里找不到可锚定的句子，不升格。"),
+        (f"标题拒收 {cov['pdf_mismatch']} 次　", "文档与目标论文不符，宁可少一条。"),
     ], size=10.8, gap=6)
     textbox(s, M, 7.95, 9.4, 2.2,
             "三类损耗方向不同：缺全文、缺句子、缺正确文档，不能合成一个比例。",
             size=10.8, color=INK, spacing=1.45)
     textbox(s, M, 10.85, 9.4, 2.4,
-            "报数口径写明分母：414 篇尝试、354 篇解析成功，不拿 1481 当分母。",
+            f"以 {cov['fulltext_attempted']} 次全文尝试为分母，解析成功 {cov['fulltext_success']} 次。",
             size=10.8, color=GREY, spacing=1.45)
     label(s, 11.9, 3.2, 9.0, "关键词基线的位置")
     textbox(s, 11.9, 4.45, 9.0, 2.6,
@@ -541,8 +570,8 @@ def build(template: Path, out: Path, fig: Path):
             size=10.8, color=GREY, spacing=1.45)
     label(s, 21.4, 3.2, 10.6, "人工复核与下一步")
     textbox(s, 21.4, 4.45, 10.6, 2.6,
-            "分层抽样表已生成，结论栏仍空。本稿所有判定都是系统初判，"
-            "涉及修正处未声称已获人工确认。",
+            "抽检进度以同一轮独立复核表为准。"
+            "仅有系统判定时，无法报告人工锚定准确率。",
             size=10.8, color=INK, spacing=1.45)
     textbox(s, 21.4, 7.55, 10.6, 2.2,
             "下一步：把抽样复核补完，把初判改成可引用的判定。",
@@ -555,10 +584,10 @@ def build(template: Path, out: Path, fig: Path):
             spacing=1.0)
     textbox(s, M + 0.7, 14.35, FULL - 1.4, 1.6,
             "主语规则上线前，把「介绍这项工作总结」的句子也记成了方法采用；同批回读后，这两条降为背景，"
-            "正向由 5 条改成 3 条，旧结论作废并在记录里留痕。", size=11, color=INK, spacing=1.45)
+            "汇报时区分历史调试案例和本轮统计。", size=11, color=INK, spacing=1.45)
     rule(s, M, 16.55, FULL, color=LINE)
     textbox(s, M, 16.9, FULL, 1.8,
-            "结论只适用于陈露老师的四篇代表作：不外推到其他学者，也不把「有全文但无语境」当成负向证据。",
+            f"结论限于陈露老师本轮入选的 {n} 篇代表作。有全文但缺少可定位语境时，无法判断引用立场。",
             size=12, color=NAVY, spacing=1.45)
 
     # ---------------------------------------------------------------- 11 封底
@@ -574,11 +603,12 @@ def build(template: Path, out: Path, fig: Path):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--run", required=True, help="包含采集、判读及覆盖统计的同一运行目录")
     ap.add_argument("--template", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--fig-dir", required=True)
     args = ap.parse_args()
-    build(Path(args.template), Path(args.out), Path(args.fig_dir))
+    build(Path(args.template), Path(args.out), Path(args.fig_dir), Path(args.run))
 
 
 if __name__ == "__main__":

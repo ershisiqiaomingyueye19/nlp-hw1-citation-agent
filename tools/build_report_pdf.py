@@ -2,15 +2,14 @@
 """把一次真实运行的产物整理成《课程设计报告》PDF。
 
 用法：
-    python tools/build_report_pdf.py --run outputs/live_1218_full --out ..\\..\\著名学者引用智能体_课程设计报告.pdf
+    python tools/build_report_pdf.py --run <同轮目录> --out ..\\..\\著名学者引用智能体_课程设计报告.pdf
 
-所有数字、引文、决策都从运行目录读取，不手填；正文只负责组织语言与版式。
+采集与覆盖统计使用与 Word 报告、汇报稿相同的运行目录。
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import re
 from collections import Counter
@@ -34,6 +33,11 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+if __package__:
+    from .a_run_metrics import POSITIVE_CATS, RunMetrics
+else:
+    from a_run_metrics import POSITIVE_CATS, RunMetrics
 
 FONT_DIR = Path(r"C:\Windows\Fonts")
 
@@ -186,26 +190,11 @@ S = {
 
 
 # --------------------------------------------------------------------------- 读数据
-class Run:
+class Run(RunMetrics):
     def __init__(self, path: Path):
-        self.path = path
-        self.cov = self._json("coverage.json", {})
-        self.meta = self._json("run_meta.json", {})
-        self.reps = self._json("representatives.json", [])
-        self.evidence = self._json("evidence.json", [])
-        self.scope = self._json("scope.json", {})
+        super().__init__(path)
         self.decisions = self._jsonl("decisions.jsonl")
-        self.ranking = self._csv("ranking.csv")
         self.cats = Counter(e.get("category", "") for e in self.evidence)
-        self.by_paper: dict[str, list[dict]] = {}
-        for e in self.evidence:
-            self.by_paper.setdefault(e.get("target_paper_id", ""), []).append(e)
-
-    def _json(self, name, default):
-        p = self.path / name
-        if not p.exists():
-            return default
-        return json.loads(p.read_text(encoding="utf-8"))
 
     def _jsonl(self, name):
         p = self.path / name
@@ -221,13 +210,6 @@ class Run:
                     pass
         return rows
 
-    def _csv(self, name):
-        p = self.path / name
-        if not p.exists():
-            return []
-        with p.open(encoding="utf-8-sig", newline="") as fh:
-            return list(csv.DictReader(fh))
-
     # 便捷量
     @property
     def elapsed(self) -> float:
@@ -240,13 +222,6 @@ class Run:
     @property
     def limits(self) -> dict:
         return self.meta.get("budget", {}).get("limits", {}) or {}
-
-    @property
-    def papers(self) -> list[dict]:
-        return sorted(self.reps, key=lambda r: -float(r.get("score") or 0))
-
-    def units(self, paper_id: str) -> int:
-        return len(self.meta.get("unique_sources") or []) and len(self.by_paper.get(paper_id, []))
 
 
 def pct(a, b) -> str:
@@ -330,7 +305,6 @@ def cat_cn(key: str) -> str:
 
 # 与 report/render/markdown.py 的 POSITIVE_CATEGORIES 保持一致：正向支持不是单独一类，
 # 而是三类（采用/扩展/结果正面）之和，读 evidence 时必须按类求和，不能取 "positive" 这个键。
-POSITIVE_CATS = ("method_adopt", "method_extend", "result_positive")
 FILTERED_CATS = ("background", "comparison", "negative")
 
 
@@ -387,9 +361,9 @@ def sec1(run: Run) -> list:
         Paragraph("1.1 输入、输出与调用预算", S["h2"]),
         Paragraph(
             f"输入包括学者姓名与消歧线索，即机构、个人主页与 ORCID，另有调查时间窗、启用的文献来源与各类调用预算。"
-            f"本轮目标学者为陈露，上海交通大学计算机科学与工程系，ORCID "
-            f"{(scope.get('orcid') or '0000-0001-8687-4806').replace('-', chr(0x2011))}，"
-            f"时间窗 {scope.get('year_from', 2015)}–{scope.get('year_to', 2026)}。"
+            f"本轮目标为{esc(scope['profile'].get('affiliation') or '')}{esc(scope['scholar'])}。ORCID 为 {esc(scope['profile'].get('orcid') or '未提供')}。"
+            f"作品年份为 {scope['publication_years'][0]}–{scope['publication_years'][1]} 年，"
+            f"施引年份为 {scope['citation_years'][0]}–{scope['citation_years'][1]} 年。"
             f"预算上限为检索 {run.limits.get('max_searches', 200)} 次、全文下载 {run.limits.get('max_downloads', 160)} 篇、"
             f"身份核验 {run.limits.get('max_identity_calls', 1200)} 次、模型调用 {run.limits.get('max_llm_calls', 2000)} 次、"
             f"墙钟 {run.limits.get('max_wall_seconds', 2700)} 秒。",
@@ -405,9 +379,9 @@ def sec1(run: Run) -> list:
             "每条证据记一个三元组：对象是方法、数据或结果，功能是采用、扩展、对比或背景，立场是正面、中立或负面，"
             "三者再归并为方法采用、方法扩展、结果正面、数据复用、背景与对比、负向评价六类，证据不足以定性者单列为未判定。"
             "只有正文中能与参考文献编号、论文标题或作者-年份对应的句子才进入判定；仅在参考文献列表出现的条目按"
-            "“无正文上下文”单列，不计入判读分母。同一施引文献对同一代表作的相邻重复引用合并为一个支持单元，"
-            f"避免同一来源被重复计数。本轮最终进入判读的是 {run.meta.get('independent_support_units', 0)} 个支持单元，"
-            f"而非全部 {c.get('after_dedup', 0)} 条归一后的被引记录。",
+            "“无正文上下文”单列，不计入判读分母。同一来源对同一代表作的多处引用合为一个支持单元。"
+            f"从 {c['after_dedup']} 对施引关系中取得 {len(run.evidence)} 条证据，"
+            f"其中 {len(run.in_text)} 条正文证据归为 {c['judged']} 个支持单元。",
             S["body"],
         ),
         Paragraph("1.3 两条边界", S["h2"]),
@@ -435,24 +409,17 @@ def sec2(run: Run) -> list:
         ),
         Paragraph("2.2 数据源与身份消歧", S["h2"]),
         Paragraph(
-            "数据源共七个：OpenAlex、Semantic Scholar、Crossref、ORCID、DBLP、OpenCitations，"
-            "以及预留的 Clarivate Web of Science，代码已接入但默认关闭，本轮未使用。"
-            "候选论文的召回以 ORCID 为身份锚点：先用 ORCID 反查 OpenAlex 作者档案，再以该档案的作品列表扩充候选，"
-            "并以 Crossref 中 DOI 可对应的条目补齐题录与被引数。相较仅按题名检索，这一步把候选规模从百篇量级提升到千条量级，"
-            "避免低被引但确属代表作方向的论文被整体漏掉。",
+            "按配置从学者档案、作品清单和题录数据库召回论文，按标识符和版本线索去重。"
+            f"本轮得到 {run.scope['candidates']} 篇候选作品。"
+            "核对署名、ORCID、机构和共同作者后，"
+            f"确认 {run.confirmed} 篇，待定 {run.pending} 篇，"
+            f"排除 {run.scope['candidates'] - run.confirmed - run.pending} 篇。"
+            "只有确认的作品进入代表作筛选。待定原因可查 disambiguation.json。",
             S["body"],
         ),
         Paragraph(
-            f"同名消歧是本任务的真实难点：“Lu Chen”在 ACL Anthology 内即有多位同名作者。系统以姓名变体、机构、"
-            f"共同作者网络、施引作者 ORCID 与主页四路交叉验证，本轮用于头衔核实的名册共加载 "
-            f"{c.get('titles_registry_people', 0)} 条人员记录，来自 ACL Fellows 名单与 16 类 Wikidata 奖项记录。"
-            f"无法确认身份的证据进入未核验分支，不计入目标学者名下。",
-            S["body"],
-        ),
-        Paragraph(
-            "把身份锚点放在 ORCID 上，是因为显示姓名在跨库题录里不具备唯一性：同一个显示名会对应多个真实作者，"
-            "同一位作者又常留下姓名变体。ORCID 提供可验证的键，作者档案再给出作品集合，召回的分母因此从“检索到多少”"
-            "变成“这位学者发表了多少”，低被引但方向对口的论文不会被整体漏掉。身份核验同样分层：论文署名里的 ORCID 是一手证据，"
+            f"施引作者的头衔另行核验。名册共加载 {c.get('titles_registry_people', 0)} 条人员记录。"
+            "论文署名里的 ORCID 是一手证据，"
             "外部档案是二手证据，两者冲突时以署名 ORCID 为准，不把同名档案的头衔与计量借到目标学者名下；"
             f"名册命中但机构未能核对的，单列为仅姓名命中。本轮靠 ORCID 反查确认为 {c.get('titled_orcid_confirmed', 0)} 篇来源，"
             f"仅姓名命中 {c.get('titled_name_only', 0)} 篇来源，后者不进入高影响力名单。",
@@ -460,28 +427,18 @@ def sec2(run: Run) -> list:
         ),
         Paragraph("2.3 代表作识别", S["h2"]),
         Paragraph(
-            "代表作由一条加权曲线打分，不预设篇数：被引项取对数以抑制长尾；通讯作者与末位作者互斥计分，"
-            "避免同一篇论文被重复抬高；首位作者同计但权重较低；会议或期刊按 CCF 等级映射为 0 至 1；"
-            "方向匹配度按学者研究主题计算；综述整体降权，因为综述的高被引来自领域热度，本身不构成方法被采用的证据。"
-            "入选提供三种互斥口径。分数阈值是本轮默认口径，总分不低于 6.0；断点定档在分数曲线上寻找相邻名次的最大落差，"
-            "落差达到最高分的 5% 即视为断档，断档之前的一档为质量带，该口径不含自由参数；前 N 名口径默认取前 5 名，并叠加稳定率门槛。"
-            "三种口径互为校验：本轮第 4 名与第 5 名之间恰为最大断档。",
+            f"本轮计分表含 {len(run.ranking)} 篇作品。OpenAlex（OA）与 Semantic Scholar（S2）分别计算被引项。"
+            f"各库可评分篇数为 {esc('、'.join(f'{k} {v}' for k, v in run.audit['scored'].items()))}，同一篇可出现在两库。"
+            f"七项基准分为 {esc(run.formula)}。通讯作者兼任末位时只计通讯项。",
             S["body"],
         ),
         Paragraph(
-            f"为排除权重扰动带来的偶然入选，系统对每个权重施加 ±20% 的确定性扰动，生成 15 组评分场景；"
-            f"一篇论文只有在不少于 {c.get('selection_stability_threshold', 0.66):.2f} 的场景中仍处入选集合，才被视为稳定。"
-            f"本轮入选的 {c.get('representative_count', len(run.papers))} 篇稳定率均在 "
-            f"{min((float(r.get('stability') or 0) for r in run.papers), default=0):.2f} 以上。",
-            S["body"],
-        ),
-        Paragraph(
-            "这套打分的目标是把“哪几篇算代表作”这个模糊判断拆成可复核的分项。被引数取对数，"
-            "是因为引用分布是长尾的，原始计数会让一篇综述压过全部方法论文；作者位次互斥计分，是因为通讯与末位在本领域"
-            "通常意味着主导，重复计入等于把同一份贡献算两遍；综述降权，是因为综述的高被引反映领域热度，"
-            "与该学者方法是否被实际采用关系不大。扰动实验回答的问题更窄："
-            "换一组同样合理的权重，这几篇还在不在名单里。三种口径互证则是为了排除口径本身带来的选择性。"
-            "本轮断点定档与分数阈值圈出同一组论文，说明入选不依赖门槛的具体取值。",
+            f"本轮采用{esc(run.audit['cutoff_label'])}的入选规则。对权重做{run.scenarios}，"
+            "各库分别计算满足规则的场景占比。论文至少在一库基准场景达标，且可评分库中的最低占比"
+            f"达到 {run.audit['stability_threshold']:.2f} 才入选。缺失库不计零分。"
+            + ("本轮综述权重固定。" if len({w['review'] for w in run.audit['weights'].values()}) == 1 else "")
+            + f"本轮选出 {len(run.papers)} 篇，稳定率为 {run.stability}。"
+            "稳定率反映对所测权重变化的敏感程度。改变被引口径或入选规则仍可能改变名单。",
             S["body"],
         ),
         Paragraph("2.4 全文获取与引文定位", S["h2"]),
@@ -511,8 +468,8 @@ def sec3(run: Run) -> list:
     u = run.used
     rows = [
         ["环节", "数量", "口径"],
-        ["候选被引总量", c.get("candidate_total", 0), "七源召回，按代表作累计、版本归一前"],
-        ["版本归一后", c.get("after_dedup", 0), "同一论文的多来源版本合并"],
+        ["原始施引记录", c["candidate_total"], "按代表作及施引库累计，版本归并前"],
+        ["施引关系对", c["after_dedup"], "按来源与代表作配对，同一对只计一次"],
         ["独立施引来源", c.get("unique_sources", 0), "跨代表作全局去重"],
         ["全文尝试 / 成功", f"{c.get('fulltext_attempted', 0)} / {c.get('fulltext_success', 0)}",
          f"其中复用本地缓存 {c.get('fulltext_cache_hits', 0)} 篇"],
@@ -520,7 +477,9 @@ def sec3(run: Run) -> list:
         ["有全文但无语境", c.get("cited_but_no_context", 0), "全文可读，但无可锚定的引用句"],
         ["无全文", c.get("no_fulltext", 0), "付费墙或无可获取版本，用途未知"],
         ["标题校验拒收", c.get("pdf_mismatch", 0), "解析出的文档并非目标论文"],
-        ["支持单元", c.get("judged", 0), f"来源×代表作；启发式降级 {c.get('heuristic_judged', 0)} 个"],
+        ["证据记录 / 正文证据", f"{len(run.evidence)} / {len(run.in_text)}",
+         f"参考文献区的 {c['in_bibliography']} 条记录不计入支持单元"],
+        ["支持单元", c["judged"], f"来源×代表作；启发式降级 {c.get('heuristic_judged', 0)} 个"],
         ["其中正向 / 数据复用", f"{c.get('positive', 0)} / {c.get('data_reuse', 0)}", "方法采用、扩展、结果正面 / 复用数据或指标"],
         ["其中背景对比 / 未判定", f"{c.get('background_negative', 0)} / {c.get('unclear', 0)}", "泛泛提及、对比、负向 / 引文不足"],
     ]
@@ -528,16 +487,15 @@ def sec3(run: Run) -> list:
     stats = []
     for r in papers:
         p = r["paper"]
-        ev = run.by_paper.get(p.get("paper_id", ""), [])
-        cats = Counter(e.get("category") for e in ev)
+        cats = run.evidence_counts(p["paper_id"])
         stats.append(
             {
                 "year": p.get("year", ""),
                 "cited": p.get("citation_count", ""),
                 "score": f"{float(r.get('score') or 0):.2f}",
                 "stab": f"{float(r.get('stability') or 0):.2f}",
-                "units": len(ev),
-                "pos": positive_count(cats),
+                "rows": cats.total(),
+                "pos": cats["positive"],
                 "reuse": cats.get("data_reuse", 0),
                 "bg": sum(cats.get(k, 0) for k in FILTERED_CATS),
                 "unclear": cats.get("unclear", 0),
@@ -551,50 +509,46 @@ def sec3(run: Run) -> list:
     for label, key in [
         ("年份", "year"),
         ("被引数", "cited"),
-        ("综合分", "score"),
+        ("基准分", "score"),
         ("稳定率", "stab"),
-        ("支持单元", "units"),
-        ("正向支持", "pos"),
+        ("证据条数", "rows"),
+        ("正向类别证据", "pos"),
         ("数据复用", "reuse"),
-        ("背景与对比", "bg"),
+        ("背景、对比及负向", "bg"),
         ("未判定", "unclear"),
     ]:
         paper_rows.append([label] + [s[key] for s in stats])
     return [
         Paragraph("三、运行结果", S["h1"]),
         Paragraph(
-            f"以下数字取自一次真实联网运行，运行目录 {run.path.name}，缓存模式为联网，不是离线复跑，"
+            f"本轮运行目录为 {esc(run.path.name)}，{esc(run.mode)}，"
             f"墙钟 {run.elapsed:.0f} 秒。预算使用情况为：检索 "
             f"{u.get('max_searches', 0)}/{run.limits.get('max_searches', 200)}、真实下载 "
             f"{u.get('max_downloads', 0)}/{run.limits.get('max_downloads', 160)}、身份核验 "
             f"{u.get('max_identity_calls', 0)}/{run.limits.get('max_identity_calls', 1200)}、模型实调 "
             f"{u.get('max_llm_calls', 0)}/{run.limits.get('max_llm_calls', 2000)}。"
             f"下载计数只统计真实下载，其余全文复用本地缓存 {c.get('fulltext_cache_hits', 0)} 篇；"
-            f"判读绝大多数命中上一轮保存的模型原始输出，缓存命中 "
-            f"{run.meta.get('cache', {}).get('llm_cache_hits', 0)} 次，同一语句不重复计费，"
-            f"判定内容仍为模型输出而未经人工改写。",
+            f"模型缓存命中 {run.meta.get('cache', {}).get('llm_cache_hits', 0)} 次。",
             S["body"],
         ),
         Paragraph("3.1 覆盖漏斗", S["h2"]),
         table(rows, [4.2, 3.2, 9.2]),
-        fig_cap("表 1　本轮覆盖漏斗，数据取自 coverage.json"),
+        fig_cap("表 1　本轮覆盖统计，取自 coverage.json 和 evidence.json"),
         Paragraph(
-            f"漏斗中最值得关注的是全文到语境这一段：{c.get('fulltext_attempted', 0)} 次尝试中成功取得全文 "
-            f"{c.get('fulltext_success', 0)} 篇，其中 {c.get('located', 0)} 篇能够定位到指向目标论文的引用句，"
-            f"另有 {c.get('cited_but_no_context', 0)} 篇虽有全文却无可锚定语境、{c.get('pdf_mismatch', 0)} 篇因标题不符被拒收。"
-            f"可见即使取得全文，可用于支撑结论的材料仍只占约一半，定位是整条流水线的主要损耗环节。",
+            f"按施引关系统计，全文尝试 {c['fulltext_attempted']} 次，解析成功 {c['fulltext_success']} 次。"
+            f"其中 {c['located']} 对能定位到目标引用，{c['cited_but_no_context']} 对有全文但无目标语境，"
+            f"{c['pdf_mismatch']} 对因标题不符被拒收。同一篇来源可对应多篇代表作。",
             S["body"],
         ),
         Paragraph("3.2 代表作与引用结构", S["h2"]),
         Paragraph(
-            f"四篇代表作合计 {sum(len(run.by_paper.get(r['paper'].get('paper_id', ''), [])) for r in run.papers)} 条判读记录，"
-            f"逐篇分布见表 2。四篇的稳定率同为 {min((float(r.get('stability') or 0) for r in run.papers), default=0):.2f}，"
-            f"说明入选与权重扰动无关；差别落在证据结构上，被引数相近的论文，其正向支持与背景提及的比例并不相同。"
-            f"合计与表 1 的支持单元数不同，原因是同一来源对同一篇代表作的相邻重复引用在合并时只计一次。",
+            f"{len(run.papers)} 篇代表作共 {len(run.in_text)} 条正文证据。表 2 逐句统计，"
+            f"同一支持单元可有多条证据且类别各异。表 1 的 {c['judged']} 个单元按来源与代表作去重，"
+            "正向支持单元按汇总规则另计。",
             S["body"],
         ),
-        table(paper_rows, [3.6, 3.1, 3.1, 3.1, 3.1]),
-        fig_cap("表 2　四篇代表作的证据分布，单元为判读记录数"),
+        table(paper_rows, [3.6] + [13.0 / len(run.papers)] * len(run.papers)),
+        fig_cap("表 2　代表作的证据分布，类别行均按正文证据条数统计"),
         fig_cap(
             "表头简称对应题名依次为 "
             + "；".join(
@@ -605,9 +559,9 @@ def sec3(run: Run) -> list:
         ),
         Paragraph("3.3 结果分析", S["h2"]),
         Paragraph(
-            f"第一，结论的覆盖面由预算决定。候选被引 {c.get('candidate_total', 0)} 条、归一后 {c.get('after_dedup', 0)} 条，"
-            f"进入全文阶段 {c.get('fulltext_attempted', 0)} 条，最终 {c.get('located', 0)} 条形成证据。"
-            f"这是预算约束下的抽样而非取数失败：报告只对进入证据表的引用作结论，不对全部被引作覆盖率断言。",
+            f"第一，{c['candidate_total']} 条原始施引记录归并为 {c['after_dedup']} 对关系，"
+            f"涉及 {c['unique_sources']} 个独立来源。一篇来源同时引用多篇代表作时会形成多对关系。"
+            f"{run.recall_note}{run.limitations}",
             S["body"],
         ),
         Paragraph(
@@ -617,12 +571,12 @@ def sec3(run: Run) -> list:
             S["body"],
         ),
         Paragraph(
-            f"第三，头衔维度覆盖有限，原因兼在数据与实现。名册覆盖 {c.get('titles_registry_people', 0)} 个姓名，"
-            f"经机构或 ORCID 核对的命中者为 {c.get('titled_sources', 0)} 人，另有名册命中但机构未能核对者 "
-            f"{c.get('titled_name_only', 0)} 人。名册本身偏向英文社区的资深学者，中国高校与产业界作者大量缺失，"
-            f"因此本报告只按人头列举核实到的引用者，不换算“院士或 Fellow 占比”一类结论。"
-            f"可用的替代信号是按 h-index ≥ {c.get('highly_cited_cutoff', 40)} 与身份锚点可信度识别出的 "
-            f"{c.get('highly_cited_sources', 0)} 位高被引施引者，它适合回答“有哪些重要团队在跟进”，不宜换算为影响力倍数。",
+            f"第三，名册覆盖 {c.get('titles_registry_people', 0)} 个姓名。"
+            f"头衔经机构或 ORCID 核实的施引来源有 {c.get('titled_sources', 0)} 篇，"
+            f"另外 {c.get('titled_name_only', 0)} 篇仅姓名命中。"
+            f"有 {c.get('highly_cited_sources', 0)} 篇来源的作者符合身份可信度要求且 "
+            f"h-index ≥ {c.get('highly_cited_cutoff', 40)}。"
+            "各项按施引来源去重，同一人可能参与多篇论文，因此无法直接换算为引用者人数。",
             S["body"],
         ),
         Paragraph(
@@ -701,24 +655,27 @@ def sec4(run: Run) -> list:
         Paragraph(
             f"案例取综合得分最高的《{esc(p.get('title', ''))}》，{p.get('year', '')} 年发表于 {esc(venue)}，"
             f"作者为 {esc(auth)}。该文被引 {p.get('citation_count', 0)} 次，综合分 {float(top.get('score') or 0):.2f}，"
-            f"稳定率 {float(top.get('stability') or 0):.2f}；分项中被引项 {comp.get('citations', 0):.2f}，"
-            f"通讯作者、发表会议与研究方向三项均取满值。选择它的理由有三：由目标学者主导、发表于本领域顶级会议、"
-            f"研究方向与其主线一致，因而既能代表其学术身份，也具备足够数量的后续引用可供核查。",
+            f"稳定率 {float(top['stability']):.2f}。该文的七个原始分项依次为"
+            f"对数被引 {comp['citations']:.2f}、通讯 {comp['corresponding']:g}、首位 {comp['first_author']:g}、"
+            f"末位 {comp['last_author']:g}、会议期刊 {comp['venue']:g}、主题匹配 {comp['focus']:g}、"
+            f"综述 {comp['review']:g}。按第 2.3 节权重加总后得到基准分。",
             S["body"],
         )
     )
     story.append(
         Paragraph(
-            f"本轮在该篇上定位到 {len(ev)} 条证据，其中正向支持 {positive_count(cats)} 条，"
+            f"本轮在该篇上定位到 {len(ev)} 条正文证据，其中正向类别证据 {positive_count(cats)} 条，"
             f"含方法采用、方法扩展与结果正面三类；数据复用 {cats.get('data_reuse', 0)} 条、背景与对比 {cats.get('background', 0) + cats.get('comparison', 0)} 条、"
-            f"负向 {cats.get('negative', 0)} 条。以下按类别各举一例，引文均照录自施引文献原文。",
+            f"负向 {cats.get('negative', 0)} 条。",
             S["body"],
         )
     )
     story.append(Paragraph("4.2 原文证据", S["h2"]))
+    if not ev:
+        story.append(Paragraph("该篇未取得可核验的正文证据，无法据此判断引用用途或立场。", S["body"]))
+        return story + _sec4_reuse_case(run, pid)
     if pos:
         e = pos[0]
-        loc = e.get("location", {})
         story.append(ev_head(e, cat_cn(e.get("category"))))
         story.append(Paragraph(f"“{esc(short(e.get('quote', ''), 220))}”", S["quote"]))
         story.append(Paragraph(_adopt_note(e.get("category")), S["body"]))
@@ -762,15 +719,13 @@ def sec4(run: Run) -> list:
         )
         reuse_note = (
             f"该篇的数据复用为 0，此类引用集中在《{esc(name)}》这类以数据集与评测基准为主的代表作上，共 {best[1]} 条，"
-            f"四篇代表作在影响力类型上各有分工。"
+            f"各篇代表作的证据分布见表 2。"
         )
     story.append(
         Paragraph(
             f"就本篇而言，{len(ev)} 条证据中背景与对比类占 {cats.get('background', 0) + cats.get('comparison', 0)} 条，"
-            f"正向支持 {positive_count(cats)} 条，数据复用 {cats.get('data_reuse', 0)} 条。{reuse_note}"
-            f"这一结构与“被引 {p.get('citation_count', 0)} 次”的印象并不矛盾：高被引由大量背景与对比性提及累积而成，"
-            f"而能复述“用了什么”的引用数量本就有限。若仅有被引计数而无全文证据，结论会显著偏乐观且难以核查，"
-            f"这正是本系统坚持进入正文取证的直接原因。",
+            f"正向类别证据 {positive_count(cats)} 条，数据复用 {cats.get('data_reuse', 0)} 条。{reuse_note}"
+            "题录的被引总数与正文证据覆盖范围不同。未获取全文的关系仍保留在候选清单中，引用用途未知。",
             S["body"],
         )
     )
@@ -800,7 +755,7 @@ def _sec4_reuse_case(run: Run, top_pid: str) -> list:
     story = [Paragraph("4.4 另一类影响力：被复用为实验基准", S["h2"])]
     story.append(
         Paragraph(
-            f"四篇代表作中有三篇带有公开数据集或评测基准，其影响力形态与方法型论文不同。以数据复用最多的"
+            f"数据集与评测基准的引用可体现资源复用。以数据复用最多的"
             f"《{esc(paper.get('title', ''))}》为例，该文 {paper.get('year', '')} 年发表于 {esc(paper.get('venue') or '—')}，"
             f"被引 {paper.get('citation_count', 0)} 次，综合分 {float(entry.get('score') or 0):.2f}，"
             f"本轮在正文中定位到 {len(ev)} 条证据，其中数据复用 {cats.get('data_reuse', 0)} 条、"
@@ -816,9 +771,9 @@ def _sec4_reuse_case(run: Run, top_pid: str) -> list:
         story.append(Paragraph(f"“{esc(short(e.get('quote', ''), 220))}”", S["quote"]))
     story.append(
         Paragraph(
-            f"两类证据并列之后，对“影响力”的判断才有区分度：方法型代表作的价值体现在被作为基础模型或对照基线，"
-            f"数据型代表作的价值体现在被作为公共基准持续取用。若把两者合并成一个被引数字，"
-            f"恰好抹掉了这种区别，这也是本系统按对象、功能、立场拆开判定的原因。",
+            "两类证据并列之后，对“影响力”的判断才有区分度：方法型代表作的价值体现在被作为基础模型或对照基线，"
+            "数据型代表作的价值体现在被作为公共基准持续取用。若把两者合并成一个被引数字，"
+            "恰好抹掉了这种区别，这也是本系统按对象、功能、立场拆开判定的原因。",
             S["body"],
         )
     )
@@ -848,17 +803,15 @@ def sec5(run: Run) -> list:
         ),
         Paragraph("5.1 身份锚点：从题名检索转向作者档案", S["h2"]),
         Paragraph(
-            "最初仅按题名检索时，系统只得到数十条发表记录，且低被引论文大量缺失。观察到这一覆盖率异常后，"
-            "系统改为以 ORCID 反查 OpenAlex 作者档案，再用作品列表与 Crossref 的 DOI 记录扩充候选，"
-            "候选规模由百篇量级提升至千条量级。该决策发生在流水线最前端，却决定了后续所有统计的分母；"
-            "若缺少这一步，方向对口但被引较低的论文会整批漏出调研范围。",
+            f"检索学者档案与核验作品归属是两个步骤。本轮有 {run.scope['candidates']} 篇候选作品，"
+            f"其中 {run.confirmed} 篇确认归属。从入选代表作向后查得 {run.cov['candidate_total']} 条原始施引记录。"
+            "前一项衡量候选作品规模，后一项衡量施引召回量，两者不能用来计算作品召回增幅。",
             S["body"],
         ),
         Paragraph("5.2 同名候选的处置：不猜", S["h2"]),
         Paragraph(
-            "遇到同名候选无法自动判定归属时，系统不将证据记到目标学者名下，而是把这一批候选置入待定分支，"
-            "待机构、主页与共同作者三方之一能够对上再行回填。该规则减少了可用证据的数量，"
-            "换来的是每条留存证据都能追溯到身份依据；未核验条目在产物中单独标记，不与已核验证据混列。",
+            f"证据不足的 {run.pending} 篇作品保留在待定池中。"
+            "补齐作者标识或机构等线索后可重新判定。待定作品未参与本轮排名，可能影响代表作覆盖范围。",
             S["body"],
         ),
         Paragraph(
@@ -883,13 +836,11 @@ def sec6(run: Run) -> list:
             "却难以区分“提到”与“使用”，因此系统以模型判读为主、规则仅作兜底与复核。",
             S["body"],
         ),
-        Paragraph("6.2 缓存复跑对照", S["h2"]),
+        Paragraph("6.2 运行模式与复现范围", S["h2"]),
         Paragraph(
-            "同一输入另跑一轮仅用缓存的对照，该轮不联网，只读本地快照，两轮的候选规模、代表作集合与支持单元数处于同一量级，"
-            "差异集中在占位率最高的“无全文”与“仅参考文献”两类，耗时由联网轮的半小时量级压缩到不足一分钟。"
-            "能这样复跑，是因为缓存按内容指纹建键：同一份 PDF 只要字节未变，解析结果与判定结果都可复用，复跑只省去重走网络这一段。"
-            "据此可确认结论不依赖单次网络波动；但缓存会继承上一轮的缺失，"
-            "故报告中的全部数字取自联网轮，缓存轮仅作对照。",
+            f"本轮{esc(run.mode)}。采集快照记录了当时能取得的题录与施引信息。"
+            "重放可用于检查候选归属、代表作和施引清单，仍会保留采集时的缺失。"
+            "全文、定位与模型判读需用同轮证据及日志另行核对。",
             S["body"],
         ),
         Paragraph("6.3 局限与误判", S["h2"]),
@@ -902,10 +853,8 @@ def sec6(run: Run) -> list:
             S["body"],
         ),
         Paragraph(
-            f"其四，人工复核尚未完成。系统已按置信度与类别分层抽样生成待核表，共 {len(run.evidence)} 条证据，"
-            "但人工结论栏仍为空，因此本报告所有判定均为系统初判，凡涉及修正之处均未声称已获人工确认。"
-            "这是本轮最实质的一处缺口，也是后续工作的首要任务。"
-            "其五，样本范围为单学者单轮：结论只适用于陈露老师的四篇代表作，不向其他学者或学科外推。",
+            "其四，人工抽检结果以另存的复核表为准。证据总数不能替代人工抽检样本数，也不能据此推断锚定准确率。"
+            f"其五，结论限于陈露老师本轮入选的 {len(run.papers)} 篇代表作，不向其他学者或学科外推。",
             S["body"],
         ),
     ]
@@ -929,11 +878,10 @@ def sec7(run: Run) -> list:
         ),
         Paragraph("7.1 身份锚定：把分母钉在作者本人身上", S["h2"]),
         Paragraph(
-            "按姓名检索时，召回规模取决于检索式的运气，同名与变体都会污染分母。系统把身份与作品集合挂到 ORCID 档案上，"
-            "“这位学者发表了多少”于是成为一个可枚举的集合，不再依赖检索式的覆盖面。"
-            "同名候选无法归并时直接进待定分支，缺证据比错记一条更好。"
-            f"本轮候选 {c.get('candidate_total', 0)} 条，归并后 {c.get('after_dedup', 0)} 条，"
-            f"方向对口但被引不高的论文因此没有整批漏出。",
+            "姓名变体和同名作者都会干扰候选归属。系统用 ORCID 与署名线索交叉核验，"
+            "保留待定记录，并单列数据库缺失。"
+            f"本轮确认 {run.confirmed} 篇，计分表覆盖 {len(run.ranking)} 篇。"
+            "档案和数据库可能收录不全，因此不能把确认数视作学者的全部发表量。",
             S["body"],
         ),
         Paragraph("7.2 双重复核：先认文档，再认引用归属", S["h2"]),
@@ -948,8 +896,7 @@ def sec7(run: Run) -> list:
         Paragraph(
             "被引论文常常出现在句首作主语，例如“某方法进一步改进了……”，这类句子是在介绍这项工作，而不是在采用它。"
             "系统对此加了一条主语规则：正向类别且无第一人称标记、又命中作者-年份或编号引用时，降为背景并记录规则来源。"
-            f"本轮两条此类句子由方法扩展改判背景，正向支持因此由 5 降为 {c.get('positive', 0)}。"
-            "这一改动让正向数字变小，但它换掉的是虚增。",
+            f"本轮汇总得到 {c['positive']} 个正向支持单元。规则对计数的影响需用同一批证据另做对照。",
             S["body"],
         ),
         Paragraph("7.4 口径分离：团队参与不等于个人背书", S["h2"]),
@@ -974,10 +921,9 @@ def sec8(run: Run) -> list:
         Paragraph("八、成员分工与 AI 使用说明", S["h1"]),
         Paragraph("8.1 成员分工", S["h2"]),
         Paragraph(
-            "本组三人。取数与消歧部分由成员一负责，包括七源客户端、ORCID 身份锚点、同名合并、缓存与配额控制；"
-            "代表作识别与施引召回部分由成员二负责，包括打分曲线、稳定率扰动实验、三种入选口径与施引文献抓取；"
-            "全文解析、引文定位、判读与报告部分由成员三负责，包括 GROBID 解析、标题校验、三路定位、证据合并、"
-            "看板与报告生成。三人共同完成评测标注、结果复核与汇报材料。",
+            "A 负责采集与范围，包括学者消歧、代表作筛选、施引召回和版本归并。"
+            "B 负责全文获取、文档校验与引文定位。C 负责引用判定、证据汇总与报告生成。"
+            "三人按分工交叉复核，实际完成情况以复核表为准。",
             S["body"],
         ),
         Paragraph("8.2 AI 使用说明", S["h2"]),
@@ -994,8 +940,8 @@ def sec8(run: Run) -> list:
 def appendix(run: Run) -> list:
     c = run.cov
     label = {
-        "candidate_total": "候选被引总量",
-        "after_dedup": "版本归一后合计",
+        "candidate_total": "原始施引记录数",
+        "after_dedup": "归并后施引关系对数",
         "unique_sources": "独立来源数",
         "fulltext_attempted": "尝试获取全文",
         "fulltext_success": "成功获取全文",
@@ -1027,7 +973,7 @@ def appendix(run: Run) -> list:
         "titled_sources": "头衔命中且机构已核对",
         "titled_orcid_confirmed": "其中靠 ORCID 反查核实",
         "titled_name_only": "名册命中但机构未核对",
-        "highly_cited_sources": "高被引引用者",
+        "highly_cited_sources": "含高被引作者的来源",
         "highly_cited_cutoff": "高被引门槛 h-index",
         "representative_count": "代表作数",
         "s2_influential_sources": "S2 标记具影响力的来源",
@@ -1049,11 +995,11 @@ def appendix(run: Run) -> list:
     story.append(Paragraph("附录 B　证据样例，原文照录", S["h1"]))
     story.append(
         Paragraph(
-            "下列五条照录自运行产物中的证据文件，未作改写；位置为施引文献的页号与章节名，链接指向该文献的可获取版本。",
+            "下列样例节选自本轮正文证据，每条附有定位信息。" if run.in_text else "本轮未取得正文证据，暂无样例。",
             S["plain"],
         )
     )
-    sample = [e for e in run.evidence if e.get("quote_verified")][:5] or run.evidence[:5]
+    sample = [e for e in run.in_text if e.get("quote_verified")][:5] or run.in_text[:5]
     for e in sample:
         loc = e.get("location", {})
         story.append(
@@ -1120,10 +1066,7 @@ def main() -> None:
     args = ap.parse_args()
     run = Run(Path(args.run))
     out = build(run, Path(args.out))
-    import pymupdf
-
-    with pymupdf.open(str(out)) as d:
-        print(f"done: {out} pages={d.page_count} size={out.stat().st_size / 1024:.0f}KB")
+    print(f"done: {out} size={out.stat().st_size / 1024:.0f}KB")
 
 
 if __name__ == "__main__":
