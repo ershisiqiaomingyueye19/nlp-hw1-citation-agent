@@ -340,19 +340,24 @@ scholar:
   # whitelist_titles 可选：有公开来源的已核验题名，用于身份核对；缺了不影响运行
   # 代表作由程序运行时按打分与扰动稳定性选出，不由用户指定
   budget:
-    max_searches: 200
-    max_downloads: 80
-    max_llm_calls: 500
-    max_wall_seconds: 1800
+    max_searches: null      # 默认都不设上限：能检索到多少就取多少
+    max_downloads: null
+    max_llm_calls: null
+    max_wall_seconds: null  # 想给一轮加闸就写成数字（秒）
 ```
 
 关键约束：
 
 - **不要用 authorId 当入口**。S2 的 author 记录会串号；本实现以标题集合 + 白名单为主键，姓名只作弱信号。
 - 更换学者时应重新核对主页、题名、合作者、ORCID、DBLP 档案和锚点 DOI。
-- 预算不是形式字段：任一额度用尽即停止，并在覆盖统计中注明中断位置。除全局墙钟外，
-  `fulltext.per_source_seconds`（默认 90）限制**单篇**来源的累计下载时间：五跳里有一跳是慢站时，
+- 预算默认**不设上限**：`max_searches / max_downloads / max_llm_calls / max_wall_seconds` 写 `null`（或不写）
+  表示"能检索到多少就取多少"，施引候选会全部展开、全文逐篇尝试下载。写数字即恢复闸门，
+  用尽后停止并在覆盖统计里注明中断位置（`budget_interrupted` + `decisions.jsonl` 的 `phase=stop`）。
+  除了这些额度，`fulltext.per_source_seconds`（默认 90）限制**单篇**来源的累计下载时间：五跳里有一跳是慢站时，
   后面的跳直接记 `budget:source` 跳过，避免一篇论文吃掉十分钟、让其它代表作一条证据都没有。
+- 不设上限时仍然会停的两处都是**数据触发**而非配额：连续 `judgment.max_consecutive_no_new` 篇没有新增证据单元
+  就收口（收口前还会先看剩余候选里有没有 S2 标具影响力/方法·结果型的，有就延展）；`no_fulltext` 比例越过
+  `judgment.no_fulltext_ratio_stop` 也收口。这两条都会在决策日志里留痕，不是"悄悄少读"。
 - **预算按代表作轮转分配**：读完一篇代表作的一条来源后，先照顾下一篇代表作，再回到第一篇的第二条候选。
   否则被引最多的那篇会把预算吃光，报告里另外两篇只能写"无证据"。
 - **每篇代表作可单独设读全文上限**：`retrieval.max_per_target`（命令行 `--read-per-target N`，设置页"读取额度"同名项），

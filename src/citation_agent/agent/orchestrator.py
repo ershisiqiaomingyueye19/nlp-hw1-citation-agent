@@ -947,6 +947,10 @@ class CitationAgent:
             self.config.get("judgment.max_consecutive_no_evidence")
             or self.config.get("judgment.max_consecutive_no_new", 10)
         )
+        if max_streak <= 0:
+            # 0 = 不因"连续无新增"收口：要严格读完全部候选时用这一档（默认 10 篇）。
+            # 直接设成一个不可能达到的数，避免 `_no_new_streak() >= 0` 一上来就收口。
+            max_streak = 10**9
         stopped_on_material_gap = False
         # 已尝试过的 (代表作, 来源)，用于判断"剩余候选里还有没有值得读的"
         attempted: set[tuple[str, str]] = set()
@@ -1463,8 +1467,8 @@ class CitationAgent:
         return not self.offline
 
     def _wall_left(self) -> float | None:
-        """距离墙钟上限还剩多少秒；没设上限时返回 None。"""
-        wall_limit = float(self.config.get("budget.max_wall_seconds", 0))
+        """距离墙钟上限还剩多少秒；没设上限（配置为 null / 0）时返回 None。"""
+        wall_limit = float(self.config.get("budget.max_wall_seconds") or 0)
         if not wall_limit:
             return None
         return wall_limit - self.budget.elapsed_seconds()
@@ -1473,7 +1477,7 @@ class CitationAgent:
         """循环间预算检查：已到墙钟上限或已因 BudgetExceeded 中断则停止。"""
         if budget_interrupted:
             return True
-        wall_limit = float(self.config.get("budget.max_wall_seconds", 0))
+        wall_limit = float(self.config.get("budget.max_wall_seconds") or 0)
         return bool(wall_limit and self.budget.elapsed_seconds() >= wall_limit)
 
 

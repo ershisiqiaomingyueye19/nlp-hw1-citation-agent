@@ -99,7 +99,8 @@ def compare(folder, config):
                 raise ValueError(f"重放未通过 {label} {different}")
             report["checks"][label] = {
                 "network_calls": summary["network_calls"],
-                "search_limit": summary["budget"]["limits"]["max_searches"],
+                # 上限可能是"不设上限"（null/缺省）：这里照实写 None，不伪造一个数字
+                "search_limit": summary["budget"]["limits"].get("max_searches"),
                 "attempts": summary["budget"]["used"]["max_searches"],
                 "same_representatives": summary["selected"] == scope["selected"],
                 "pairs": summary["pairs"],

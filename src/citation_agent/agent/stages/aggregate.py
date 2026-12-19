@@ -347,7 +347,7 @@ def stage_final_stop_check(
     record_fn: Any = None,
 ) -> None:
     """收口：no_fulltext 比例或预算耗尽时触发策略机停止。"""
-    wall_limit = float(config.get("budget.max_wall_seconds", 0))
+    wall_limit = float(config.get("budget.max_wall_seconds") or 0)
     state = PolicyState(
         processed=coverage["fulltext_attempted"],
         no_fulltext=coverage["no_fulltext"],

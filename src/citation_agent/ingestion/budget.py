@@ -26,6 +26,14 @@ class Budget:
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        # `null` / 缺省 = 不设上限：默认配置里四个额度都留空，意味着"能检索到多少就取多少"。
+        # 这里把 None 直接摘掉，后续所有 remaining/spend 都按"没有这一项"处理，
+        # 不会因为 `int(None)` 或"上限 0 篇"这种歧义把一轮运行掐死。
+        self.limits = {
+            str(key): int(value)
+            for key, value in dict(self.limits).items()
+            if value is not None
+        }
         for kind in ("max_searches", "max_downloads", "max_llm_calls"):
             self.used.setdefault(kind, 0)
 

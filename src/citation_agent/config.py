@@ -58,10 +58,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "cache_mode_fulltext": env_value("CACHE_MODE_FULLTEXT", ""),
     },
     "budget": {
-        "max_searches": 200,
-        "max_downloads": 80,
-        "max_llm_calls": 500,
-        "max_wall_seconds": 1800,
+        # 默认不设上限：能检索到多少就取多少（施引候选全部展开、全文全部尝试下载）。
+        # 需要限时/限量的场合显式给数字即可——CLI 的 --read-per-target 管"每篇代表作读多少"，
+        # 这里的 max_downloads 管"整轮总共下多少"。null 与"这一项不写"等价，都表示不限。
+        "max_searches": None,
+        "max_downloads": None,
+        "max_llm_calls": None,
+        "max_wall_seconds": None,
     },
     # 数据源开关：关掉的源一次请求都不发（不是查完再丢）。键与 ingestion/sources.py 的
     # SOURCES 一一对应；Clarivate 需要机构订阅密钥，默认关。

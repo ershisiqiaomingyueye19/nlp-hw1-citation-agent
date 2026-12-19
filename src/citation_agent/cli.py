@@ -739,11 +739,12 @@ def _cmd_new_scholar(args: argparse.Namespace) -> int:
             "collaborators": [],
             "whitelist_titles": overrides["whitelist_titles"] or [],
             "budget": {
-                "max_searches": 200,
-                "max_downloads": 80,
+                # 与默认配置一致：不限量。想给一轮加闸就在生成的文件里改成数字。
+                "max_searches": None,
+                "max_downloads": None,
                 "max_identity_calls": 1200,
-                "max_llm_calls": 2000,
-                "max_wall_seconds": 1800,
+                "max_llm_calls": None,
+                "max_wall_seconds": None,
             },
         },
         "identity": {"titles_registry": "", "titles_registry_urls": []},

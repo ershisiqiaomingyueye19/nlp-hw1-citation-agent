@@ -33,11 +33,13 @@ sources:
   clarivate: {enabled: false}
 
 budget:
-  max_searches: 200
-  max_downloads: 160
+  # 默认不设上限：施引候选全部展开、全文能取到多少就取多少。
+  # 要限一轮的量时写成数字即可（如 max_downloads: 120），留着 null 表示不限。
+  max_searches: null
+  max_downloads: null
   max_identity_calls: 1200
-  max_llm_calls: 2000
-  max_wall_seconds: 4200
+  max_llm_calls: null
+  max_wall_seconds: null
 
 http:
   max_retries: 3
