@@ -701,12 +701,17 @@ class RunRecorder(threading.Thread):
         if self.target_seconds <= 0 or self._writer is None:
             return
         src = self.path
+        want = max(1, int(round(self.target_seconds * self.fps)))
+        # 一帧都没录到（开机即停、或渲染循环还没跑到第一次取帧）也按"不超目标时长"处理，
+        # 否则在慢机器／CI 上这条收尾说明会静默缺失，日志里看不出为什么没有副本。
         if not src.is_file() or not self.frames:
+            self.notes.append(
+                f"原片 {self.frames} 帧已不超 {self.target_seconds:g} 秒，未另存定长副本"
+            )
             return
         if self._writer._png_dir is not None:
             self.notes.append("成片是逐帧 PNG，定长副本跳过")
             return
-        want = max(1, int(round(self.target_seconds * self.fps)))
         body = self._body_frames or self.frames
         tail = max(0, self.frames - body)
         want_body = max(1, want - tail)
